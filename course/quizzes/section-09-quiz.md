@@ -54,14 +54,14 @@
 
 **Answer: b)** The build stage needs g++, cmake, development headers, CUDA toolkit, etc., which total several gigabytes. The runtime stage only needs the Python interpreter and the compiled `.so` file from the wheel, typically 200-400 MB total.
 
-## Q7: What does the wheel filename `tracker_utils-0.1.0-cp310-cp310-linux_x86_64.whl` encode?
+## Q7: What does the wheel filename `tracker_utils-0.1.0-cp314-cp314-linux_x86_64.whl` encode?
 
 - a) Just the package name and version
-- b) Package name, version, Python version (CPython 3.10), ABI tag, and platform (Linux x86_64) -- indicating this is a platform-specific binary wheel
+- b) Package name, version, Python version (CPython 3.14), ABI tag, and platform (Linux x86_64) -- indicating this is a platform-specific binary wheel
 - c) The Git commit hash and branch name
 - d) The number of files in the package
 
-**Answer: b)** Each component specifies compatibility: `cp310` means CPython 3.10, and `linux_x86_64` means it contains compiled code for that specific platform. You need to build separate wheels for each Python version and OS/architecture combination.
+**Answer: b)** Each component specifies compatibility: `cp314` means CPython 3.14, and `linux_x86_64` means it contains compiled code for that specific platform. You need to build separate wheels for each Python version and OS/architecture combination.
 
 ## Q8: What is the role of `[project.scripts]` in pyproject.toml?
 
