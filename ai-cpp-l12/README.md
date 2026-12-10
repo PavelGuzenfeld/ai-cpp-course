@@ -32,7 +32,7 @@ Every production C++ codebase has three layers of enforcement:
 | `-O2` | Production default | Everything that ships |
 | `-O3` | + larger inlining budget, + loop unrolling | Hot paths; measure first |
 | `-Os` | Smallest code, avoids text growth | Embedded, i-cache-bound |
-| `-Ofast` | `-O3 -ffast-math -fno-signed-zeros` ... | Breaks IEEE-754 for speed |
+| `-Ofast` | `-O3 -ffast-math -fno-signed-zeros` ... | Breaks IEEE-754 for speed; deprecated since clang 19, spell out `-O3 -ffast-math` |
 
 `-O2` is the right default for 95% of production code. `-O3` is *not always
 faster* — the bigger inlining and unrolling budgets can overflow the i-cache
@@ -109,7 +109,7 @@ cannot safely be linked against code compiled without them.
 | `-Wexit-time-destructors` | Globals with non-trivial destructors |
 | `-Wglobal-constructors` | Globals with non-trivial constructors |
 | `-Wswitch-enum` | Missing case in `switch` over enum |
-| `-Wnrvo` (GCC 13+) | Spot where NRVO would have fired but didn't |
+| `-Wnrvo` (GCC 14+) | Spot where NRVO would have fired but didn't |
 
 Add them to your `-Wall -Wextra -Werror` stack. Every warning is a bug that
 doesn't land.

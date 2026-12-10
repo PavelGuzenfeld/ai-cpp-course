@@ -45,9 +45,9 @@ There is no bus to cross. A pointer allocated with `cudaMallocManaged` is direct
 | Memory | 4 GB LPDDR4 | 8 GB LPDDR4x | 8-16 GB LPDDR5 | 32-64 GB LPDDR5 |
 | Memory BW | 25.6 GB/s | 51.2 GB/s | 102 GB/s | 205 GB/s |
 | AI Perf | 472 GFLOPS | 21 TOPS | 100 TOPS | 275 TOPS |
-| TDP | 5-10W | 10-20W | 10-25W | 15-60W |
+| TDP | 5-10W | 10-20W | 10-25W (10-40W Super, JetPack 6.2) | 15-60W |
 | DLA | No | 2x NVDLA 1.0 | 2x NVDLA 2.0 | 2x NVDLA 2.0 |
-| JetPack | 4.x (CUDA 10) | 5.x / 6.x | 6.x (CUDA 12) | 6.x (CUDA 12) |
+| JetPack | 4.x (CUDA 10) | 5.x (CUDA 11) | 6.x (CUDA 12) | 6.x (CUDA 12) |
 
 The Nano's 128 Maxwell cores are too few for complex custom CUDA kernels. Xavier NX's 384 Volta cores are enough for real preprocessing and inference workloads. Orin's 1024-2048 Ampere cores with DLA engines are production-grade.
 
@@ -163,8 +163,8 @@ cudaDeviceSynchronize();
 use_result(output, n);
 
 // Two allocations, zero copies, two frees
-cudaMallocFree(data);
-cudaMallocFree(output);
+cudaFree(data);
+cudaFree(output);
 ```
 
 On Jetson, both approaches produce nearly identical performance. The unified version is simpler, has fewer failure modes, and avoids two unnecessary `cudaMemcpy` calls that are just `memcpy` under the hood.
