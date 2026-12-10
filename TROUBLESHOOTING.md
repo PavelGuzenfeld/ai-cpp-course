@@ -203,7 +203,7 @@ Common causes:
 sudo cpupower frequency-set -g performance
 
 # Disable turbo boost
-echo 1 | sudo tee /sys/devices/system/cpu/intel_pturbo/no_turbo
+echo 1 | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo
 
 # Pin to a specific CPU core
 taskset -c 0 python3 benchmark.py

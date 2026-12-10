@@ -26,7 +26,7 @@ stage dominates before optimizing any of them.
 
 ### time.time() — Don't Use for Benchmarks
 
-Wall-clock time. Resolution varies by OS (often ~1ms on Linux, ~15ms on Windows).
+Wall-clock time. Resolution varies by OS (1 ns on Linux via `clock_gettime`, ~15ms on Windows).
 Subject to NTP adjustments — the clock can jump backward.
 
 ### time.perf_counter_ns() — Use This
