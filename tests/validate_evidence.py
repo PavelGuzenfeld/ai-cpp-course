@@ -60,8 +60,8 @@ tracemalloc.stop()
 savings_pct = (1 - mem_fast / mem_slow) * 100
 print(f"  BboxSlow: {mem_slow / 1024:.0f} KB, BboxSlots: {mem_fast / 1024:.0f} KB")
 print(f"  Actual savings: {savings_pct:.0f}%")
-check("__slots__ saves significant memory (lesson claims ~56%)",
-      savings_pct > 30,
+check("__slots__ saves memory (lesson claims 25% on Python 3.14)",
+      savings_pct > 20,
       f"only {savings_pct:.0f}%")
 
 # Keep refs alive

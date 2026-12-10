@@ -53,8 +53,10 @@ idle.
 | `native` | This CPU | Whatever `-march=native` detects |
 
 **A gotcha worth measuring yourself:** `-march=x86-64-v3` *without*
-`-ffast-math` can be slower than `-O2` on a float reduction, because AVX2
-FMA-scheduled without associativity doesn't help a sequential sum. `polynomial_flags.cpp`
+`-ffast-math` buys nothing over `-O2` on a float reduction, because AVX2
+FMA-scheduled without associativity doesn't help a sequential sum. On the
+g++ 13 this lesson was written with it could come out slower; on g++ 16 it
+ties, 0.45 against 0.44 ns/iter on an i7-12700H. `polynomial_flags.cpp`
 in this lesson reproduces the effect.
 
 **`-march` is an ISA name, not a speed knob, and it does not travel.** Every
@@ -193,10 +195,10 @@ jobs:
 1. **Flag matrix.** Run `./run_benchmarks.sh`, which builds
    `polynomial_flags.cpp` three ways — `-O2`, `-O3` plus your architecture's
    baseline, and that again with `-ffast-math` — picking the `-march` value
-   from `uname -m`. Confirm the without-ffast-math regression on your CPU, and
-   note whether you see it at all: it reproduces on x86-64 and does *not* on
-   an Orin NX, where the middle build merely matches `-O2`. Document the
-   crossover point, and the architecture you measured it on.
+   from `uname -m`. Check whether the middle build regresses on your CPU and
+   compiler: it did on x86-64 with g++ 13, and does *not* with g++ 16 or on
+   an Orin NX, where it merely matches `-O2`. Document the crossover point,
+   and the architecture and compiler you measured it on.
 2. **clang-tidy fixes.** Run clang-tidy on `dirty_code.cpp`, list every
    warning, fix them one by one until the build passes. Compare your fix to
    `clean_code.cpp`.

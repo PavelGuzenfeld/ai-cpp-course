@@ -1,10 +1,7 @@
 """Fills the tax table in machine_model.md, and the FFI-crossing row that
 cannot be measured from C++ alone."""
 
-import sys
 import time
-
-sys.path.insert(0, "/workspace/install/lib/python3.10/site-packages")
 
 try:
     import tax_bench as tb
