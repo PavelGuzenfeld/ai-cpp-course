@@ -7,7 +7,7 @@
 - Slide 2: What SIMD means -- Single Instruction, Multiple Data. A 256-bit AVX register holds eight 32-bit integers. One `vpaddd` instruction adds all eight pairs simultaneously.
 - Slide 3: SIMD instruction sets by platform -- x86: SSE (128-bit), AVX2 (256-bit), AVX-512 (512-bit). ARM: NEON (128-bit). The compiler selects automatically with `-march=native`.
 - Slide 4: Jetson note -- Jetson uses ARM NEON, not x86 AVX. NEON provides 128-bit SIMD (4 floats at a time vs 8 on AVX2). The `std::execution::unseq` policy works on both -- the compiler handles the difference.
-- Slide 5: The benchmark comparison table -- Pure Python ~3.5s, NumPy ~0.15s (23x), C++ SIMD ~0.04s (87x) for 10 iterations of 1M element vector addition.
+- Slide 5: The benchmark comparison table -- Pure Python 0.30 s, NumPy and C++ SIMD both about 0.45 s when handed Python lists, `np.add` on prebuilt arrays 0.005 s (60x), for 10 iterations of 1M element vector addition. The list conversion, not the add, is the cost.
 
 ### Key Takeaway
 - Python's per-element overhead makes loops 50-100x slower than C++ with SIMD for numerical operations.
