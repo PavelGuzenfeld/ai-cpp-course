@@ -15,7 +15,7 @@ GPU mem:          900 GB/s         ← 75x the bandwidth of PCIe
 ## Python Optimization Patterns
 
 ```python
-# __slots__ — eliminate __dict__ (2x less memory)
+# __slots__ — eliminate __dict__ (25% less memory on 3.14, 42% on 3.10)
 class BBox:
     __slots__ = ('x', 'y', 'w', 'h')
 

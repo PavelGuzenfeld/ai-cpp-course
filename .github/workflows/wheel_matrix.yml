@@ -9,7 +9,7 @@ on:
 jobs:
   manylinux-wheels:
     name: "manylinux x86_64 (${{ matrix.python-version }})"
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +54,7 @@ jobs:
   collect:
     name: "Collect wheels"
     needs: [manylinux-wheels]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     if: always()
 
     steps:
