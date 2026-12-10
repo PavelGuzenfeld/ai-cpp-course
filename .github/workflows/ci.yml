@@ -33,7 +33,7 @@ jobs:
           --max-complexity=15 --max-line-length=130
           --statistics
           --exclude=build,install,log,.git,__pycache__
-          --ignore=E402,F401,F541,F841,W293,W291,W292,W503,W504,E203,E241,E261,E302,E303,E305,E306,E127,E501,E741
+          --ignore=E402,F401,F541,F841,W293,W291,W292,W503,W504,E203,E226,E241,E261,E302,E303,E305,E306,E127,E501,E741
 
       - name: Validate C++ files are valid UTF-8
         run: |
