@@ -147,9 +147,10 @@ __global__ void fused_preprocess_kernel(
 
 This single kernel replaces `TRT_Preprocessor.process()` entirely. The image goes from raw uint8 on GPU to normalized CHW float32 on GPU with zero CPU involvement.
 
-**Performance**: For a 640x480x3 image:
-- CPU path: ~2.1ms (numpy ops + PCIe transfer)
-- Fused GPU kernel: ~0.05ms (kernel) + ~0.3ms (initial transfer if needed)
+**Performance**: For a 640x480x3 image, `benchmark_gpu.py` on an i7-12700H with an RTX 3060 Laptop GPU:
+- NumPy path: 5.0 ms
+- C++ fused on the CPU: 1.7 ms
+- Fused GPU kernel: 0.81 ms, and that includes allocating the device buffers and copying the image up and the result back on every call
 - With pinned memory + async: the transfer overlaps with previous frame's inference
 
 ## Solution 2: Pinned Memory
@@ -396,11 +397,11 @@ Measured on NVIDIA GeForce RTX 3060 Laptop GPU:
 
 | Data size | CUDA IPC | Pinned D2H+H2D | Pageable D2H+H2D |
 |-----------|----------|-----------------|-------------------|
-| 4 MB  | 0.07 ms | 1.86 ms | 1.01 ms |
-| 16 MB | ~0.07 ms | 7.13 ms | 4.32 ms |
-| 64 MB | ~0.07 ms | 33.56 ms | 31.07 ms |
+| 4 MB  | 0.05 ms | 1.22 ms | 1.02 ms |
+| 16 MB | ~0.05 ms | 4.54 ms | 5.90 ms |
+| 64 MB | ~0.05 ms | 31.45 ms | 28.01 ms |
 
-CUDA IPC is effectively free — once the handle is opened, the pointer works like any device pointer. For 4MB the IPC demo measured a **15x speedup** over the copy-through-CPU path. For larger data the gap widens further since IPC cost stays constant.
+CUDA IPC is effectively free — once the handle is opened, the pointer works like any device pointer. For 4MB the IPC demo measured a **16x speedup** over the copy-through-CPU path. For larger data the gap widens further since IPC cost stays constant.
 
 ### When to Use CUDA IPC
 

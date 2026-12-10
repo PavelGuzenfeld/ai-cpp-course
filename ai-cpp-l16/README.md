@@ -51,14 +51,16 @@ roughly the same margin on the tiny control, the "win" is dominated by pure
 synchronization overhead, not the copy you think you removed — measure both
 sizes or you can't tell which one you're looking at.
 
-Measured, 200 iterations per cell, µs per transfer:
+Measured, 200 iterations per cell, µs per transfer. The x86 column ran on the
+P-cores only (`docker run --cpuset-cpus=0-11`); let it wander onto E-cores and
+the two control rows roughly double.
 
 | path | frame | x86-64 (i7-12700H) | Jetson (Orin NX, JP6.2) |
 |---|---|---|---|
-| copy | 64×64 RGBA control (16 KB) | 21.03 | 12.52 |
-| zero-copy | 64×64 RGBA control (16 KB) | 4.55 | 5.78 |
-| copy | 1080p RGB (~6 MB) | 11123.09 | 5322.77 |
-| zero-copy | 1080p RGB (~6 MB) | 5.67 | 5.50 |
+| copy | 64×64 RGBA control (16 KB) | 3.51 | 12.52 |
+| zero-copy | 64×64 RGBA control (16 KB) | 1.85 | 5.78 |
+| copy | 1080p RGB (~6 MB) | 4160.10 | 5322.77 |
+| zero-copy | 1080p RGB (~6 MB) | 1.76 | 5.50 |
 
 Re-measure these on your own box before quoting them; the two columns above
 are two specific machines, not a property of the architectures.
