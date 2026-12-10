@@ -34,24 +34,26 @@ struct overloaded : Ts...
 // Cached Python str objects for the 4 possible state names: on_event() is
 // called once per frame, and constructing+converting a fresh std::string
 // every call was costing as much as the entire rest of the dispatch.
+// Heap-allocated and never freed on purpose: a static nb::str is destroyed at
+// process exit, after the interpreter is gone, and Python 3.14 segfaults there.
 const nb::str &idle_str()
 {
-    static const nb::str s("idle");
+    static const nb::str &s = *new nb::str("idle");
     return s;
 }
 const nb::str &tracking_str()
 {
-    static const nb::str s("tracking");
+    static const nb::str &s = *new nb::str("tracking");
     return s;
 }
 const nb::str &lost_str()
 {
-    static const nb::str s("lost");
+    static const nb::str &s = *new nb::str("lost");
     return s;
 }
 const nb::str &expired_str()
 {
-    static const nb::str s("expired");
+    static const nb::str &s = *new nb::str("expired");
     return s;
 }
 } // namespace
