@@ -198,9 +198,10 @@ to prevent swapping, not for transfer speed.
 
 Packaging for Jetson differs from desktop in several ways:
 
-- **Base images.** Desktop uses `ubuntu:22.04` or `nvidia/cuda:12.x`. Jetson
+- **Base images.** Desktop uses `ubuntu:26.04` or `nvidia/cuda:13.x`. Jetson
   uses NVIDIA's L4T (Linux for Tegra) images:
-  `nvcr.io/nvidia/l4t-pytorch:r36.4.0-pth2.5-py3` for JetPack 6.
+  `dustynv/l4t-pytorch:r36.4.0` for JetPack 6 (NVIDIA stopped publishing
+  `nvcr.io/nvidia/l4t-pytorch` after r35).
 
 - **No cross-compilation shortcut.** Wheels built on x86 do not run on
   ARM Jetson. You must build on the target architecture (or use QEMU

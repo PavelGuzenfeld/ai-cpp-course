@@ -1,37 +1,48 @@
 # Jetson build environment for the ai-cpp-course.
 #
-# Base: NVIDIA L4T PyTorch image for JetPack 6 (Orin family).
-# This image includes CUDA 12.x, cuDNN, TensorRT, and PyTorch pre-built
-# for aarch64 Jetson.
+# Base: jetson-containers' L4T PyTorch image for JetPack 6 (Orin family).
+# NVIDIA stopped publishing nvcr.io/nvidia/l4t-pytorch after r35. This image
+# includes CUDA 12.6, cuDNN, TensorRT, and PyTorch pre-built for
+# aarch64 Jetson.
 #
-# Build (on Jetson or with QEMU/buildx for aarch64):
-#   docker build -t ai-cpp-course:jetson -f Dockerfile.jetson .
+# Build on the Jetson, from the repository root:
+#   docker build -t ai-cpp-course:jetson -f course/jetson/Dockerfile.jetson .
 #
 # Run:
 #   docker run -it --runtime nvidia -v $(pwd):/workspace ai-cpp-course:jetson
 #
-# Note: This Dockerfile is much simpler than the main Dockerfile because
-# the L4T base image already provides CUDA, PyTorch, and a working aarch64
-# toolchain. We skip x86-specific steps: no GCC 14 from source (use apt
-# gcc-13), no mold (use system linker), and no LLVM 19 (use system clang).
+# JetPack 6 is Ubuntu 22.04. g++-14 from the toolchain PPA is the newest GCC
+# that works there: g++-15 turns -march=native into extension names the
+# binutils 2.38 assembler rejects. clang-23 comes from apt.llvm.org.
 
-FROM nvcr.io/nvidia/l4t-pytorch:r36.4.0-pth2.5-py3
+FROM dustynv/l4t-pytorch:r36.4.0
 
 ENV DEBIAN_FRONTEND=noninteractive
+# The base image sets PIP_INDEX_URL to a jetson-containers mirror that no
+# longer answers.
+ENV PIP_INDEX_URL=https://pypi.org/simple
+# nvcc 12.6 accepts host compilers up to GCC 13; the base image ships g++-11.
+ENV NVCC_PREPEND_FLAGS="-ccbin /usr/bin/g++-11"
 
 # --------------------------------------------------------------------------
 # System packages
 # --------------------------------------------------------------------------
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y software-properties-common wget gnupg \
+    && add-apt-repository ppa:ubuntu-toolchain-r/test -y \
+    && wget -q --tries=3 --retry-connrefused -O /etc/apt/trusted.gpg.d/apt.llvm.org.asc \
+      https://apt.llvm.org/llvm-snapshot.gpg.key \
+    && gpg --show-keys /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null \
+    && echo "deb https://apt.llvm.org/jammy/ llvm-toolchain-jammy-23 main" > /etc/apt/sources.list.d/llvm.list \
+    && apt-get update && apt-get install -y \
     build-essential \
     cmake \
     git \
-    wget \
     python3-dev \
     python3-pip \
-    gcc-13 \
-    g++-13 \
-    clang \
+    gcc-14 \
+    g++-14 \
+    clang-23 \
+    clang-tidy-23 \
     libfmt-dev \
     libtbb-dev \
     libboost-all-dev \
@@ -39,6 +50,7 @@ RUN apt-get update && apt-get install -y \
     nlohmann-json3-dev \
     libopencv-dev \
     pybind11-dev \
+    libmsgsl-dev \
     gdb \
     valgrind \
     ccache \
@@ -46,20 +58,18 @@ RUN apt-get update && apt-get install -y \
     autoconf-archive \
     automake \
     libtool \
+    && update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 60 \
+        --slave /usr/bin/g++ g++ /usr/bin/g++-14 \
+    && update-alternatives --install /usr/bin/clang clang /usr/bin/clang-23 100 \
+    && update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-23 100 \
     && rm -rf /var/lib/apt/lists/*
 
-# Set gcc-13 as default
-RUN update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-13 60 \
-        --slave /usr/bin/g++ g++ /usr/bin/g++-13
-
 # --------------------------------------------------------------------------
-# Python packages
+# Python packages (NumPy and the CUDA build of OpenCV come with the base image)
 # --------------------------------------------------------------------------
 RUN pip3 install --no-cache-dir \
     meson \
     ninja \
-    numpy \
-    opencv-python \
     scipy \
     pydantic \
     pybind11 \
@@ -68,12 +78,13 @@ RUN pip3 install --no-cache-dir \
     colcon-common-extensions \
     setuptools \
     pytest \
+    pytest-rerunfailures \
     scikit-build-core
 
 # --------------------------------------------------------------------------
 # xsimd (SIMD abstraction -- works on ARM NEON)
 # --------------------------------------------------------------------------
-RUN git clone --depth 1 https://github.com/xtensor-stack/xsimd /tmp/xsimd \
+RUN git clone --depth 1 --branch 14.0.0 https://github.com/xtensor-stack/xsimd /tmp/xsimd \
     && cmake -S /tmp/xsimd -B /tmp/xsimd/build \
     && cmake --build /tmp/xsimd/build --target install \
     && rm -rf /tmp/xsimd
@@ -81,7 +92,7 @@ RUN git clone --depth 1 https://github.com/xtensor-stack/xsimd /tmp/xsimd \
 # --------------------------------------------------------------------------
 # nanobind (install with CMake rules so find_package works)
 # --------------------------------------------------------------------------
-RUN git clone --depth 1 --recurse-submodules https://github.com/wjakob/nanobind.git /tmp/nanobind \
+RUN git clone --depth 1 --branch v3.1.0 --recurse-submodules https://github.com/wjakob/nanobind.git /tmp/nanobind \
     && cmake -S /tmp/nanobind -B /tmp/nanobind/build \
         -DCMAKE_BUILD_TYPE=Release \
         -DNB_CREATE_INSTALL_RULES=ON \
@@ -89,32 +100,9 @@ RUN git clone --depth 1 --recurse-submodules https://github.com/wjakob/nanobind.
     && cmake --build /tmp/nanobind/build -j$(nproc) \
     && cmake --install /tmp/nanobind/build \
     && rm -rf /tmp/nanobind \
+    && mkdir -p /usr/local/lib/cmake \
     && ln -sf /usr/local/nanobind/cmake /usr/local/lib/cmake/nanobind \
     && ln -sf /usr/local/nanobind/include/nanobind /usr/local/include/nanobind
-
-# --------------------------------------------------------------------------
-# concurrentqueue (lock-free queue used in L3/L5)
-# --------------------------------------------------------------------------
-RUN git clone --depth 1 https://github.com/cameron314/concurrentqueue /tmp/cq \
-    && cmake -S /tmp/cq -B /tmp/cq/build \
-    && cmake --install /tmp/cq/build \
-    && rm -rf /tmp/cq
-
-# --------------------------------------------------------------------------
-# Microsoft GSL
-# --------------------------------------------------------------------------
-RUN git clone --depth 1 https://github.com/microsoft/GSL.git /tmp/GSL \
-    && cmake -S /tmp/GSL -B /tmp/GSL/build \
-    && cmake --install /tmp/GSL/build \
-    && rm -rf /tmp/GSL
-
-# --------------------------------------------------------------------------
-# SML (state machine library)
-# --------------------------------------------------------------------------
-RUN git clone --depth 1 https://github.com/boost-experimental/sml.git /tmp/sml \
-    && cmake -S /tmp/sml -B /tmp/sml/build \
-    && cmake --install /tmp/sml/build \
-    && rm -rf /tmp/sml
 
 WORKDIR /workspace
 
