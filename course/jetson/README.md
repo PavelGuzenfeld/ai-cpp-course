@@ -58,8 +58,8 @@ This means:
 | Memory | 4 GB LPDDR4 | 8 GB LPDDR4x | 8-16 GB LPDDR5 | 32-64 GB LPDDR5 |
 | Mem BW | 25.6 GB/s | 51.2 GB/s | 102 GB/s | 205 GB/s |
 | AI Perf | 472 GFLOPS | 21 TOPS | 100 TOPS | 275 TOPS |
-| TDP | 5-10W | 10-20W | 10-25W | 15-60W |
-| JetPack | 4.x (CUDA 10) | 5.x / 6.x | 6.x (CUDA 12) | 6.x (CUDA 12) |
+| TDP | 5-10W | 10-20W | 10-25W (10-40W Super, JetPack 6.2) | 15-60W |
+| JetPack | 4.x (CUDA 10) | 5.x (CUDA 11) | 6.x (CUDA 12) | 6.x (CUDA 12) |
 
 ### Which Jetson Maps to Which Course Level
 
@@ -81,8 +81,8 @@ This means:
 
 ### L1: SIMD -- ARM NEON vs x86 SSE/AVX
 
-The course teaches SIMD using x86 intrinsics (SSE, AVX2, AVX-512) and
-xsimd for portability. On Jetson, the CPU is ARM, which uses NEON SIMD:
+The course teaches SIMD through `std::execution::unseq` and compiler
+auto-vectorization, not intrinsics. On Jetson, the CPU is ARM, which uses NEON SIMD:
 
 | Feature | x86 AVX2 | x86 AVX-512 | ARM NEON |
 |---------|----------|-------------|----------|
@@ -96,8 +96,8 @@ Key differences:
   AVX2. This means CPU-side vectorization gives smaller speedups on Jetson,
   making GPU offload relatively more attractive.
 
-- **xsimd works on ARM.** The xsimd library used in L1 abstracts over NEON
-  automatically. Code written with `xsimd::batch<float>` compiles and runs
+- **The same source vectorizes on ARM.** L1 and L2 use `std::execution::unseq`,
+  so the compiler picks the instruction set. The code compiles and runs
   on Jetson without changes -- it just uses NEON under the hood.
 
 - **Auto-vectorization differs.** GCC and Clang have different strengths on
