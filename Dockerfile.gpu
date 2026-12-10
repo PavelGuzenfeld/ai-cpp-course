@@ -8,7 +8,7 @@
 # Run:
 #   docker run -it --gpus all -v $(pwd):/workspace ai-cpp-course:gpu
 
-FROM nvidia/cuda:12.4.1-devel-ubuntu22.04 AS cuda-base
+FROM nvidia/cuda:13.2.1-devel-ubuntu24.04 AS cuda-base
 
 # Copy everything from the base ai-cpp-course image
 FROM ai-cpp-course:latest AS base
@@ -21,8 +21,11 @@ ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility
 
 # Install PyTorch with CUDA support
-RUN pip3 install torch torchvision --index-url https://download.pytorch.org/whl/cu124 \
+RUN pip3 install torch torchvision --index-url https://download.pytorch.org/whl/cu132 \
     && rm -rf /root/.cache/pip
+
+# nvcc 13.2 accepts host compilers up to GCC 15; the image default is g++-16.
+ENV CUDAHOSTCXX=/usr/bin/g++-15
 
 WORKDIR /workspace
 CMD [ "bash" ]
