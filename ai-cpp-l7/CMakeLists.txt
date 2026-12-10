@@ -45,7 +45,7 @@ if(HAVE_NANOBIND)
         )
         set_target_properties(gpu_preprocess PROPERTIES
             CUDA_SEPARABLE_COMPILATION ON
-            CUDA_ARCHITECTURES "60;70;75;80;86;89;90"
+            CUDA_ARCHITECTURES "75;80;86;89;90"
         )
     else()
         # CPU-only stub with the same Python interface
