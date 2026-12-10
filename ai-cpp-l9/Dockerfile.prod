@@ -3,7 +3,7 @@
 # Stage 1 (builder): Uses the full ai-cpp-course image with compilers,
 #   CMake, nanobind, and development headers to build the wheel.
 #
-# Stage 2 (runtime): Starts from python:3.10-slim and installs only
+# Stage 2 (runtime): Starts from python:3.14-slim and installs only
 #   the pre-built wheel. No compilers, no headers, no CMake.
 #
 # Typical size difference:
@@ -24,7 +24,7 @@ RUN pip wheel . -w /wheels --no-deps \
     && ls -lh /wheels/
 
 # ── Stage 2: Slim runtime image ────────────────────────────────────
-FROM python:3.10-slim AS runtime
+FROM python:3.14-slim AS runtime
 
 # Install only runtime dependencies (numpy) and the wheel
 COPY --from=builder /wheels /wheels
