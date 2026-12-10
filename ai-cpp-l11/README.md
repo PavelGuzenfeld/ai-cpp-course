@@ -32,7 +32,7 @@ Or build with CMake directly:
 ```bash
 cd ai-cpp-l11
 mkdir -p build && cd build
-cmake .. -DCMAKE_CXX_COMPILER=g++-13
+cmake .. -DCMAKE_CXX_COMPILER=g++-16
 make -j$(nproc)
 
 cd ..
@@ -43,7 +43,7 @@ To run the ASAN example (standalone, not a Python module):
 
 ```bash
 cd ai-cpp-l11/build
-cmake .. -DCMAKE_CXX_COMPILER=g++-13 -DENABLE_SANITIZERS=ON
+cmake .. -DCMAKE_CXX_COMPILER=g++-16 -DENABLE_SANITIZERS=ON
 make asan_example -j$(nproc)
 ./asan_example        # Will print ASAN error reports for the buggy functions
 ./asan_example fixed  # Runs only the fixed versions (clean output)
