@@ -331,7 +331,7 @@ Stricter than `torch.no_grad()` — disables autograd entirely, saving memory an
 ### Automatic Mixed Precision (AMP)
 
 ```python
-with torch.cuda.amp.autocast():
+with torch.amp.autocast("cuda"):
     output = model(input)  # Uses float16 where safe
 ```
 
