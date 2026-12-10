@@ -137,7 +137,7 @@ def report_hardware(jetson_info):
     if HAS_CUDA:
         props = torch.cuda.get_device_properties(0)
         print(f"  GPU:            {torch.cuda.get_device_name(0)}")
-        print(f"  GPU memory:     {props.total_mem // (1024 * 1024)} MB")
+        print(f"  GPU memory:     {props.total_memory // (1024 * 1024)} MB")
         print(f"  CUDA version:   {torch.version.cuda}")
         print(f"  SM count:       {props.multi_processor_count}")
     else:
