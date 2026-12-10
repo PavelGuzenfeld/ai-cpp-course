@@ -129,7 +129,7 @@ Or build with CMake directly:
 ```bash
 cd ai-cpp-l1
 mkdir -p build && cd build
-cmake .. -DCMAKE_CXX_COMPILER=g++-13
+cmake .. -DCMAKE_CXX_COMPILER=g++-16
 make -j$(nproc)
 
 # The .so is in the build directory

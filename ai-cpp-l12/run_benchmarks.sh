@@ -36,9 +36,9 @@ compile_and_run "-O3 -ffast-math $ARCH_FLAG"              -O3 -ffast-math $ARCH_
 compile_and_run "-O3 -ffast-math -march=native"           -O3 -ffast-math -march=native
 
 echo
-echo "Expected on Haswell+ with GCC 14:"
-echo "  - Middle build can be SLOWER than -O2 (scheduling regression)"
-echo "  - Third build ~7x faster than -O2 (AVX2 reduction unlocked)"
+echo "Expected on Haswell+ with GCC 16:"
+echo "  - Middle build ties -O2 (it was SLOWER on GCC 13/14)"
+echo "  - Third build 0.44 -> 0.02 ns/iter on an i7-12700H (AVX2 reduction unlocked)"
 echo "  - -march=native varies; sometimes unstable due to thermal throttle"
 echo
 echo "The shape holds on aarch64, the ratios do not: on an Orin NX the middle"

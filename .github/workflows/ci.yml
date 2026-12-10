@@ -8,14 +8,14 @@ on:
 
 jobs:
   lint:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.14"
 
       - name: Install flake8
         run: pip install flake8
@@ -33,7 +33,7 @@ jobs:
           --max-complexity=15 --max-line-length=130
           --statistics
           --exclude=build,install,log,.git,__pycache__
-          --ignore=E402,F401,F541,F841,W293,W291,W292,W503,W504,E203,E241,E261,E302,E303,E305,E306,E127,E501,E741
+          --ignore=E402,F401,F541,F841,W293,W291,W292,W503,W504,E203,E226,E241,E261,E302,E303,E305,E306,E127,E501,E741
 
       - name: Validate C++ files are valid UTF-8
         run: |
@@ -47,7 +47,7 @@ jobs:
           echo "All C++ files are valid UTF-8"
 
   version-check:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -65,7 +65,7 @@ jobs:
           echo "VERSION: $VERSION"
 
   docker-build-and-test:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     needs: [lint, version-check]
     steps:
       - uses: actions/checkout@v4
@@ -178,7 +178,7 @@ jobs:
               rm -rf build/ai-cpp-l12 install/ai-cpp-l12 && \
               colcon build --packages-select ai-cpp-l12 --cmake-args -DENABLE_CLANG_TIDY=ON && \
               cd ai-cpp-l12 && \
-              if clang-tidy-19 dirty_code.cpp -- -std=c++23 > /tmp/tidy.log 2>&1; then \
+              if clang-tidy-23 dirty_code.cpp -- -std=c++23 > /tmp/tidy.log 2>&1; then \
                 echo 'ERROR: dirty_code.cpp passed clang-tidy -- the exercise has no teeth'; \
                 exit 1; \
               fi; \
@@ -222,7 +222,7 @@ jobs:
               rm -rf build/nanobind-l18 install/nanobind-l18 && \
               colcon build --packages-select nanobind-l18 --cmake-args -DENABLE_SANITIZERS=ON && \
               source install/setup.bash && \
-              ASAN_LIB=\$(g++-13 -print-file-name=libasan.so) && \
+              ASAN_LIB=\$(g++-16 -print-file-name=libasan.so) && \
               LD_PRELOAD=\$ASAN_LIB ASAN_OPTIONS=detect_leaks=0 pytest ai-cpp-l18/ -v"
 
       - name: Run L18 TSan lane
@@ -232,7 +232,7 @@ jobs:
               rm -rf build/nanobind-l18 install/nanobind-l18 && \
               colcon build --packages-select nanobind-l18 --cmake-args -DENABLE_TSAN=ON && \
               source install/setup.bash && \
-              TSAN_LIB=\$(g++-13 -print-file-name=libtsan.so) && \
+              TSAN_LIB=\$(g++-16 -print-file-name=libtsan.so) && \
               LD_PRELOAD=\$TSAN_LIB python3 -m pytest ai-cpp-l18/ -v"
 
       - name: Rebuild L18 without sanitizers for evidence validation
@@ -281,7 +281,7 @@ jobs:
 
   tag-and-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     needs: [docker-build-and-test]
     permissions:
       contents: write

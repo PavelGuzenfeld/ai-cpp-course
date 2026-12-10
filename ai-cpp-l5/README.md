@@ -97,8 +97,9 @@ class BoundingBox:
 False
 ```
 
-**Savings**: ~40-56% less memory per object (varies by Python version). With 100k bounding boxes, that is
-~9.6 MB saved -- enough to fit in L3 cache instead of spilling to RAM.
+**Savings**: it depends on the interpreter. CPython 3.11 started storing attributes inline and only builds
+the `__dict__` when something asks for it, so the gap shrank. 100k of these boxes under `tracemalloc`:
+20.3 MB against 11.7 MB on Python 3.10 (42% less), 15.6 MB against 11.7 MB on Python 3.14 (25% less).
 
 ### Measuring with `tracemalloc`
 
@@ -368,7 +369,7 @@ What it optimizes:
 
 | Optimization | Before | After | Typical Gain |
 |-------------|--------|-------|--------------|
-| `__slots__` | ~152 bytes/bbox | ~64 bytes/bbox | ~2x less RAM |
+| `__slots__` | 15.6 MB / 100k bboxes | 11.7 MB / 100k bboxes | 25% less RAM (3.14), 42% (3.10) |
 | numpy views | `.copy()` every call | slice view | 0 allocations |
 | Pre-allocated buffers | 7 arrays/frame | 0 arrays/frame | 3--5x faster |
 | `memoryview` | 4 conversions | 1 conversion | 4x fewer allocs |
@@ -400,7 +401,7 @@ What it optimizes:
 
 ## What You Learned
 
-- `__slots__` eliminates `__dict__` overhead — 2x less memory per object
+- `__slots__` eliminates `__dict__` overhead — 25% less memory per object on Python 3.14, 42% on 3.10
 - Numpy views avoid allocation; copies are needed only for long-lived data
 - Pre-allocated buffers reduce GC pressure in hot loops
 - `ThreadPoolExecutor` bounds resource usage vs unbounded `Thread()` creation

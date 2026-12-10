@@ -9,8 +9,6 @@ inverts is a real finding rather than jitter.
 
 import sys
 
-sys.path.insert(0, "/workspace/install/lib/python3.10/site-packages")
-
 import pytest  # noqa: E402
 
 tax_bench = pytest.importorskip(

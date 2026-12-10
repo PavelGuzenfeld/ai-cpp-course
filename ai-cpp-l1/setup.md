@@ -15,7 +15,7 @@ sudo apt-get install -y software-properties-common build-essential libboost-all-
 ## **Step 2: Install Python Packages**
 Install necessary Python packages:
 ```bash
-pip3 install meson ninja numpy pyudev pybind11 colcon-core colcon-common-extensions setuptools==58.2.0 empy==3.3.4
+pip3 install meson ninja numpy pyudev pybind11 colcon-core colcon-common-extensions setuptools
 sudo rm -rf /root/.cache/pip
 ```
 
@@ -35,26 +35,25 @@ rm -rf GSL
 
 ---
 
-## **Step 4: Install GCC 13**
-Add the GCC 13 repository and set it as the default compiler:
+## **Step 4: Install GCC 16**
+Ubuntu 26.04 packages a GCC 16 pre-release snapshot (16.0.1). Install it and set it as the default compiler:
 ```bash
-sudo add-apt-repository ppa:ubuntu-toolchain-r/test -y
-sudo apt-get install -y g++-13
-sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-13 60 --slave /usr/bin/g++ g++ /usr/bin/g++-13
+sudo apt-get install -y g++-16
+sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-16 60 --slave /usr/bin/g++ g++ /usr/bin/g++-16
 sudo apt-get clean
 sudo rm -rf /var/lib/apt/lists/*
 ```
 
 ---
 
-## **Step 5: Install Clang 19**
-Download and install Clang 19:
+## **Step 5: Install Clang 23**
+Download and install Clang 23:
 ```bash
 wget https://apt.llvm.org/llvm.sh
 sudo chmod u+x llvm.sh
-sudo ./llvm.sh 19
-sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-19 100
-sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-19 100
+sudo ./llvm.sh 23
+sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-23 100
+sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-23 100
 sudo rm llvm.sh
 ```
 

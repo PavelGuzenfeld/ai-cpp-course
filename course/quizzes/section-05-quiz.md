@@ -3,11 +3,11 @@
 ## Q1: What does adding `__slots__` to a Python class eliminate?
 
 - a) The class's `__init__` method
-- b) The per-instance `__dict__` hash table, reducing memory usage by roughly 40-56% per object
+- b) The per-instance `__dict__` hash table, reducing memory usage by roughly 25-42% per object, depending on the Python version
 - c) The ability to define methods on the class
 - d) The class's inheritance chain
 
-**Answer: b)** A regular Python object carries a `__dict__` (a hash table costing ~120 bytes). `__slots__` replaces it with a fixed-size struct of named attribute slots, eliminating the dictionary overhead entirely. For small objects created in large quantities, this can halve memory usage.
+**Answer: b)** A regular Python object carries a `__dict__` (a hash table costing ~120 bytes). `__slots__` replaces it with a fixed-size struct of named attribute slots, eliminating the dictionary overhead entirely. For small objects created in large quantities, this cut memory by 42% on Python 3.10 and 25% on 3.14.
 
 ## Q2: When is it safe to return a numpy view instead of a copy from a circular buffer?
 

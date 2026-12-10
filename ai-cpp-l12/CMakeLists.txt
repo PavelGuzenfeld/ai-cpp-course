@@ -8,7 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # --- clang-tidy integration (optional, toggle with -DENABLE_CLANG_TIDY=ON) ---
 option(ENABLE_CLANG_TIDY "Run clang-tidy on every compile" OFF)
 if(ENABLE_CLANG_TIDY)
-  find_program(CLANG_TIDY_EXE NAMES clang-tidy-19 clang-tidy)
+  find_program(CLANG_TIDY_EXE NAMES clang-tidy-23 clang-tidy)
   if(CLANG_TIDY_EXE)
     # No -warnings-as-errors=* here: it overrides .clang-tidy's WarningsAsErrors
     # and promotes a naming nit in polynomial_flags.cpp to a build error. The
@@ -20,7 +20,7 @@ if(ENABLE_CLANG_TIDY)
   else()
     # A warning here is how this lesson went unchecked: the toggle was on and
     # the exercise silently had no teeth. Asked for explicitly, it must exist.
-    message(FATAL_ERROR "ENABLE_CLANG_TIDY=ON but no clang-tidy-19 or clang-tidy on PATH")
+    message(FATAL_ERROR "ENABLE_CLANG_TIDY=ON but no clang-tidy-23 or clang-tidy on PATH")
   endif()
 endif()
 

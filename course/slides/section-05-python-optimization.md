@@ -4,13 +4,13 @@
 
 ### Slides
 - Slide 1: The hidden cost of Python objects -- Every regular Python object carries a `__dict__` (a hash table). For a BoundingBox with 4 fields: object header 48 bytes + __dict__ 120 bytes = ~168 bytes total.
-- Slide 2: Adding __slots__ -- `__slots__ = ('x', 'y', 'w', 'h')` eliminates __dict__ entirely. Object size drops to ~72 bytes -- a 40-56% reduction.
-- Slide 3: Measuring with tracemalloc -- 100k BoundingBox instances: without slots ~16 MB, with slots ~6.4 MB. The difference (~9.6 MB) is enough to fit in L3 cache instead of spilling to RAM.
+- Slide 2: Adding __slots__ -- `__slots__ = ('x', 'y', 'w', 'h')` eliminates __dict__ entirely. Object size drops to ~72 bytes. The saving depends on the interpreter: 42% on Python 3.10, 25% on 3.14, because 3.11+ already stores attributes inline.
+- Slide 3: Measuring with tracemalloc -- 100k BoundingBox instances on Python 3.14: without slots 15.6 MB, with slots 11.7 MB. On Python 3.10: 20.3 MB against 11.7 MB.
 - Slide 4: __slots__ + @dataclass (Python 3.10+) -- `@dataclass(slots=True)` auto-generates __slots__. Same memory savings, less boilerplate.
 - Slide 5: When NOT to use __slots__ -- Dynamic attribute assignment is impossible. Inheritance requires slots on all parent classes. Rarely an issue for data objects like BoundingBox.
 
 ### Key Takeaway
-- __slots__ is the single highest-impact Python optimization for objects created in large quantities -- 2x less memory with zero code complexity.
+- __slots__ is the single highest-impact Python optimization for objects created in large quantities -- 25-42% less memory with zero code complexity.
 
 ## Video 5.2: Numpy Views vs Copies (~10 min)
 
@@ -39,7 +39,7 @@
 ## Video 5.4: Summary and Before-After Comparison (~8 min)
 
 ### Slides
-- Slide 1: Before/after table -- __slots__ (~2x less RAM), numpy views (0 allocations), pre-allocated buffers (3-5x faster), memoryview (4x fewer allocs), thread pool (bounded resources), torch.compile (1.5-3x faster).
+- Slide 1: Before/after table -- __slots__ (25-42% less RAM), numpy views (0 allocations), pre-allocated buffers (3-5x faster), memoryview (4x fewer allocs), thread pool (bounded resources), torch.compile (1.5-3x faster).
 - Slide 2: The key principle -- Before reaching for C++, squeeze every drop of performance from Python itself. These optimizations have zero external dependencies and work in any Python project.
 - Slide 3: Jetson note -- On Jetson, RAM is shared between CPU and GPU (unified memory). Reducing Python memory usage directly frees up memory for GPU operations. __slots__ and pre-allocated buffers are even more impactful on memory-constrained Jetson devices.
 - Slide 4: Exercise preview -- Measure your own objects, analyze view safety, measure GC pressure with gc.get_stats(), tune thread pool sizing, torch.compile challenge.

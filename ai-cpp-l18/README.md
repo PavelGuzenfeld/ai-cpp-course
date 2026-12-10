@@ -91,7 +91,7 @@ sanitized `.so` is `dlopen`'d partway through, by which point it's too late.
 The fix is `LD_PRELOAD`, not a CMake flag:
 
 ```bash
-ASAN_LIB=$(g++-13 -print-file-name=libasan.so)
+ASAN_LIB=$(g++-16 -print-file-name=libasan.so)
 LD_PRELOAD=$ASAN_LIB ASAN_OPTIONS=detect_leaks=0 pytest ai-cpp-l18/ -v
 ```
 
@@ -122,7 +122,7 @@ real bug in code you own.
 ```bash
 colcon build --packages-select nanobind-l18 --cmake-args -DENABLE_TSAN=ON
 source install/setup.bash
-TSAN_LIB=$(g++-13 -print-file-name=libtsan.so)
+TSAN_LIB=$(g++-16 -print-file-name=libtsan.so)
 LD_PRELOAD=$TSAN_LIB python3 -m pytest ai-cpp-l18/ -v
 ```
 
@@ -179,7 +179,7 @@ fuzzer.** It links the same `record_parser.hpp` directly (no Python, no
 nanobind) under `-fsanitize=fuzzer,address,undefined` and requires clang:
 
 ```bash
-colcon build --packages-select nanobind-l18 --cmake-args -DCMAKE_CXX_COMPILER=clang++-19
+colcon build --packages-select nanobind-l18 --cmake-args -DCMAKE_CXX_COMPILER=clang++-23
 ./build/nanobind-l18/fuzz_parser_libfuzzer -max_total_time=60 /tmp/corpus
 ```
 
