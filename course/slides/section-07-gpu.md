@@ -31,7 +31,7 @@
 
 ### Slides
 - Slide 1: Fused preprocessing kernel -- one CUDA kernel replaces three CPU operations (cast, normalize, transpose). Zero CPU involvement.
-- Slide 2: Performance -- CPU path ~2.1ms vs fused kernel ~0.05ms + ~0.3ms transfer. 6x faster.
+- Slide 2: Performance -- NumPy path 5.0 ms vs fused kernel 0.81 ms including transfers, RTX 3060 Laptop GPU. 6x faster.
 - Slide 3: Pinned memory -- pageable requires double-copy via staging buffer. Pinned memory = single DMA transfer = 2x faster.
 - Slide 4: Pre-allocated pinned buffer pool -- eliminate per-frame allocation. Acquire/release pattern.
 
@@ -53,7 +53,7 @@
 ### Slides
 - Slide 1: Problem -- cross-process GPU sharing via CPU costs 2 PCIe round-trips (~1ms for 4MB).
 - Slide 2: CUDA IPC -- `cudaIpcGetMemHandle` / `cudaIpcOpenMemHandle`. Zero copies, ~10us setup.
-- Slide 3: Benchmarks -- 4MB: IPC 0.07ms vs D2H+H2D 1.86ms (15x). 64MB: 0.07ms vs 33.56ms.
+- Slide 3: Benchmarks -- 4MB: IPC 0.05ms vs D2H+H2D 1.22ms (16x in the IPC demo). 64MB: 0.05ms vs 31.45ms.
 - Slide 4: IPC event synchronization for correctness.
 
 ### Live Demo

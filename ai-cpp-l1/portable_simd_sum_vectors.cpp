@@ -1,6 +1,7 @@
 #include <algorithm> // for std::transform
 #include <execution> // for std::execution::unseq
 #include <pybind11/pybind11.h> // Pybind11 library
+#include <pybind11/stl.h> // converts Python lists to std::vector
 #include <vector> // for std::vector
 
 auto portable_simd_sum_vectors (const std::vector<int> &a, const std::vector<int> &b) -> std::vector<int>
