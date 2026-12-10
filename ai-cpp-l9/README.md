@@ -298,12 +298,12 @@ pip install .
 pip wheel . -w dist/
 
 # Install the wheel on another machine
-pip install dist/tracker_utils-0.1.0-cp310-cp310-linux_x86_64.whl
+pip install dist/tracker_utils-0.1.0-cp314-cp314-linux_x86_64.whl
 ```
 
 The wheel filename encodes:
 - Package name and version (`tracker_utils-0.1.0`)
-- Python version (`cp310`)
+- Python version (`cp314`)
 - Platform (`linux_x86_64`)
 
 Since our package contains a compiled C++ extension, the wheel is platform-specific.
@@ -397,7 +397,7 @@ COPY . /build
 RUN cd /build && pip wheel . -w /wheels
 
 # Stage 2: Runtime
-FROM python:3.10-slim
+FROM python:3.14-slim
 COPY --from=builder /wheels /wheels
 RUN pip install /wheels/*.whl && rm -rf /wheels
 ```
