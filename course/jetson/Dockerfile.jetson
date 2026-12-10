@@ -2,7 +2,7 @@
 #
 # Base: jetson-containers' L4T PyTorch image for JetPack 6 (Orin family).
 # NVIDIA stopped publishing nvcr.io/nvidia/l4t-pytorch after r35. This image
-# includes CUDA 12.6, cuDNN, TensorRT 10.3, and PyTorch pre-built for
+# includes CUDA 12.6, cuDNN, TensorRT, and PyTorch pre-built for
 # aarch64 Jetson.
 #
 # Build on the Jetson, from the repository root:
