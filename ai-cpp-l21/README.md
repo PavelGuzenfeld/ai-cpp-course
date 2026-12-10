@@ -75,19 +75,20 @@ python3 ai-cpp-l21/measure_tax.py
 pytest ai-cpp-l21/ -v
 ```
 
-Measured, median of 5 runs, ns per crossing:
+Measured, median of 5 runs, ns per crossing, x86 on the P-cores
+(`docker run --cpuset-cpus=0-11`):
 
 | Crossing | x86-64 (i7-12700H) | Orin NX (JP6.2) | ratio |
 |---|---|---|---|
-| syscall floor (`getpid`) | 109.2 | 304.4 | 2.8× |
+| syscall floor (`getpid`) | 107.6 | 304.4 | 2.8× |
 | `clock_gettime`, vDSO | 12.4 | 52.1 | 4.2× |
-| `clock_gettime`, forced syscall | 136.3 | 381.5 | 2.8× |
-| `malloc`+`free`, 64 B | 6.2 | 21.5 | 3.5× |
-| `malloc`+`free`+fault, 1 MiB | 603.6 | 704.8 | 1.2× |
-| mutex lock+unlock, uncontended | 2.3 | 10.8 | 4.7× |
-| pipe round trip, 1 B | 602.7 | 1255.4 | 2.1× |
-| socketpair round trip, 1 B | 914.0 | 2395.4 | 2.6× |
-| **nanobind call, one per item** | **16.1** | **55.8** | 3.5× |
+| `clock_gettime`, forced syscall | 133.1 | 381.5 | 2.9× |
+| `malloc`+`free`, 64 B | 4.1 | 21.5 | 5.2× |
+| `malloc`+`free`+fault, 1 MiB | 630.8 | 704.8 | 1.1× |
+| mutex lock+unlock, uncontended | 2.6 | 10.8 | 4.2× |
+| pipe round trip, 1 B | 629.8 | 1255.4 | 2.0× |
+| socketpair round trip, 1 B | 939.8 | 2395.4 | 2.5× |
+| **nanobind call, one per item** | **15.7** | **55.8** | 3.6× |
 | **nanobind call, one per batch** | **0.29** | **0.68** | 2.3× |
 
 Read four things out of that table.
@@ -97,17 +98,17 @@ higher by more than the clock ratio.** A design that crosses boundaries
 frequently does not port; it degrades by a factor you cannot recover by
 optimising the work between crossings.
 
-**The vDSO is why a timer is not a syscall.** 12.4 ns against 136.3 ns for the
+**The vDSO is why a timer is not a syscall.** 12.4 ns against 133.1 ns for the
 identical clock read. `clock_gettime` in a hot loop is fine; the same call
 forced through the kernel is not. Measure before assuming a libc call is
 cheap, and before assuming it is expensive.
 
 **Faulting pages in is most of what a "big allocation" costs.** 64 bytes is
-6.2 ns because the allocator has it on a free list. A megabyte touched once
-per page is 603.6 ns, and that cost is per-frame if you allocate per-frame —
+4.1 ns because the allocator has it on a free list. A megabyte touched once
+per page is 630.8 ns, and that cost is per-frame if you allocate per-frame —
 which is [L7](../ai-cpp-l7/)'s anti-pattern 2 priced.
 
-**The FFI crossing is the one that changes designs.** 16.1 ns per call becomes
+**The FFI crossing is the one that changes designs.** 15.7 ns per call becomes
 0.29 ns per item when 200000 items go through one call: batching removes
 **98%** of the per-item cost on x86 and **99%** on the Orin. A tracker that
 calls into native code once per bounding box and one that calls once per frame

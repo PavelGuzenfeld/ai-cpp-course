@@ -605,7 +605,7 @@ course's stand-in cycle time):
 
 | Platform | median | p99 | within 2 ms budget |
 |---|---|---|---|
-| x86 (Docker, no GPU) | 0.08 ms | 0.10 ms | yes |
+| x86 (Docker, no GPU) | 0.07 ms | 0.08 ms | yes |
 | Orin NX / JP6 (R36.4.3) | 0.34 ms | 0.38 ms | yes |
 
 The budget argument holds on the target hardware too, not just x86 — the

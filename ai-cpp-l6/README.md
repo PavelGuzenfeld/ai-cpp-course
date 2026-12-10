@@ -99,18 +99,24 @@ own. `cache_explorer.py` on the two platforms this course targets:
 
 | Array size | x86-64 seq | x86-64 rand | Jetson seq | Jetson rand |
 |---|---|---|---|---|
-| 4 KB | 0.52 | 1.36 | 3.66 | 2.80 |
-| 32 KB | 0.43 | 1.55 | 3.34 | 2.90 |
-| 64 KB | 0.43 | 9.41 | 3.34 | 3.08 |
-| 128 KB | 0.43 | 9.42 | 3.35 | 10.89 |
-| 1 MB | 0.44 | 50.11 | 3.35 | 10.93 |
-| 4 MB | 0.52 | 64.15 | 3.37 | 24.88 |
-| 8 MB | 0.70 | 98.74 | 3.35 | 140.07 |
-| 64 MB | 0.64 | 139.65 | 3.35 | 208.64 |
-| 256 MB | 0.62 | 157.40 | 3.35 | 214.42 |
+| 4 KB | 1.69 | 1.20 | 3.66 | 2.80 |
+| 32 KB | 1.68 | 1.24 | 3.34 | 2.90 |
+| 64 KB | 1.64 | 3.42 | 3.34 | 3.08 |
+| 128 KB | 1.63 | 3.42 | 3.35 | 10.89 |
+| 1 MB | 1.66 | 8.26 | 3.35 | 10.93 |
+| 4 MB | 1.65 | 15.79 | 3.37 | 24.88 |
+| 8 MB | 1.62 | 16.81 | 3.35 | 140.07 |
+| 64 MB | 1.63 | 100.23 | 3.35 | 208.64 |
+| 256 MB | 1.63 | 107.86 | 3.35 | 214.42 |
 
-ns per access. x86-64 is an i7-12700H; Jetson is an Orin NX (Cortex-A78AE,
+ns per access. x86-64 is an i7-12700H, pinned to a P-core with `taskset -c 0`,
+g++ 16; Jetson is an Orin NX (Cortex-A78AE,
 8 cores at 1.98 GHz) on JP6.2 / R36.4.3.
+
+Pin the run. The i7-12700H is a hybrid part and the same binary reads
+differently on its two core types: on an E-core (`taskset -c 12`) the 4 KB row
+is 0.35 sequential and 0.92 random, and 256 MB is 0.39 and 124.17. Unpinned,
+the scheduler picks for you and can move the process halfway down the table.
 
 Two things in that table are worth more than the absolute numbers.
 
