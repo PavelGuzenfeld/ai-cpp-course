@@ -160,8 +160,11 @@ chrt -p <pid>                      # read a thread's policy
 
 ```cpp
 sched_param const param{.sched_priority = 80};
-pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
+pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);  // this thread
+sched_setscheduler(tid, SCHED_FIFO, &param);              // one thread by id, 0 = caller
 ```
+
+From Python: `os.sched_setscheduler(0, os.SCHED_FIFO, os.sched_param(80))`.
 
 It needs `CAP_SYS_NICE` or a nonzero `RLIMIT_RTPRIO` (`ulimit -r`). Docker drops
 the capability by default, even for root inside the container:
@@ -202,7 +205,8 @@ All on cpu 6 (P-core). One-repeat runs on cpu 4 (P-core) and cpu 16 (E-core)
 gave the same pattern: `SCHED_OTHER` idle p99 1030.2 and 638.0 µs, `SCHED_FIFO`
 under 2 hogs p99 2.8 and 4.1 µs.
 
-Read four things out of it.
+Read five things out of it. One counting rule first: the deadlines are absolute,
+so one 3 ms stall makes about three late samples in a row, not one.
 
 **The `SCHED_OTHER` median is the timer slack.** `/proc/self/timerslack_ns`
 reads 50000 in the container. A normal thread lets the kernel fire its timer up
@@ -215,6 +219,12 @@ cpu up to its slice, and the base slice here works out to 0.75 ms ×
 (1 + log2(8)) = 3 ms (derived from the kernel's scaling rule; debugfs, where
 it is readable, needs root). For a 1 ms control loop, that is three missed
 periods.
+
+**Idle `SCHED_OTHER` has the worst p99 of all**: 1004.2-1604.9 µs, 18-30× the
+loaded p99. Idle here means none of *our* threads on cpu 6; the desktop still
+runs there. Candidates are desktop tasks holding cpu 6 for a slice, or the
+cpu's sleep and clock state between wake-ups. Not isolated here.
+`SCHED_FIFO` on the same idle cpu stayed under 173 µs.
 
 **`SCHED_FIFO` under load beat `SCHED_FIFO` idle.** p50 1.2 µs against
 13.3 µs. When the cpu is idle the timer has to wake a sleeping core first; with
@@ -280,9 +290,16 @@ a busy-polling RT thread is not interrupted by the periodic tick.
 sudo systemctl set-property --runtime user.slice AllowedCPUs=0-9
 sudo systemctl set-property --runtime system.slice AllowedCPUs=0-9
 sudo systemctl set-property --runtime init.scope AllowedCPUs=0-9
-docker run --cpuset-cpus=10-11 ...                     # the RT container
-echo 0-9 | sudo tee /proc/irq/default_smp_affinity      # new IRQs
+sudo systemd-run --scope --slice=rt.slice -p AllowedCPUs=10-11 ./rt_app
+docker run --cgroup-parent=rt.slice --cpuset-cpus=10-11 ...
+echo 3ff | sudo tee /proc/irq/default_smp_affinity          # hex mask: cpus 0-9
+echo 0-9 | sudo tee /proc/irq/<n>/smp_affinity_list         # one existing IRQ
 ```
+
+The RT work goes in its own slice, `rt.slice`, because a child cgroup can
+only use cpus its parent allows. With Docker's `systemd` cgroup driver (this
+host's), containers live under `system.slice` by default, which the second
+line just limited to 0-9; `--cgroup-parent` moves the container out of it.
 
 Pick whole cores: `10-11` is one P-core and its HT sibling. Isolating cpu 10
 alone leaves cpu 11 free to run anything on the same core.

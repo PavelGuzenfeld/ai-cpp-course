@@ -94,7 +94,7 @@ All tests run inside the Docker container:
 ```bash
 # Inside the container:
 
-# Run the compiled-lesson suites (18 of the 22 lessons; not l1, l9, l10, l12)
+# Run every lesson directory's suite (all 23)
 ./tests/run_all_tests.sh
 
 # Run Python-only tests (no build required)
