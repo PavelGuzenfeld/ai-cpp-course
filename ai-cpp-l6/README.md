@@ -238,11 +238,26 @@ profile shows Python and C++ extension frames together.
 
 ```bash
 perf record -F 999 -g -- python -X perf my_script.py
-perf report
+perf report --children --stdio -g none
 ```
 
-`perf` is not installed in `ai-cpp-course:latest` (Python 3.14.4), so the
-`record` and `report` output is unmeasured here. What was measured in the image:
+`perf` is in the course image (Ubuntu `linux-tools-generic`). The kernel gates
+it: the container needs `--cap-add=PERFMON --ulimit memlock=-1`. Measured on a
+host with `kernel.perf_event_paranoid=4`; without those flags `perf record`
+fails with `No permission to enable dummy:u event`, and with only `PERFMON` it
+fails mapping pages.
+
+Measured in the image (Python 3.14.4) on a script that calls
+`sum(i * i for i in range(3_000_000))` five times. Trimmed; percentages move
+between runs:
+
+```
+97.13%  25.74%  python   python3.14   [.] _PyEval_EvalFrameDefault
+52.66%   0.00%  python   [JIT] tid 9  [.] py::work:/tmp/w.py
+42.71%   0.00%  python   [JIT] tid 9  [.] py::work.<locals>.<genexpr>:/tmp/w.py
+```
+
+The `py::` rows are the trampoline's Python frame names.
 `python -X perf -c 'import sys; print(sys.is_stack_trampoline_active())'` prints
 `True`, and without the flag it prints `False`.
 
