@@ -610,7 +610,7 @@ Use `jetson-benchmarks.py` (see [course/jetson/](../course/jetson/)) to measure 
 
 ### Expected Performance: Jetson vs Desktop
 
-The desktop column is an RTX 3060 Laptop on PCIe 4.0 x8. "not measured" means no script in this repo produced the figure on that device; no figure from another device is kept. "datasheet" is the vendor's stated range, not a measurement.
+The desktop column is an RTX 3060 Laptop on PCIe 4.0 x8. "not measured" means no script in this repo produced the figure on that device; no figure from another device is kept. "datasheet" is the range of power-mode budgets in NVIDIA's Jetson Linux documentation, not measured system power.
 
 | Benchmark | Desktop RTX 3060 Laptop | Orin AGX (MAXN) | Xavier NX | Nano |
 |-----------|-------------------------|-----------------|-----------|------|
@@ -619,8 +619,10 @@ The desktop column is an RTX 3060 Laptop on PCIe 4.0 x8. "not measured" means no
 | TensorRT YOLOv8 (INT8) | not measured: needs TensorRT image | not measured | not measured | not measured |
 | DLA YOLOv8 (INT8) | N/A | not measured | not measured | N/A |
 | Full pipeline (30 FPS) | not measured: needs TensorRT image | not measured | not measured | not measured |
-| System power | not measured: nvidia-smi power reading invalid on this laptop | 15-60W (datasheet) | 10-20W (datasheet) | 5-10W (datasheet) |
+| Power-mode budget range | not measured: nvidia-smi power reading invalid on this laptop | 15-50W (datasheet, 64GB module) | 10-20W (datasheet) | 5-10W (datasheet) |
 | Perf/watt (inferences/J) | not measured: needs TensorRT and power | not measured | not measured | not measured |
+| Power-mode budget range | not measured | 15-50W (datasheet, 64GB module) | 10-20W (datasheet) | 5-10W (datasheet) |
+| Perf/watt (inferences/J) | not measured | not measured | not measured | not measured |
 
 The Orin AGX fused preprocess figure is `benchmark_jetson.py`, "CUDA fused kernel" row, run six times: JetPack 6.2 (R36.4.3), MAXN, CUDA 12.6, kernel built for sm_87, mean of 100 iterations per run. It times the whole `fused_preprocess` call, host-to-device and device-to-host copies included. NumPy on the same board: 14.87-15.52 ms.
 
