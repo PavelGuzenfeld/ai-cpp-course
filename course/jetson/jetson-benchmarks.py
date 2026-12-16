@@ -36,6 +36,16 @@ DEVICE_TREE_MODEL_PATH = Path("/proc/device-tree/model")
 TEGRA_RELEASE_PATH = Path("/etc/nv_tegra_release")
 
 
+CUDA_CORES_PER_SM = {(5, 3): 128, (6, 2): 128, (7, 2): 64, (8, 7): 128}
+
+
+def _parse_l4t_release(release):
+    """First line of /etc/nv_tegra_release as R<major>.<revision>, else 'unknown'."""
+    first_line = release.splitlines()[0] if release else ""
+    match = re.search(r"R(\d+) \(release\), REVISION: ([\d.]+)", first_line)
+    return f"R{match[1]}.{match[2]}" if match else "unknown"
+
+
 def _read_model_string():
     """
     Device-tree model first; /etc/nv_tegra_release when the container hides it.
@@ -54,9 +64,7 @@ def _read_model_string():
         release = TEGRA_RELEASE_PATH.read_text()
     except OSError:
         return None
-    match = re.search(r"R(\d+) \(release\), REVISION: ([\d.]+)", release)
-    l4t = f"R{match[1]}.{match[2]}" if match else "unknown"
-    return f"NVIDIA Jetson (L4T {l4t})"
+    return f"NVIDIA Jetson (L4T {_parse_l4t_release(release)})"
 
 
 def detect_jetson():
@@ -79,24 +87,13 @@ def detect_jetson():
 
 
 def _get_cuda_cores():
-    """Estimate CUDA core count from GPU device name."""
+    """SM count x cores per SM for the compute capability; 'unknown' if not tabulated."""
     if not HAS_CUDA:
         return "unknown"
 
-    name = torch.cuda.get_device_name(0).lower()
-    # Known Jetson GPU core counts
-    core_map = {
-        "orin": 2048,      # Orin AGX
-        "xavier": 384,     # Xavier NX (512 for AGX Xavier)
-        "nano": 128,       # Jetson Nano
-        "tx2": 256,        # Jetson TX2
-    }
-    for key, cores in core_map.items():
-        if key in name:
-            return cores
-    # Fall back to CUDA device properties
     props = torch.cuda.get_device_properties(0)
-    return props.multi_processor_count * 128  # rough estimate
+    per_sm = CUDA_CORES_PER_SM.get((props.major, props.minor))
+    return props.multi_processor_count * per_sm if per_sm else "unknown"
 
 
 def _get_total_memory_mb():
@@ -113,13 +110,12 @@ def _get_total_memory_mb():
 
 def _get_jetpack_version():
     """Attempt to read JetPack version."""
-    version_file = Path("/etc/nv_tegra_release")
-    if version_file.exists():
-        try:
-            content = version_file.read_text().strip()
-            return content.split(",")[0] if "," in content else content
-        except OSError:
-            pass
+    try:
+        l4t = _parse_l4t_release(TEGRA_RELEASE_PATH.read_text())
+    except OSError:
+        l4t = "unknown"
+    if l4t != "unknown":
+        return l4t
 
     # Try dpkg
     try:
