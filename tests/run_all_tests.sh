@@ -80,7 +80,7 @@ run_test "L6 Measurement" \
     "pytest $PROJECT_ROOT/ai-cpp-l6/ -v"
 
 run_test "L7 GPU" \
-    "pytest $PROJECT_ROOT/ai-cpp-l7/ -v"
+    "REQUIRE_CUDA_KERNEL=\$(command -v nvcc >/dev/null && echo 1 || echo 0) pytest $PROJECT_ROOT/ai-cpp-l7/ -v"
 
 run_test "L8 Compile-Time Concepts" \
     "pytest $PROJECT_ROOT/ai-cpp-l8/ -v"
