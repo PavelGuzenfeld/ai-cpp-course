@@ -8,6 +8,8 @@ Tests:
 """
 
 import sys
+import sysconfig
+import threading
 import numpy as np
 import pytest
 
@@ -285,3 +287,42 @@ class TestHistoryView:
         h.push(np.array([1.0, 2.0]))
         with pytest.raises(ValueError):
             h.latest(0)
+
+
+def run_together(*workers):
+    start = threading.Barrier(len(workers))
+
+    def body(work):
+        start.wait()
+        work()
+
+    threads = [threading.Thread(target=body, args=(work,)) for work in workers]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+
+@pytest.mark.skipif(
+    not sysconfig.get_config_var("Py_GIL_DISABLED"),
+    reason="needs a free-threaded interpreter",
+)
+class TestHistoryViewWithoutTheGil:
+    def test_latest_never_returns_a_row_torn_by_a_concurrent_push(self):
+        assert not sys._is_gil_enabled()
+        row_size = 512
+        rounds = 20_000
+        h = HistoryView(max_entries=4, row_size=row_size)
+        h.push(np.zeros(row_size))
+        torn_rows = []
+
+        def writer():
+            for value in range(1, rounds):
+                h.push(np.full(row_size, float(value)))
+
+        def reader():
+            for _ in range(rounds):
+                torn_rows.extend(row for row in h.latest(4) if row.min() != row.max())
+
+        run_together(writer, reader)
+        assert len(torn_rows) == 0

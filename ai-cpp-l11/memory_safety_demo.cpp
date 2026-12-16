@@ -1,3 +1,4 @@
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
@@ -56,7 +57,7 @@ struct Buffer {
 class RAIIBuffer {
     std::unique_ptr<double[]> data_;
     size_t size_;
-    static inline int active_count_ = 0;
+    static inline std::atomic<int> active_count_ = 0;
 
 public:
     RAIIBuffer(size_t n) : data_(std::make_unique<double[]>(n)), size_(n) {

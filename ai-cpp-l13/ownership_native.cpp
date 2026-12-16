@@ -1,6 +1,7 @@
 #include <nanobind/nanobind.h>
 
 #include <cstdint>
+#include <mutex>
 #include <unordered_set>
 #include <utility>
 
@@ -21,10 +22,12 @@ namespace c_api
         std::uint64_t next_id = 1;
         std::unordered_set<handle_t> live_handles;
         int double_destroy_count_ = 0;
+        std::mutex registry_mutex;
     }
 
     [[nodiscard]] handle_t create()
     {
+        std::scoped_lock lock{registry_mutex};
         handle_t h = next_id++;
         live_handles.insert(h);
         return h;
@@ -32,6 +35,7 @@ namespace c_api
 
     void destroy(handle_t h) noexcept
     {
+        std::scoped_lock lock{registry_mutex};
         if (live_handles.erase(h) == 0)
         {
             // The handle was already destroyed (or never created) — this is
@@ -40,11 +44,20 @@ namespace c_api
         }
     }
 
-    [[nodiscard]] std::size_t live_count() noexcept { return live_handles.size(); }
-    [[nodiscard]] int double_destroy_count() noexcept { return double_destroy_count_; }
+    [[nodiscard]] std::size_t live_count() noexcept
+    {
+        std::scoped_lock lock{registry_mutex};
+        return live_handles.size();
+    }
+    [[nodiscard]] int double_destroy_count() noexcept
+    {
+        std::scoped_lock lock{registry_mutex};
+        return double_destroy_count_;
+    }
 
     void reset_for_test() noexcept
     {
+        std::scoped_lock lock{registry_mutex};
         live_handles.clear();
         double_destroy_count_ = 0;
     }
