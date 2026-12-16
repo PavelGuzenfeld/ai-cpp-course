@@ -99,19 +99,21 @@ own. `cache_explorer.py` on the two platforms this course targets:
 
 | Array size | x86-64 seq | x86-64 rand | Jetson seq | Jetson rand |
 |---|---|---|---|---|
-| 4 KB | 1.69 | 1.20 | 3.66 | 2.80 |
-| 32 KB | 1.68 | 1.24 | 3.34 | 2.90 |
-| 64 KB | 1.64 | 3.42 | 3.34 | 3.08 |
-| 128 KB | 1.63 | 3.42 | 3.35 | 10.89 |
-| 1 MB | 1.66 | 8.26 | 3.35 | 10.93 |
-| 4 MB | 1.65 | 15.79 | 3.37 | 24.88 |
-| 8 MB | 1.62 | 16.81 | 3.35 | 140.07 |
-| 64 MB | 1.63 | 100.23 | 3.35 | 208.64 |
-| 256 MB | 1.63 | 107.86 | 3.35 | 214.42 |
+| 4 KB | 1.69 | 1.20 | 3.47 | 2.80 |
+| 32 KB | 1.68 | 1.24 | 3.34 | 2.69 |
+| 64 KB | 1.64 | 3.42 | 3.34 | 2.72 |
+| 128 KB | 1.63 | 3.42 | 3.35 | 8.36 |
+| 1 MB | 1.66 | 8.26 | 3.36 | 12.56 |
+| 4 MB | 1.65 | 15.79 | 3.36 | 35.03 |
+| 8 MB | 1.62 | 16.81 | 3.36 | 136.25 |
+| 64 MB | 1.63 | 100.23 | 3.35 | 210.31 |
+| 256 MB | 1.63 | 107.86 | 3.35 | 226.46 |
 
 ns per access. x86-64 is an i7-12700H, pinned to a P-core with `taskset -c 0`,
-g++ 16; Jetson is an Orin NX (Cortex-A78AE,
-8 cores at 1.98 GHz) on JP6.2 / R36.4.3.
+g++ 16; Jetson is an Orin NX 16GB Super (Cortex-A78AE, 8 cores) on
+JP6.2 / R36.4.3, power mode 40W with the CPU clock capped at 1.50 GHz,
+median of 3 runs of `cache_explorer.py`'s benchmark call, in the course's
+Jetson image (g++ 14.3, CUDA 12.6, Python 3.10.12).
 
 Pin the run. The i7-12700H is a hybrid part and the same binary reads
 differently on its two core types: on an E-core (`taskset -c 12`) the 4 KB row
@@ -126,11 +128,11 @@ and 64 KB; on the Orin it is between 64 KB and 128 KB, because the A78AE has a
 target, and nothing in the code changes to tell you.
 
 The sequential column is a warning about the benchmark, not a result. On the
-Orin it reads 3.35 ns at every size from 4 KB to 256 MB — a 65,536x span
+Orin it reads 3.3–3.5 ns at every size from 4 KB to 256 MB — a 65,536x span
 (about 10^4.8), no step anywhere, including where the working set leaves L1, L2, L3
 and lands in DRAM. A memory measurement that does not move when the memory it
 touches changes is not measuring memory. Something else is setting the floor:
-at 1.98 GHz, 3.35 ns is about 6.6 cycles per access, which is the cost of the
+at 1.50 GHz, 3.35 ns is about 5 cycles per access, which is the cost of the
 loop itself, so the prefetcher is hiding the whole hierarchy behind it.
 
 Read that as the lesson rather than an annoyance. The random column is doing
@@ -334,12 +336,12 @@ while the correct start point reports the same per-frame cost regardless
 of length.
 
 Measured at `startup_s=0.5`, `per_frame_s=0.01`, the skew is the same on both
-platforms:
+platforms (Jetson: Orin NX 16GB Super, JP6.2, 40W, median of 3 runs, Python 3.10.12):
 
 | clip length | x86-64 wrong / correct | Jetson wrong / correct | relative error |
 |---|---|---|---|
-| 10 frames | 60.154 / 10.074 ms | 60.117 / 10.060 ms | +497% |
-| 100 frames | 15.090 / 10.175 ms | 15.062 / 10.056 ms | +50% |
+| 10 frames | 60.154 / 10.074 ms | 60.119 / 10.061 ms | +497% |
+| 100 frames | 15.090 / 10.175 ms | 15.066 / 10.058 ms | +50% |
 
 Sub-millisecond agreement across the two platforms, which is the expected
 result and the reason it is worth printing: this bug is arithmetic, not
