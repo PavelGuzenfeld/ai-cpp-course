@@ -137,14 +137,14 @@ much as to the code under it.
 
 Start by timing every stage of the pipeline. `Pipeline.process_frame` in
 `tracker_pipeline.py` does it inline; `optimization_rounds.py` prints the table.
-200 frames at 120×160, median per stage, i7-12700H pinned to a P-core (cpu 6),
-Python 3.14, baseline row of 3 runs of `optimization_rounds.py`:
+200 frames at 120×160, median per stage, i7-12700H pinned to a P-core (cpu 4),
+Python 3.14, baseline row of 4 runs of `optimization_rounds.py`:
 
 ```
-preprocess:   1.22 ms/frame    92%   (1.218-1.221)
-inference:    0.079 ms/frame    6%   (0.078-0.079, simulated)
-kalman:       0.029 ms/frame    2%   (0.029-0.030)
-postprocess:  0.002 ms/frame    0%   (0.0015-0.0016)
+preprocess:   1.16 ms/frame    92%   (1.152-1.172)
+inference:    0.074 ms/frame    6%   (0.074-0.075, simulated)
+kalman:       0.028 ms/frame    2%   (0.028-0.028)
+postprocess:  0.001 ms/frame    0%   (0.0014-0.0015)
 ```
 
 For a call-stack view of the same run, `perf record -F 999 -g -- python -X perf
@@ -384,7 +384,7 @@ postprocessor's copy chain, pre-allocate the preprocess buffers — are this
 README's Rounds 2, 3 and 4, and `optimization_rounds.py`'s Rounds 1, 2 and 3.
 The script counts only the rounds it can run; the README numbers every section.
 One run of the script, on an x86-64 laptop, core type unknown (a P-core pinned
-re-run measured the preprocess baseline at 1218 µs, not 1955), 200 frames at 120×160, median per
+re-run measured the preprocess baseline at 1152-1172 µs, not 1955), 200 frames at 120×160, median per
 stage:
 
 ```
