@@ -345,15 +345,20 @@ most common ones and prove the wrappers run at the same speed:
 
 ```
 popcount (1M 64-bit values)
-  __builtin_popcountll              72,116 ns/iter
-  std::popcount                     72,372 ns/iter
+  __builtin_popcountll              240,318 ns/iter
+  std::popcount                     241,255 ns/iter
   ratio: 1.00x  (expect ~1.0x — same instruction)
 
 byte swap (XOR-accumulate over the same 1M values)
-  __builtin_bswap64                 15,195 ns/iter
-  std::byteswap                     14,406 ns/iter
-  ratio: 1.05x  (expect ~1.0x)
+  __builtin_bswap64                 183,688 ns/iter
+  std::byteswap                     184,346 ns/iter
+  ratio: 1.00x  (expect ~1.0x)
 ```
+
+One of 5 runs, i7-12700H pinned to a P-core (cpu 6), g++ 16, Python 3.14. The
+ratio ranged 0.88x to 1.14x for popcount and 0.98x to 1.06x for byte swap. An
+earlier version of this table showed about a third of these times; its core type
+is unknown.
 
 **Rule to follow in new C++23 code:** always start with the `std::` name. Fall
 back to `__builtin_*` only if you need to compile under a standard older than
