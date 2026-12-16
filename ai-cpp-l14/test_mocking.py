@@ -12,6 +12,7 @@ against the mock is a test of the mock, not of the code under it.
 
 import glob
 import sys
+import sysconfig
 import threading
 
 import pytest
@@ -116,6 +117,37 @@ class TestMockDeviceFrames:
         device = MockDevice("mock://camera0")
         device.read_frame()
         assert device.read_frame().data_checksum == sum(1 + i for i in range(64))
+
+    @pytest.mark.skipif(
+        not sysconfig.get_config_var("Py_GIL_DISABLED"),
+        reason="needs a free-threaded interpreter",
+    )
+    def test_concurrent_reads_on_one_device_get_unique_increasing_timestamps(self):
+        assert not sys._is_gil_enabled()
+        device = MockDevice("mock://camera0")
+        thread_count, reads_per_thread = 4, 20_000
+        start = threading.Barrier(thread_count)
+        stamps_by_thread = [[] for _ in range(thread_count)]
+
+        def read_some(stamps):
+            start.wait()
+            for _ in range(reads_per_thread):
+                stamps.append(device.read_frame().timestamp_ns)
+
+        threads = [
+            threading.Thread(target=read_some, args=(stamps,))
+            for stamps in stamps_by_thread
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        total = thread_count * reads_per_thread
+        assert device.frame_count == total
+        all_stamps = sorted(s for stamps in stamps_by_thread for s in stamps)
+        assert all_stamps == [i * 33_333_333 for i in range(total)]
+        for stamps in stamps_by_thread:
+            assert stamps == sorted(stamps)
 
 
 @pytest.mark.skipif(
