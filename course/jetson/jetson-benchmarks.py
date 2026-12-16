@@ -435,7 +435,7 @@ def _share_pageable_roundtrip(n, device):
     dst = torch.empty(n, device=device)
 
     tmp = src.cpu()
-    dst.copy_(tmp.to(device))
+    dst.copy_(tmp)
     torch.cuda.synchronize()
 
     start = torch.cuda.Event(enable_timing=True)
@@ -443,7 +443,7 @@ def _share_pageable_roundtrip(n, device):
     start.record()
     for _ in range(10):
         tmp = src.cpu()
-        dst.copy_(tmp.to(device))
+        dst.copy_(tmp)
     end.record()
     torch.cuda.synchronize()
     return start.elapsed_time(end) / 10
