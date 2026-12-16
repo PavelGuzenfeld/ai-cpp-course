@@ -352,9 +352,11 @@ def shared_buffer_pool_counts_return_to_idle(m, _name):
 
     def cycle_and_poll_counts(_index):
         pool.release(pool.acquire_index())
-        return pool.available + pool.active
+        return pool.available, pool.active
 
-    _hammer(cycle_and_poll_counts)
+    results = _hammer(cycle_and_poll_counts)
+    readings = [reading for per_thread in results for reading in per_thread]
+    assert all(0 <= available <= THREADS and 0 <= active <= THREADS for available, active in readings)
     assert (pool.available, pool.active) == (THREADS, 0)
 
 
