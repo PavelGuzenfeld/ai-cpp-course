@@ -55,6 +55,7 @@ RUN wget -q --tries=3 --retry-connrefused -O /etc/apt/trusted.gpg.d/apt.llvm.org
     && apt-get install -y clang-19 clang-tidy-19 \
     && update-alternatives --install /usr/bin/clang clang /usr/bin/clang-19 100 \
     && update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-19 100 \
+    && update-alternatives --install /usr/bin/clang-tidy clang-tidy /usr/bin/clang-tidy-19 100 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install xsimd  - generic SIMD types and functions for C++
