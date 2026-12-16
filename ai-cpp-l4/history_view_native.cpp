@@ -98,7 +98,6 @@ public:
     [[nodiscard]] size_t row_size() const noexcept { return row_size_; }
     [[nodiscard]] size_t count() const noexcept { return count_; }
 
-    /// Direct access to internal storage pointer (for testing view semantics).
     [[nodiscard]] uintptr_t data_ptr() const noexcept
     {
         return reinterpret_cast<uintptr_t>(storage_.data());
