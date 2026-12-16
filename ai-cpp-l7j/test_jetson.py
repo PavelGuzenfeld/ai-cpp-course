@@ -106,6 +106,7 @@ class TestDeviceDetection:
 
 
 COURSE_BENCHMARKS = Path(__file__).parent.parent / "course" / "jetson" / "jetson-benchmarks.py"
+L7_BENCHMARK_CUDA_IPC = Path(__file__).parent.parent / "ai-cpp-l7" / "benchmark_cuda_ipc.py"
 NV_TEGRA_RELEASE = (
     "# R36 (release), REVISION: 4.3, GCID: 38968081, BOARD: generic, "
     "EABI: aarch64, DATE: Wed Jan  8 01:49:37 UTC 2025\n"
@@ -401,6 +402,26 @@ class TestPinnedRoundtrip:
 
         monkeypatch.setattr(torch.Tensor, "cpu", forbidden_cpu)
         course._share_pinned_roundtrip(1024, torch.device("cuda:0"))
+
+
+class TestPageableRoundtrip:
+
+    @requires_cuda
+    @pytest.mark.parametrize("module_name", ["l7", "course"])
+    def test_pageable_roundtrip_never_allocates_a_device_temporary(self, monkeypatch, module_name):
+        if module_name == "course":
+            module, function = _load_detectors()[1], "_share_pageable_roundtrip"
+        else:
+            spec = importlib.util.spec_from_file_location("l7_benchmark_cuda_ipc", L7_BENCHMARK_CUDA_IPC)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            function = "_bench_pageable_roundtrip"
+
+        def forbidden_to(self, *args, **kwargs):
+            raise AssertionError("H2D went through a Tensor.to(device) temporary")
+
+        monkeypatch.setattr(torch.Tensor, "to", forbidden_to)
+        getattr(module, function)(1024, torch.device("cuda:0"))
 
 
 # ---------------------------------------------------------------------------
