@@ -9,16 +9,11 @@
 namespace nb = nanobind;
 
 /// A circular buffer that stores rows of double-precision data and returns
-/// views (not copies) via nanobind::ndarray.
-///
-/// Motivation: tracker_engine's HistoryNP.latest() does `.copy()` on every
-/// call, allocating and copying memory each time. This C++ version returns
-/// an ndarray view directly into the ring buffer's contiguous storage,
-/// eliminating all allocation and copy overhead.
+/// copies via nanobind::ndarray.
 ///
 /// The buffer stores `max_entries` rows, each of `row_size` doubles.
-/// Data is stored contiguously so that when the buffer has not wrapped,
-/// latest(n) can return a single view.
+/// latest() always copies: push() overwrites ring storage, so a view into it
+/// would change under the caller on the next push.
 class HistoryView
 {
 public:
@@ -60,8 +55,7 @@ public:
 
     /// Return the latest `n` entries as a 2D numpy array (n x row_size).
     ///
-    /// Returns a contiguous copy of the requested data. For zero-copy access
-    /// to the underlying storage, use the Python-level HistoryView wrapper.
+    /// Always a copy: a view would alias ring storage that push() overwrites.
     nb::ndarray<nb::numpy, double> latest(size_t n)
     {
         if (n == 0)
@@ -128,7 +122,7 @@ NB_MODULE(history_view_native, m)
         .def("push", &HistoryView::push, nb::arg("row"), nb::lock_self(),
              "Push a row of data into the circular buffer")
         .def("latest", &HistoryView::latest, nb::arg("n") = 1, nb::lock_self(),
-             "Return a view of the latest n entries (zero-copy when contiguous)")
+             "Return a copy of the latest n entries. Always copies: a view would alias ring storage that push() overwrites")
         .def_prop_ro("max_entries", &HistoryView::max_entries)
         .def_prop_ro("row_size", &HistoryView::row_size)
         .def_prop_ro("count", &HistoryView::count)
