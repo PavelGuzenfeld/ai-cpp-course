@@ -11,6 +11,7 @@ Usage:
     pytest test_jetson.py -v
 """
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -101,6 +102,68 @@ class TestDeviceDetection:
         mode = _get_power_mode()
         # May be None if nvpmodel requires sudo, but should not raise
         assert mode is None or isinstance(mode, str)
+
+
+COURSE_BENCHMARKS = Path(__file__).parent.parent / "course" / "jetson" / "jetson-benchmarks.py"
+NV_TEGRA_RELEASE = (
+    "# R36 (release), REVISION: 4.3, GCID: 38968081, BOARD: generic, "
+    "EABI: aarch64, DATE: Wed Jan  8 01:49:37 UTC 2025\n"
+)
+
+
+def _load_detectors():
+    sys.path.insert(0, str(Path(__file__).parent))
+    import benchmark_jetson
+
+    spec = importlib.util.spec_from_file_location("course_jetson_benchmarks", COURSE_BENCHMARKS)
+    course = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(course)
+    return [benchmark_jetson, course]
+
+
+@pytest.mark.parametrize("module_index", [0, 1], ids=["l7j", "course"])
+class TestContainerDetection:
+    def _patch(self, monkeypatch, tmp_path, module_index, model=None, release=None):
+        module = _load_detectors()[module_index]
+        model_path = tmp_path / "model"
+        release_path = tmp_path / "nv_tegra_release"
+        if model is not None:
+            model_path.write_text(model)
+        if release is not None:
+            release_path.write_text(release)
+        monkeypatch.setattr(module, "DEVICE_TREE_MODEL_PATH", model_path)
+        monkeypatch.setattr(module, "TEGRA_RELEASE_PATH", release_path)
+        return module
+
+    def test_missing_device_tree_with_tegra_release_is_a_jetson(
+        self, monkeypatch, tmp_path, module_index
+    ):
+        module = self._patch(monkeypatch, tmp_path, module_index, release=NV_TEGRA_RELEASE)
+        info = module.detect_jetson()
+        assert info is not None
+        assert info["model"] == "NVIDIA Jetson (L4T R36.4.3)"
+
+    def test_device_tree_model_wins_over_tegra_release(
+        self, monkeypatch, tmp_path, module_index
+    ):
+        module = self._patch(
+            monkeypatch, tmp_path, module_index,
+            model="NVIDIA Jetson Orin NX\x00", release=NV_TEGRA_RELEASE,
+        )
+        assert module.detect_jetson()["model"] == "NVIDIA Jetson Orin NX"
+
+    def test_neither_file_present_is_not_a_jetson(self, monkeypatch, tmp_path, module_index):
+        module = self._patch(monkeypatch, tmp_path, module_index)
+        assert module.detect_jetson() is None
+
+    def test_non_jetson_device_tree_is_not_a_jetson_even_with_tegra_release(
+        self, monkeypatch, tmp_path, module_index
+    ):
+        module = self._patch(
+            monkeypatch, tmp_path, module_index,
+            model="Raspberry Pi 4 Model B", release=NV_TEGRA_RELEASE,
+        )
+        assert module.detect_jetson() is None
 
 
 # ---------------------------------------------------------------------------
