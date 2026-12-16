@@ -390,6 +390,19 @@ class TestFusedKernel:
         np.testing.assert_allclose(result, expected, rtol=1e-4, atol=1e-5)
 
 
+class TestPinnedRoundtrip:
+
+    @requires_cuda
+    def test_pinned_roundtrip_never_stages_through_a_pageable_tensor(self, monkeypatch):
+        course = _load_detectors()[1]
+
+        def forbidden_cpu(self, *args, **kwargs):
+            raise AssertionError("D2H went through a pageable Tensor.cpu()")
+
+        monkeypatch.setattr(torch.Tensor, "cpu", forbidden_cpu)
+        course._share_pinned_roundtrip(1024, torch.device("cuda:0"))
+
+
 # ---------------------------------------------------------------------------
 # Import smoke tests
 # ---------------------------------------------------------------------------
