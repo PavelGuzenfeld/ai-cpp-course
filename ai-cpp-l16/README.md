@@ -80,22 +80,23 @@ sizes or you can't tell which one you're looking at.
 Measured, 200 iterations per cell, µs per transfer. The x86 column ran on the
 P-cores only (`docker run --cpuset-cpus=0-11`); let it wander onto E-cores and
 the two control rows roughly double.
+The Jetson column is the median of 5 runs in the course Jetson image (g++ 14.3, Python 3.10.12), host network; the ranges are 9.94–11.18, 5.03–5.40, 5242.28–5301.01 and 4.90–5.18.
 
-| path | frame | x86-64 (i7-12700H) | Jetson (Orin NX, JP6.2) |
+| path | frame | x86-64 (i7-12700H) | Jetson (Orin NX 16GB Super, JP6.2, 40W) |
 |---|---|---|---|
-| copy | 64×64 RGBA control (16 KB) | 3.51 | 12.52 |
-| zero-copy | 64×64 RGBA control (16 KB) | 1.85 | 5.78 |
-| copy | 1080p RGB (~6 MB) | 4160.10 | 5322.77 |
-| zero-copy | 1080p RGB (~6 MB) | 1.76 | 5.50 |
+| copy | 64×64 RGBA control (16 KB) | 3.51 | 10.55 |
+| zero-copy | 64×64 RGBA control (16 KB) | 1.85 | 5.22 |
+| copy | 1080p RGB (~6 MB) | 4160.10 | 5295.33 |
+| zero-copy | 1080p RGB (~6 MB) | 1.76 | 4.98 |
 
 Re-measure these on your own box before quoting them; the two columns above
 are two specific machines, not a property of the architectures.
 
 The control row is what makes the table worth reading. Zero-copy is flat —
-5.78 µs at 16 KB and 5.50 µs at 6 MB on the Jetson — because the cost is one
+5.22 µs at 16 KB and 4.98 µs at 6 MB on the Jetson — because the cost is one
 `SCM_RIGHTS` handoff and a synchronization round trip regardless of how many
-bytes the segment holds. The copy path scales with the payload, from 12.52 µs
-to 5322.77 µs, a 425x spread over a 380x size increase. That is the shape you
+bytes the segment holds. The copy path scales with the payload, from 10.55 µs
+to 5295.33 µs, a 502x spread over a 380x size increase. That is the shape you
 want to see: it says the win came from not copying bytes, not from a cheaper
 wakeup.
 

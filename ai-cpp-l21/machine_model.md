@@ -98,9 +98,9 @@ starts rising sharply.
 
 Two worked examples in this course, both measured rather than assumed:
 [L7](../ai-cpp-l7/)'s `stream_contention_probe.cu` (a neighbour's default-stream
-launch costs 88× in the victim's p99) and [L7J](../ai-cpp-l7j/)'s
-`engine_contention_bench.sh` (a resize is 40% faster on GPU alone and 25%
-slower than VIC under six neighbours).
+launch costs 85–89× in the victim's p99) and [L7J](../ai-cpp-l7j/)'s
+`engine_contention_bench.sh` (a resize is 41% faster on GPU alone and 5%
+faster than VIC under six neighbours, 25% slower in one run of six).
 
 **Contention is not additive.** Measure the pair; do not add the isolated
 numbers.

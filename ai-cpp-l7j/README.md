@@ -176,7 +176,7 @@ On Jetson, both approaches produce nearly identical performance. The unified ver
 
 
 Measured with `unified-memory-demo.cu` (see [course/jetson/](../course/jetson/)):
-| Metric | Explicit (Jetson Orin) | Unified (Jetson Orin) | Explicit (RTX 3060 Laptop, PCIe 4.0 x8) | Unified, CPU-initialized (RTX 3060 Laptop, PCIe 4.0 x8) |
+| Metric | Explicit (Jetson Orin, earlier toolchain) | Unified (Jetson Orin, earlier toolchain) | Explicit (RTX 3060 Laptop, PCIe 4.0 x8) | Unified, CPU-initialized (RTX 3060 Laptop, PCIe 4.0 x8) |
 |--------|------------------------|-----------------------|-----------------------------------------|---------------------------------------------------------|
 | Allocation | 0.08 ms | 0.06 ms | n/a: demo reports totals | n/a: demo reports totals |
 | Transfer | 0.14 ms (*) | 0 ms | n/a: demo reports totals | n/a: demo reports totals |
@@ -188,6 +188,17 @@ Measured with `unified-memory-demo.cu` (see [course/jetson/](../course/jetson/))
 The RTX 3060 Laptop columns come from `unified-memory-demo.cu` at 16 MB per array (48 MB total): "Explicit" is `cudaMalloc` + `cudaMemcpy` + compute, "Kernel" is compute with the data already resident, and "Unified" is `cudaMallocManaged` initialized on the CPU. The Jetson columns were not re-run and use a different array size, so compare the shape, not the absolute numbers.
 
 On the RTX 3060 Laptop, unified memory with CPU-initialized pages costs 4.3-5.0x the compute-only time (0.70-0.81 ms vs 0.162 ms, 7 runs, min-max), because the GPU faults the pages across PCIe. Explicit with the copy and allocation in every iteration is slower still (3.1 ms), so explicit wins when the data stays resident on the device. On Jetson, unified wins because there is no transfer to optimize away -- you are just skipping unnecessary copies.
+
+The Jetson cells in that table are not re-run: the demo prints per-iteration totals, not an allocation, transfer and kernel split. Re-run at the same 16 MB per array (4M elements) with CUDA 12.6, 20 iterations per run, median of 3 runs with the range. Orin NX 16GB Super: JP6.2, 40W, 8 SMs. Orin AGX: JetPack 6.2, MAXN, 16 SMs, built in the Dockerfile's base image (`dustynv/l4t-pytorch:r36.4.0`) because the full image would not finish building there.
+
+| Case | ms per iteration, Orin NX | ms per iteration, Orin AGX |
+|---|---|---|
+| Explicit: `cudaMemcpy` of both inputs, then kernel | 1.63 (1.63–1.92) | 1.37 (1.36–1.65) |
+| Explicit, kernel only, data already on the device | 0.59 (0.59–0.59) | 0.32 (0.32–0.38) |
+| Unified, initialised on the CPU, then kernel | 1.00 (1.00–1.29) | 0.66 (0.65–0.93) |
+| Unified, initialised on the GPU, then kernel | 0.58 (0.58–0.58) | 0.32 (0.32–0.33) |
+
+Unified is 1.6x faster than the explicit copy path on the NX and 2.1x on the AGX once the CPU has touched it, and the same as kernel-only once the GPU has. Run in a container, the demo prints its desktop analysis text on the Orin, because it detects Jetson from `/proc/device-tree/model`, which the container does not have.
 
 **At one buffer size.** [L17](../ai-cpp-l17/) falsifies the unqualified version
 of that claim on this exact hardware: managed memory loses to an explicit
@@ -426,25 +437,37 @@ That looks wrong until you measure it under load.
 [`engine_contention_bench.sh`](engine_contention_bench.sh) runs a 1080p→480p
 resize on each engine while `n` neighbours keep the GPU busy. In the course
 Jetson image, run with `--runtime nvidia` so JetPack's `nvvidconv` is mounted.
-Orin NX, JP6.2, 900 frames:
+Orin NX 16GB Super, JP6.2, 40W, CUDA 12.6, 900 frames, median of 6 runs with the
+range beside it:
 
 | GPU neighbours | VIC fps | GPU fps | winner |
 |---|---|---|---|
-| 0 (isolated) | 64.7 | 90.8 | GPU, by 40% |
-| 1 | 64.5 | 85.5 | GPU, by 33% |
-| 3 | 63.9 | 66.8 | GPU, by 4% |
-| 6 | 63.3 | **50.5** | **VIC, by 25%** |
+| 0 (isolated) | 64.5 (64.4–64.7) | 90.9 (90.8–91.0) | GPU, by 41% |
+| 1 | 64.4 (64.3–64.5) | 85.7 (85.6–85.8) | GPU, by 33% |
+| 3 | 63.9 (63.8–64.1) | 66.9 (66.8–67.0) | GPU, by 5% |
+| 6 | 63.4 (63.3–63.4) | **66.5 (50.5–66.6)** | GPU, by 5%; VIC by 25% in 1 run of 6 |
 
-VIC moves 2% across the whole sweep. The GPU loses 44%. The ranking inverts
-somewhere between three and six neighbours, and **a benchmark of the stage in
-isolation reports the answer that is wrong in production** — which is the same
+The same sweep on an Orin AGX (JetPack 6.2, MAXN, 6 runs, same method, run in the Dockerfile's base image; its source ceiling is 130.6–131.5 fps), where the ranking does invert and does not wobble:
+
+| GPU neighbours | VIC fps | GPU fps | winner |
+|---|---|---|---|
+| 0 (isolated) | 76.5 (76.5–76.6) | 119.8 (119.3–120.0) | GPU, by 57% |
+| 1 | 76.3 (76.3–76.4) | 106.7 (105.9–107.0) | GPU, by 40% |
+| 3 | 75.7 (75.6–75.8) | 66.6 (66.5–66.8) | VIC, by 14% |
+| 6 | 75.0 (74.9–75.0) | 65.8 (65.7–65.9) | VIC, by 14% |
+
+VIC moves 2% across the whole sweep. The GPU loses 27% at the median and 44% in
+the worst run. The lead shrinks from 41% to about 5% by three neighbours, and at
+six the ranking inverts in one run of six, so the crossover is at the edge of
+this sweep and not a stable result. What is stable is that **a benchmark of the stage in
+isolation overstates the GPU's margin in production** — which is the same
 failure as [L7](../ai-cpp-l7/)'s default-stream result, seen from the other
 side: there the neighbour was the victim, here it is the cause.
 
 One honest limit on that table. `videotestsrc` is CPU-bound and caps this
-pipeline at **101.9 fps**, measured first by the script for exactly this
-reason. VIC at 64.7 is genuinely the bottleneck, so its number is real. The
-isolated GPU figure of 90.8 is close enough to the ceiling that it is a lower
+pipeline at **100.7–100.8 fps**, measured first by the script for exactly this
+reason. VIC at 64.5 is genuinely the bottleneck, so its number is real. The
+isolated GPU figure of 90.9 is close enough to the ceiling that it is a lower
 bound, not a measurement — the GPU is *at least* that fast in isolation. The
 contended rows are unaffected, because there the GPU is nowhere near the
 ceiling. Read the table as "when does VIC win", not as a pair of engine specs.
@@ -685,7 +708,7 @@ tegrastats --interval 1000     # Monitor in real time
 - A measured "the offload is not worth it" is a deliverable; it ends the question in a way an unmeasured "we should try DLA" never does
 - The board has more than two engines (GPU, DLA, VIC, OFA, NVENC/NVDEC, NVJPG, PVA), and most of them are a single shared unit -- an accelerator choice is a system-level claim, not a stage-level one
 - Each engine gates on buffer layout: OFA needs block-linear, PVA needs pitch-linear, and a layout mismatch means unavailable rather than slow
-- Pick the engine by what else is running: a 1080p resize is 40% faster on the GPU in isolation and 25% slower than VIC once six neighbours are loading the GPU, so the isolated benchmark reports the wrong default
+- Pick the engine by what else is running: a 1080p resize is 41% faster on the GPU in isolation and 5% faster than VIC once six neighbours are loading the GPU (25% slower in one run of six), so the isolated benchmark overstates the GPU margin
 - Check whether a vendor element is already zero-copy before writing a wrapper for it -- two such wrappers were cancelled on the measurement
 - Always benchmark at your deployment power mode -- burst performance at 60W does not predict steady-state behavior at 15W
 - CUDA IPC remains useful on Jetson for process isolation, even though the performance benefit over copy-through-CPU is minimal
