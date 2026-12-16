@@ -25,7 +25,7 @@ for smaller, faster bindings.
 
 ## Motivation: tracker_engine Bottlenecks
 
-The [tracker_engine](https://github.com/thebandofficial/tracker_engine) codebase has
+The tracker_engine codebase has
 several hot-path bottlenecks that nanobind can eliminate:
 
 ### 1. BoundingBox — Death by @property

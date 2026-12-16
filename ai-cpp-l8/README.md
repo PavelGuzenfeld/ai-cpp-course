@@ -7,7 +7,7 @@ C++ flips this: the compiler knows types, sizes, and constraints at compile time
 shows how to exploit that knowledge for zero-overhead abstractions that catch bugs before
 your code ever runs.
 
-The [tracker_engine](https://github.com/thebandofficial/tracker_engine) codebase is riddled
+The tracker_engine codebase is riddled
 with patterns that pay runtime costs for things the compiler could resolve statically:
 - State machines using string comparison (`state in ['lost', 'search']`)
 - Mode selection via string arguments (`crop_and_resize(..., mode='bilinear')`)

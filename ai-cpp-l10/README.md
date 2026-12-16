@@ -15,7 +15,7 @@ doesn't work that way. In practice, you face a pipeline with dozens of stages,
 unclear bottlenecks, and limited time. The skill isn't knowing *how* to optimize —
 it's knowing *what* to optimize and *when to stop*.
 
-The [tracker_engine](https://github.com/thebandofficial/tracker_engine) codebase
+The tracker_engine codebase
 is a perfect case study. It contains at least five distinct performance problems,
 each in a different category:
 
@@ -645,7 +645,7 @@ fit doesn't need an accuracy comparison to be disqualified.
    (baseline and optimized), runs both with proper warmup and trials, and
    prints a comparison table with median, p95, and min times.
 
-5. **Find another bottleneck.** Read the tracker_engine source code on GitHub
+5. **Find another bottleneck.** Pick a Python codebase you already work on
    and identify a performance problem not covered in this lesson. Write a
    minimal reproduction and a fix.
 

@@ -12,12 +12,12 @@ Every lesson so far has followed the same pattern: build with CMake or colcon, s
 `PYTHONPATH`, and hope for the best. That works in development. It falls apart in
 production.
 
-The [tracker_engine](https://github.com/thebandofficial/tracker_engine) codebase
+The tracker_engine codebase
 demonstrates this problem clearly:
 
 ```bash
-# Current tracker_engine workflow
-cd tracker_engine
+# Typical manual workflow
+cd <your-project>
 colcon build
 source install/setup.bash
 export PYTHONPATH=$PYTHONPATH:$(pwd)/trt
@@ -490,8 +490,7 @@ tracker_engine/
 
 Deployment requires:
 ```bash
-git clone tracker_engine
-cd tracker_engine
+cd <your-project>
 bash install.sh           # Compile C++, copy .so files
 colcon build              # Build ROS/colcon packages
 source install/setup.bash

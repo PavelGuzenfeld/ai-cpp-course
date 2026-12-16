@@ -19,7 +19,7 @@ Every time you call `.cpu()`, `.numpy()`, or `torch.from_numpy().to(device)`, yo
 
 ## tracker_engine: A Case Study in What Not to Do
 
-tracker_engine is a real-time UAV tracking system built on [TensorRT](https://developer.nvidia.com/tensorrt). It works. It's also leaving 5-10x performance on the table because of constant CPU↔GPU data bouncing.
+tracker_engine is a Python codebase built on [TensorRT](https://developer.nvidia.com/tensorrt). It works. It's also leaving 5-10x performance on the table because of constant CPU↔GPU data bouncing.
 
 ### Anti-pattern 1: `prepare_boxes()` — CPU-side NMS
 
