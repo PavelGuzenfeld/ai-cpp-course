@@ -49,7 +49,7 @@ if(HAVE_NANOBIND)
         )
     else()
         # CPU-only stub with the same Python interface
-        nanobind_add_module(gpu_preprocess
+        nanobind_add_module(gpu_preprocess FREE_THREADED
             gpu_preprocess_cpu.cpp
         )
         target_compile_options(gpu_preprocess PRIVATE -O3 -march=native)
@@ -59,7 +59,7 @@ endif()
 # ─── CPU Reference Preprocess (always built) ─────────────────────────────────
 
 if(HAVE_NANOBIND)
-    nanobind_add_module(gpu_preprocess_cpu_ref
+    nanobind_add_module(gpu_preprocess_cpu_ref FREE_THREADED
         gpu_preprocess_cpu.cpp
     )
     target_compile_definitions(gpu_preprocess_cpu_ref PRIVATE MODULE_NAME=gpu_preprocess_cpu_ref)
@@ -69,7 +69,7 @@ endif()
 # ─── Pinned Memory Allocator ─────────────────────────────────────────────────
 
 if(HAVE_NANOBIND)
-    nanobind_add_module(pinned_allocator
+    nanobind_add_module(pinned_allocator FREE_THREADED
         pinned_allocator.cpp
     )
     target_compile_options(pinned_allocator PRIVATE -O3 -march=native)

@@ -17,7 +17,7 @@ find_package(exception-rt REQUIRED)
 include_directories(SYSTEM /usr/local/nanobind/include)
 
 # --- Shared-memory round-trip module (Exercise 1) ---
-nanobind_add_module(shm_roundtrip_native NB_STATIC shm_roundtrip_native.cpp)
+nanobind_add_module(shm_roundtrip_native NB_STATIC FREE_THREADED shm_roundtrip_native.cpp)
 target_include_directories(shm_roundtrip_native PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../flat-type/include)
 target_link_libraries(shm_roundtrip_native PRIVATE shm::shm)
 set_target_properties(shm_roundtrip_native PROPERTIES PREFIX "" SUFFIX ".so")

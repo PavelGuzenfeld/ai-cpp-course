@@ -20,7 +20,7 @@ find_package(nanobind CONFIG REQUIRED HINTS /usr/local/nanobind/cmake)
 include_directories(SYSTEM /usr/local/nanobind/include)
 
 # Build the nanobind extension module
-nanobind_add_module(_native NB_STATIC src/tracker_utils/_native.cpp)
+nanobind_add_module(_native NB_STATIC FREE_THREADED src/tracker_utils/_native.cpp)
 
 # Install the compiled extension into the correct location.
 # When building via scikit-build-core, SKBUILD is defined and the

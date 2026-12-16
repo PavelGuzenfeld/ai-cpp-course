@@ -18,6 +18,6 @@ find_package(nanobind CONFIG REQUIRED HINTS /usr/local/nanobind/cmake)
 include_directories(SYSTEM /usr/local/nanobind/include)
 
 # Nanobind module for general bindings
-nanobind_add_module(my_module NB_STATIC nanobind_example.cpp)
+nanobind_add_module(my_module NB_STATIC FREE_THREADED nanobind_example.cpp)
 set_target_properties(my_module PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS my_module DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)

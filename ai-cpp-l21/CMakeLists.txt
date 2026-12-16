@@ -13,7 +13,7 @@ include_directories(SYSTEM /usr/local/nanobind/include)
 
 # NOMINSIZE: nanobind_add_module defaults to -Os, which would silently
 # override the -O3 these measurements need (see ai-cpp-l23 capstone notes).
-nanobind_add_module(tax_bench NB_STATIC NOMINSIZE tax_bench.cpp)
+nanobind_add_module(tax_bench NB_STATIC NOMINSIZE FREE_THREADED tax_bench.cpp)
 target_compile_options(tax_bench PRIVATE -O3)
 set_target_properties(tax_bench PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS tax_bench

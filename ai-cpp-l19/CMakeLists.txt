@@ -27,14 +27,14 @@ target_compile_features(linking_registry PRIVATE cxx_std_23)
 set_target_properties(linking_registry PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # --- module_a_native, module_b_native: identical, both link linking_registry ---
-nanobind_add_module(module_a_native NB_STATIC module_a_native.cpp)
+nanobind_add_module(module_a_native NB_STATIC FREE_THREADED module_a_native.cpp)
 target_link_libraries(module_a_native PRIVATE linking_registry)
 set_target_properties(module_a_native PROPERTIES PREFIX "" SUFFIX ".so"
     BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
 install(TARGETS module_a_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
 
-nanobind_add_module(module_b_native NB_STATIC module_b_native.cpp)
+nanobind_add_module(module_b_native NB_STATIC FREE_THREADED module_b_native.cpp)
 target_link_libraries(module_b_native PRIVATE linking_registry)
 set_target_properties(module_b_native PROPERTIES PREFIX "" SUFFIX ".so"
     BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
