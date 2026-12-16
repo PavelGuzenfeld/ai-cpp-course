@@ -9,6 +9,8 @@ Tests:
 """
 
 import sys
+import sysconfig
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -366,6 +368,33 @@ class TestStringStateMachine:
         sm.update(True, 10.0, 20.0, 30.0, 40.0)
         t = sm.target()
         assert t == (10.0, 20.0, 30.0, 40.0)
+
+    @pytest.mark.skipif(
+        not sysconfig.get_config_var("Py_GIL_DISABLED"),
+        reason="needs a free-threaded interpreter",
+    )
+    def test_state_read_during_concurrent_updates_is_always_a_known_name(self):
+        assert not sys._is_gil_enabled()
+        sm = state_machine.StringStateMachine()
+        known_names = {"idle", "tracking", "lost", "search"}
+        thread_count = 4
+        start = threading.Barrier(thread_count)
+        unknown_names = []
+
+        def hammer():
+            start.wait()
+            for i in range(50_000):
+                sm.update(i % 40 == 0, 1.0, 2.0, 3.0, 4.0)
+                name = sm.state()
+                if name not in known_names:
+                    unknown_names.append(name)
+
+        threads = [threading.Thread(target=hammer) for _ in range(thread_count)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert unknown_names == []
 
 
 class TestVariantStateMachine:

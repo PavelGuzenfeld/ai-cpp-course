@@ -36,26 +36,14 @@ struct overloaded : Ts...
 // every call was costing as much as the entire rest of the dispatch.
 // Heap-allocated and never freed on purpose: a static nb::str is destroyed at
 // process exit, after the interpreter is gone, and Python 3.14 segfaults there.
-const nb::str &idle_str()
+struct StateNames
 {
-    static const nb::str &s = *new nb::str("idle");
-    return s;
-}
-const nb::str &tracking_str()
-{
-    static const nb::str &s = *new nb::str("tracking");
-    return s;
-}
-const nb::str &lost_str()
-{
-    static const nb::str &s = *new nb::str("lost");
-    return s;
-}
-const nb::str &expired_str()
-{
-    static const nb::str &s = *new nb::str("expired");
-    return s;
-}
+    nb::str idle{"idle"};
+    nb::str tracking{"tracking"};
+    nb::str lost{"lost"};
+    nb::str expired{"expired"};
+};
+const StateNames *state_names = nullptr;
 } // namespace
 
 class StateMachine
@@ -125,10 +113,10 @@ public:
     {
         return std::visit(
             overloaded{
-                [](const Idle &) -> nb::str { return idle_str(); },
-                [](const Tracking &) -> nb::str { return tracking_str(); },
-                [](const Lost &) -> nb::str { return lost_str(); },
-                [](const Expired &) -> nb::str { return expired_str(); },
+                [](const Idle &) -> nb::str { return state_names->idle; },
+                [](const Tracking &) -> nb::str { return state_names->tracking; },
+                [](const Lost &) -> nb::str { return state_names->lost; },
+                [](const Expired &) -> nb::str { return state_names->expired; },
             },
             state_);
     }
@@ -141,6 +129,7 @@ private:
 NB_MODULE(state_machine_native, m)
 {
     m.doc() = "Variant-based idle/tracking/lost/expired dispatch (capstone component 4)";
+    state_names = new StateNames{};
 
     nb::class_<StateMachine>(m, "StateMachine")
         .def(nb::init<>())

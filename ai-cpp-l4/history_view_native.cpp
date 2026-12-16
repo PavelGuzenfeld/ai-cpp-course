@@ -125,9 +125,9 @@ NB_MODULE(history_view_native, m)
     nb::class_<HistoryView>(m, "HistoryView")
         .def(nb::init<size_t, size_t>(),
              nb::arg("max_entries"), nb::arg("row_size"))
-        .def("push", &HistoryView::push, nb::arg("row"),
+        .def("push", &HistoryView::push, nb::arg("row"), nb::lock_self(),
              "Push a row of data into the circular buffer")
-        .def("latest", &HistoryView::latest, nb::arg("n") = 1,
+        .def("latest", &HistoryView::latest, nb::arg("n") = 1, nb::lock_self(),
              "Return a view of the latest n entries (zero-copy when contiguous)")
         .def_prop_ro("max_entries", &HistoryView::max_entries)
         .def_prop_ro("row_size", &HistoryView::row_size)

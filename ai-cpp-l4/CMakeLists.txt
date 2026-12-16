@@ -27,7 +27,7 @@ install(TARGETS buffer_pool_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
 
 # --- History View module ---
-nanobind_add_module(history_view_native NB_STATIC history_view_native.cpp)
+nanobind_add_module(history_view_native NB_STATIC FREE_THREADED history_view_native.cpp)
 set_target_properties(history_view_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS history_view_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)

@@ -30,7 +30,7 @@ install(TARGETS safe_views
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
 
 # --- memory_safety_demo module ---
-nanobind_add_module(memory_safety_demo NB_STATIC memory_safety_demo.cpp)
+nanobind_add_module(memory_safety_demo NB_STATIC FREE_THREADED memory_safety_demo.cpp)
 set_target_properties(memory_safety_demo PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS memory_safety_demo
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)

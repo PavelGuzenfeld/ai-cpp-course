@@ -210,8 +210,8 @@ NB_MODULE(state_machine, m) {
         .def("update", &StringStateMachine::update,
              nb::arg("has_detection"),
              nb::arg("det_x") = 0.0f, nb::arg("det_y") = 0.0f,
-             nb::arg("det_w") = 0.0f, nb::arg("det_h") = 0.0f)
-        .def("state", &StringStateMachine::state)
+             nb::arg("det_w") = 0.0f, nb::arg("det_h") = 0.0f, nb::lock_self())
+        .def("state", &StringStateMachine::state, nb::lock_self())
         .def("lost_frames", &StringStateMachine::lost_frames)
         .def("target", &StringStateMachine::target);
 
