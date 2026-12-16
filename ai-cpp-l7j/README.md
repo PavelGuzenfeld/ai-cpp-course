@@ -424,8 +424,9 @@ the faster engine for this transform. NVIDIA still ships VIC as the default.
 
 That looks wrong until you measure it under load.
 [`engine_contention_bench.sh`](engine_contention_bench.sh) runs a 1080p→480p
-resize on each engine while `n` neighbours keep the GPU busy. Orin NX, JP6.2,
-900 frames:
+resize on each engine while `n` neighbours keep the GPU busy. In the course
+Jetson image, run with `--runtime nvidia` so JetPack's `nvvidconv` is mounted.
+Orin NX, JP6.2, 900 frames:
 
 | GPU neighbours | VIC fps | GPU fps | winner |
 |---|---|---|---|
