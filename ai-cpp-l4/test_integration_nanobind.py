@@ -13,6 +13,7 @@ import pytest
 
 sys.path.insert(0, ".")
 
+import benchmark_nanobind
 from bbox_native import BBox
 from buffer_pool_native import BufferPool
 from history_view_native import HistoryView
@@ -281,3 +282,13 @@ class TestHistoryViewTracking:
         for i in range(10):
             np.testing.assert_almost_equal(result[i, 0], float(i))
             np.testing.assert_almost_equal(result[i, 1], float(i + 100))
+
+
+# ===========================================================================
+# Benchmark Script Tests
+# ===========================================================================
+
+class TestBenchmarkScript:
+    def test_buffer_pool_section_runs_without_error(self):
+        assert benchmark_nanobind.BufferPool is not None
+        benchmark_nanobind.bench_buffer_pool(iterations=100)
