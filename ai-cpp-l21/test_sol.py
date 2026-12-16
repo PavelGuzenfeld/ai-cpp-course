@@ -6,8 +6,9 @@ threshold comparison is under test, so `>=` versus `>` is observable.
 """
 
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/workspace/ai-cpp-l21")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pytest  # noqa: E402
 
