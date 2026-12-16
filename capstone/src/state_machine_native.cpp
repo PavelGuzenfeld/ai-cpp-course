@@ -133,6 +133,6 @@ NB_MODULE(state_machine_native, m)
 
     nb::class_<StateMachine>(m, "StateMachine")
         .def(nb::init<>())
-        .def("on_event", &StateMachine::on_event, nb::arg("event"))
-        .def("state", &StateMachine::state);
+        .def("on_event", &StateMachine::on_event, nb::arg("event"), nb::lock_self())
+        .def("state", &StateMachine::state, nb::lock_self());
 }
