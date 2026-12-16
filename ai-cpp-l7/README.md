@@ -19,7 +19,7 @@ Every time you call `.cpu()`, `.numpy()`, or `torch.from_numpy().to(device)`, yo
 
 ## my_pipeline: A Case Study in What Not to Do
 
-my_pipeline is a real-time tracking system built on [TensorRT](https://developer.nvidia.com/tensorrt). It works. It's also leaving 5-10x performance on the table because of constant CPU↔GPU data bouncing.
+my_pipeline is a Python codebase built on [TensorRT](https://developer.nvidia.com/tensorrt). It works. It's also leaving 5-10x performance on the table because of constant CPU↔GPU data bouncing.
 
 ### Anti-pattern 1: `prepare_boxes()` — CPU-side NMS
 

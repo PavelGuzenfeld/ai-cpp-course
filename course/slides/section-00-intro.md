@@ -6,7 +6,7 @@
 - Slide 1: Course title -- "Production C++ for CV/AI Python Developers." Who is teaching, what the course covers at a high level.
 - Slide 2: The problem statement -- You write Python daily (numpy, OpenCV, PyTorch). Your code works. But it is too slow for production. You need 30+ FPS on real hardware.
 - Slide 3: What this course is NOT -- This is not a "learn C++ from scratch" course. It is a surgical approach: identify Python hot paths, replace them with C++, keep everything else in Python.
-- Slide 4: The running example -- my_pipeline, a real-time object tracker written in pure Python. It works but leaves 5-10x performance on the table.
+- Slide 4: The running example -- my_pipeline, a Python codebase. It works but leaves 5-10x performance on the table.
 - Slide 5: Course structure overview -- 11 lessons + capstone. Progression from SIMD fundamentals through GPU programming to production packaging. Total ~8-10 hours of video.
 - Slide 6: What you will build -- By the end, you will have a pip-installable C++ accelerated tracking library (fast_tracker_utils) that replaces four real bottlenecks with C++ implementations achieving >2x speedup each.
 

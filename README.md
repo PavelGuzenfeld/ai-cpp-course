@@ -9,8 +9,7 @@ but need to produce production-level performance. Instead of rewriting everythin
 in C++, learn to surgically replace hot paths and integrate compiled code into
 your existing Python workflow.
 
-Real-world examples drawn from my_pipeline
--- a pure-Python object tracker with measurable performance bottlenecks.
+Real-world examples of Python code with measurable performance bottlenecks.
 
 ## Lesson Overview
 

@@ -46,8 +46,8 @@ pipelines. Everything runs in Docker, on any Jetson from Nano to Orin."
 [Screen: course overview scrolling]
 
 "11 lessons, 4 assignments, a capstone project, and 300 automated tests that
-verify your work. Docker environment — zero setup. Real code from a real
-tracking system, not toy examples."
+verify your work. Docker environment — zero setup. Real code with measurable
+performance problems, not toy examples."
 
 [Screen: test output — "306 passed"]
 
