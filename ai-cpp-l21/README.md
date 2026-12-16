@@ -428,9 +428,13 @@ duplicating:
 | 1.5 contention | [L7](../ai-cpp-l7/) stream probe, [L7J](../ai-cpp-l7j/) engine sweep |
 | 1.8 tax | this lesson, `measure_tax.py` |
 
-Step 1.6, the scheduling substrate, is partly measured in
-[L22](../ai-cpp-l22/): timer wake jitter and the effect of pinning, on x86
-only. Its context-switch and core-to-core rows are still open.
+Step 1.6, the scheduling substrate, is measured in [L22](../ai-cpp-l22/) on one
+Intel hybrid x86 laptop, i7-12700H class: timer wake jitter, the effect of
+pinning, the effect of `mlockall` on wake-up lateness, context-switch latency
+(pipe and futex) and core-to-core latency (HT siblings, P-P, P-E, E-E). Still
+open: any non-x86 part (Jetson), the cause of the 1.4-2.7 ms idle `SCHED_OTHER`
+wake-up p99 (L22 rules out timer slack but not the core's idle state), and
+runs with `isolcpus`, `nohz_full` or `PREEMPT_RT`.
 
 Still unmeasured, and left as template sections to fill rather than shipped
 benchmarks: 1.3 handoff matrix, 1.4 isolated per-unit throughput, 1.7 power

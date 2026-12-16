@@ -46,3 +46,9 @@ def power_state():
         "intel_pstate": _read(INTEL_PSTATE / "status"),
         "no_turbo": _read(INTEL_PSTATE / "no_turbo"),
     }
+
+
+def thread_siblings(cpu):
+    """Logical cpus sharing a physical core with `cpu`, itself excluded; empty without SMT."""
+    listed = _read(SYSFS_DEVICES / f"system/cpu/cpu{cpu}/topology/thread_siblings_list")
+    return [c for c in parse_cpulist(listed) if c != cpu] if listed != "unreadable" else []

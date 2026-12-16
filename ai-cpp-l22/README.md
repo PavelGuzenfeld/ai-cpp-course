@@ -29,7 +29,7 @@ changed: no kernel parameters, no sysctls, no governor.
 | Kernel | 7.0.0, `PREEMPT_DYNAMIC` (not `PREEMPT_RT`), no `isolcpus` or `nohz_full` |
 | Toolchain | g++ 16.0.1, Python 3.14.4, nanobind, `-O3` |
 | Container | Docker 29, `--cap-add=SYS_NICE --ulimit memlock=-1` |
-| Host load | 1-minute load average 1.6 at the start (desktop session running) |
+| Host load | Desktop session running. Wake-up, `cores` rows: 1-minute load average 1.6 at the start. `switch`, `core2core` and the Part 3 follow-up runs: 0.8-2.4 at the start of each run, no other container running. Our own spinning threads raise it during a run. |
 
 The P-core figures are cpu 6, whose HT sibling is cpu 7; nothing of ours ran
 on cpu 7. The E-core figures are cpu 16. These are the lab's defaults (the
@@ -53,6 +53,9 @@ python3 sched_lab.py fifo --priority 10
 python3 sched_lab.py mlock
 python3 sched_lab.py cores      # about 5 s
 python3 sched_lab.py wakeup     # about 25 s
+python3 sched_lab.py wakeup --mlockall  # about 50 s
+python3 sched_lab.py switch     # about 10 s
+python3 sched_lab.py core2core  # about 5 s
 pytest -v -rs .
 ```
 
@@ -222,14 +225,16 @@ periods.
 
 **Idle `SCHED_OTHER` has the worst p99 of all**: 1004.2-1604.9 µs, 18-30× the
 loaded p99. Idle here means none of *our* threads on cpu 6; the desktop still
-runs there. Candidates are desktop tasks holding cpu 6 for a slice, or the
-cpu's sleep and clock state between wake-ups. Not isolated here.
-`SCHED_FIFO` on the same idle cpu stayed under 173 µs.
+runs there. `SCHED_FIFO` on the same idle cpu stayed under 173 µs. What the
+follow-up runs below do and do not show about the cause is in
+[Where the idle `SCHED_OTHER` p99 comes from](#where-the-idle-sched_other-p99-comes-from).
 
 **`SCHED_FIFO` under load beat `SCHED_FIFO` idle.** p50 1.2 µs against
 13.3 µs. When the cpu is idle the timer has to wake a sleeping core first; with
-hogs it is already awake and the FIFO thread preempts one at once. That fits
-core sleep-state exit cost, which we did not measure directly. It also means
+hogs it is already awake and the FIFO thread preempts one at once. A busy HT
+sibling does the same job: p50 1.7-2.1 µs with cpu 7 spinning, against
+4.2-13.7 µs with it idle (the follow-up runs below). So most of it is the
+core being asleep, not cpu 6 itself. It also means
 an RT benchmark on an idle machine is not a best case.
 
 **`SCHED_FIFO` cut the worst case by 30× under load** (max 99.2 against
@@ -259,8 +264,148 @@ mlockall granted: VmLck: 25936 kB
 ```
 
 A bare Python interpreter with this module loaded already maps 25 MB, three
-times the default limit. The wake-up table above ran without `mlockall`; this
-lesson did not measure its effect on lateness.
+times the default limit. The wake-up table above ran without `mlockall`. Its
+effect on lateness is measured next.
+
+### mlockall against wake-up lateness
+
+Same probe, same load (two hogs on cpu 6), now each repeat runs every row
+twice: first without, then with `mlockall(MCL_CURRENT | MCL_FUTURE)` held
+(`sched_lab.py wakeup --mlockall`; the lock is dropped again between the two
+groups). Cpu 6, P-core, 2000 samples a repeat, three repeats, ranges are
+min-max over the repeats. Load average 0.9 at the start.
+
+| Policy, load | mlockall | p50 µs | p99 µs | max µs |
+|---|---|---|---|---|
+| SCHED_OTHER, idle | no | 55.2-65.4 | 1694.0-2730.2 | 3093.1-3466.5 |
+| SCHED_OTHER, idle | yes | 65.1-65.9 | 1892.7-2506.8 | 2945.8-3518.1 |
+| SCHED_OTHER, 2 hogs | no | 51.3 | 53.4-54.3 | 2979.6-2992.7 |
+| SCHED_OTHER, 2 hogs | yes | 51.3 | 53.6-63.2 | 1990.1-2991.3 |
+| SCHED_FIFO 80, idle | no | 13.2-13.7 | 20.3-26.6 | 31.0-154.5 |
+| SCHED_FIFO 80, idle | yes | 13.2-13.3 | 22.2-113.1 | 42.8-158.1 |
+| SCHED_FIFO 80, 2 hogs | no | 1.2 | 4.6-20.7 | 26.2-121.6 |
+| SCHED_FIFO 80, 2 hogs | yes | 1.2-1.3 | 3.8-7.9 | 15.9-26.6 |
+
+**No effect outside the spread between repeats.** In every pair the two
+ranges overlap. The one pair that looks different, `SCHED_FIFO` under load max
+(26.2-121.6 against 15.9-26.6 µs), sits inside what the same row gave in other
+runs on this machine (9.5-164.1 µs), so three repeats cannot call it.
+
+This is the expected result for this probe, not a finding against `mlockall`.
+After the first sample the timed loop touches no page it has not touched
+before, so there is no fault left for the lock to remove. `mlockall` pays off
+where a loop first touches new memory, which this probe never does. It also does
+not change the 3 ms `SCHED_OTHER` worst case or the idle `SCHED_FIFO` tail,
+which come from the scheduler and the core's idle state, not from paging.
+
+### Where the idle SCHED_OTHER p99 comes from
+
+The idle `SCHED_OTHER` row of the wake-up table has a p99 of 1.0-1.6 ms in the
+first run and 1.4-2.7 ms in this session's runs. With one 1 ms period, a
+p99 above 1 ms means more than one sample in a hundred was late by at least a
+whole period. Same probe, `SCHED_OTHER, idle` row only, three repeats each,
+cpu 6 unless stated. Load average 0.8-2.4 at the start of each run; the runs
+marked "other containers" started with another container running on the
+laptop.
+
+| Change | Idle row p50 µs | p99 µs | max µs |
+|---|---|---|---|
+| none (two runs) | 53.3-65.4 | 1424.5-2730.2 | 2972.9-3670.8 |
+| cpu 16, E-core | 68.6-69.1 | 232.2-1003.3 | 2607.0-3742.1 |
+| cpu 16, E-core (other containers) | 55.7-68.0 | 1471.6-1828.0 | 3452.9-3822.2 |
+| timer slack 1 ns (`--timerslack-ns 1`) | 5.7-15.2 | 1811.7-1945.1 | 3447.4-3944.5 |
+| timer slack 1 ns (other containers) | 2.8-9.8 | 376.8-1483.0 | 2831.4-3537.6 |
+| busy HT sibling, cpu 7 spinning (`--busy-cpu 7`) | 51.8-52.3 | 53.4-55.6 | 75.1-661.0 |
+| busy HT sibling, cpu 7 (earlier run) | 51.9-52.6 | 53.6-122.7 | 74.4-1297.4 |
+| busy other core, cpu 8 spinning (`--busy-cpu 8`) | 64.7-165.2 | 167.8-1067.9 | 877.6-3057.8 |
+| busy other core, cpu 8 (earlier run) | 54.5-64.9 | 1016.7-1104.1 | 2992.3-3371.1 |
+
+The timed thread's timer slack was 50000 ns in every row without the slack
+flag and 1 ns with it (the probe reads it back with `PR_GET_TIMERSLACK`).
+
+What the data supports:
+
+- **Timer slack is not the cause of the tail.** Setting it to 1 ns moved the
+  median from about 55-65 to 3-15 µs, the slack the lesson already named, and
+  left the p99 at 0.4-1.9 ms.
+- **A busy HT sibling removes the tail.** With cpu 7 spinning, the p99 fell to
+  53-123 µs in both runs, six repeats, and the max fell to 0.07-1.3 ms. The
+  timed thread still sleeps on cpu 6 and is still `SCHED_OTHER`. That is the
+  same p99 as with two hogs on cpu 6 itself (53-63 µs).
+- **Busy other core does not.** With cpu 8, a different P-core, spinning, the
+  p99 stayed at 0.17-1.1 ms and the max at 0.9-3.4 ms. Keeping the package
+  busy is not enough; it matters what cpu 6's own core is doing.
+- **Not a P-core property.** The E-core gave 0.23-1.0 ms in a clean run and
+  1.5-1.8 ms in one that started next to other containers, against 1.4-2.7 ms
+  on the P-core. The two E-core runs disagree with each other by more than
+  they disagree with the P-core, so three repeats cannot rank P against E.
+
+What it rejects: timer slack as the cause (above). It also weakens "desktop
+tasks holding cpu 6 for a slice". The two-hog rows share cpu 6 with the same
+desktop and have no tail, and the busy-sibling rows leave cpu 6 open to the
+desktop just the same and have none either.
+
+What it does not settle: why a busy sibling helps. The fit is the core's idle
+state, since the `SCHED_FIFO` idle wake-up also drops from 4-14 to under 2 µs with
+the sibling busy. The kernel's `cpuidle` counters for cpu 6 (read from
+`/sys/devices/system/cpu/cpu6/cpuidle`, read-only) did not confirm it:
+C8 entries over the run were 113 in one busy-sibling run and 979 in the next,
+against 668 to 1280 in runs without one. We cannot change idle states or the
+tick from a container, so a deep-idle cause, a tick or timer-programming cause
+and a scheduler cause are all still open. Isolating it needs a host where
+`intel_idle.max_cstate`, `nohz` or `idle=poll` may be set. That is a Part 4
+kind of change and was not made.
+
+### Context-switch latency
+
+Two threads pinned to the same cpu hand a token back and forth, over a pipe
+and over a futex (`FUTEX_WAIT`/`FUTEX_WAKE` directly). One round trip is two
+context switches and two syscalls; the table gives half of it, timer reads
+included. 2000 round trips a repeat after 100 warm-up ones, three repeats,
+ranges are min-max over the repeats. Cpu 6 is a P-core and cpu 16 an E-core,
+`SCHED_OTHER`, the HT sibling of cpu 6 idle. Load average 1.0 at the start.
+
+```
+$ python3 sched_lab.py switch
+```
+
+| Handoff | Core | p50 µs | p99 µs | max µs |
+|---|---|---|---|---|
+| pipe | P-core, cpu 6 | 1.3-1.6 | 1.5-2.0 | 8.7-20.9 |
+| futex | P-core, cpu 6 | 0.8-0.9 | 1.0-1.1 | 5.3-10.4 |
+| pipe | E-core, cpu 16 | 2.4-2.7 | 2.6-3.1 | 3.8-14.6 |
+| futex | E-core, cpu 16 | 1.5-1.7 | 1.7-2.0 | 3.6-11.2 |
+
+A switch costs about 0.8-1.6 µs on a P-core and 1.5-2.7 µs on an E-core. The
+pipe is slower than the futex by the extra work in the pipe syscalls. The
+E-core is about 1.7-1.9× slower on both. The worst case is 3.6 to 20.9 µs, not
+the 3 ms of Part 3: that is the cost when the other thread is already runnable
+and waiting, with no competing load and no timer in the way.
+
+### Core-to-core latency
+
+Two threads, each pinned to its own cpu, spin on one cache line: A stores a
+value and spins until B stores it back. One-way is half a round trip.
+Each batch is 1000 round trips timed once, so the clock cost is spread over the
+batch; 200 batches a repeat, three repeats. The table gives the per-batch
+min and median, and the max batch, as min-max over the repeats. Load average
+0.9 at the start.
+
+```
+$ python3 sched_lab.py core2core
+```
+
+| Pair | Cpus | Median ns | Min ns | Max ns |
+|---|---|---|---|---|
+| P-P, HT siblings (same core) | 6, 7 | 21.9-23.6 | 20.5-23.5 | 26.9-37.0 |
+| P-P, different cores | 6, 5 | 35.5-37.5 | 34.6-37.5 | 46.3-50.5 |
+| P-E | 6, 16 | 37.4-38.8 | 37.3-37.4 | 47.4-49.8 |
+| E-E | 16, 17 | 64.3-67.8 | 63.3 | 74.2-83.6 |
+
+Siblings share the L1, so they are the closest pair. Two P-cores or a P-core
+and an E-core cost about 1.6-1.7× that. Two E-cores cost the most, about 1.8×
+the different-P-cores pair. We measured one E-E pair, cpus 16 and 17; other
+pairs may differ, and we did not check which share an L2.
 
 ## Part 4: Isolation — not measured here
 
@@ -327,7 +472,12 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
 - An idle cpu is not the best case for wake-up latency: the core has to wake
   first
 - `mlockall` moves page faults to startup; the default 8 MiB memlock limit is
-  smaller than a Python process
+  smaller than a Python process. It changed no wake-up number here: the probe
+  loop touches no new page
+- A context switch costs about 0.8-1.6 µs on a P-core and 1.5-2.7 µs on an E-core;
+  a cache line between two cores 22-67 ns, closest between HT siblings
+- The idle `SCHED_OTHER` p99 tail (about 1.4-2.7 ms) is not timer slack and goes away
+  when the HT sibling is busy. The cause was not isolated
 - `isolcpus`, `nohz_full`, cpusets and `PREEMPT_RT` remove what `SCHED_FIFO`
   cannot. They need kernel or host changes, so measure them where you may
   make those
@@ -340,14 +490,15 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
 2. **Make unpinned go to an E-core.** Start six busy loops pinned to the six
    P-cores' first threads, then run `cores`. What share of unpinned runs
    lands on an E-core now?
-3. **Separate the slack from the scheduler.** Add `prctl(PR_SET_TIMERSLACK, 1)`
-   to the timed thread and rerun `wakeup`. Which `SCHED_OTHER` numbers move?
+3. **Separate the slack from the scheduler.** `wakeup --timerslack-ns 1` sets
+   the slack of the timed thread. Which `SCHED_OTHER` numbers move on your
+   machine, and does a busy sibling (`--busy-cpu`) move the p99?
 4. **Break the RT safety net, safely.** In a container with `SYS_NICE`, run a
    `SCHED_FIFO` busy loop pinned to one cpu for 3 s and watch `top` for that
    cpu. What fraction does it get, and which file sets it?
 5. **Fill in section 6 of [L21's machine model](../ai-cpp-l21/machine_model.md)**
    for your machine: timer wake jitter and the effect of pinning come from this
-   lesson; context switch and core-to-core latency are still yours to measure.
+   lesson, context switch from `switch` and core-to-core from `core2core`.
 6. **On a machine you may change**, isolate one whole core with a cpuset and
    rerun `wakeup --cpu <it>`. Then try `isolcpus` + `nohz_full`. Report the
    max, not the median.
@@ -356,14 +507,15 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
 
 | File | Description |
 |------|-------------|
-| [sched_native.cpp](sched_native.cpp) | Pinning by native handle, `SCHED_FIFO`, `mlockall`, the timed workload and the wake-up probe |
-| [sched_lab.py](sched_lab.py) | The CLI: `topology`, `pin`, `fifo`, `mlock`, `cores`, `wakeup` |
+| [sched_native.cpp](sched_native.cpp) | Pinning by native handle, `SCHED_FIFO`, `mlockall`, the timed workload, the wake-up probe, the context-switch and core-to-core ping-pongs |
+| [sched_lab.py](sched_lab.py) | The CLI: `topology`, `pin`, `fifo`, `mlock`, `cores`, `wakeup`, `switch`, `core2core` |
 | [cpu_topology.py](cpu_topology.py) | P/E split and power state from sysfs, read-only |
 | [CMakeLists.txt](CMakeLists.txt) | Build configuration (`NOMINSIZE` so `-O3` is not overridden) |
-| [test_sched.py](test_sched.py) | Through the CLI: where a pinned thread ran, both sides of `SCHED_FIFO` and `mlockall`, sysfs parsing |
+| [test_sched.py](test_sched.py) | Through the CLI: where a pinned thread ran, both sides of `SCHED_FIFO` and `mlockall`, sysfs parsing, the labels of every measured row |
 
 Depends on [L6](../ai-cpp-l6/) (measurement) and [L15](../ai-cpp-l15/)
-(threads). Fills part of step 1.6 of [L21](../ai-cpp-l21/)'s machine model.
+(threads). Fills the timer wake jitter, pinning, context-switch and core-to-core
+rows of step 1.6 of [L21](../ai-cpp-l21/)'s machine model.
 
 ## Exercise: measure before pinning
 
@@ -391,15 +543,15 @@ in different clusters (`topology` lists the P and E sets; on other CPUs use
 shape: a handoff between cpus in different clusters takes longer than within
 one, because the cache line has to travel further.
 
-`sched_lab.py` has no subcommand that measures this. `cores --p-cpu A --e-cpu B`
-times the same workload on two cpus, which shows whether the cores differ in
-speed, not what a handoff between them costs. A core-to-core round-trip probe
-needs new code and its own ticket.
+`core2core` measures exactly this, one-way, for HT siblings, two P-cores,
+P-E and E-E (Part 3). `cores --p-cpu A --e-cpu B` times the same workload on
+two cpus, which shows whether the cores differ in speed, not what a handoff
+between them costs.
 
 **3. Wake a thread: condition variable or spin on a flag?** The expected
 shape: a spin on a shared flag hands off faster than a condition variable
 wake, and the waiting core burns 100% while it waits. The lab has no
-subcommand for this either; `wakeup` measures how late a timer wake lands, not
+subcommand for this; `wakeup` measures how late a timer wake lands, not
 how fast one thread wakes another. It needs a new probe and its own ticket.
 
 **Where to look.** The `core type` column of `cores` for where the unpinned
