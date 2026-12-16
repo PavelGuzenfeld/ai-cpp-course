@@ -4,7 +4,7 @@
 
 ### Slides
 - Slide 1: What you will build -- `fast_tracker_utils`, a pip-installable Python package that replaces the four slowest parts of a pure-Python object tracker with C++ implementations. This is where every lesson comes together.
-- Slide 2: The four components -- FastKalmanFilter (pre-allocated matrices, in-place updates from L5/L10), FastPreprocessor (fused C++ kernel from L7), FastHistoryBuffer (circular buffer with zero-copy views from L4), FastStateMachine (std::variant dispatch from L8).
+- Slide 2: The four components -- FastKalmanFilter (pre-allocated matrices, in-place updates from L5/L10), FastPreprocessor (fused C++ kernel from L7), FastHistoryBuffer (circular buffer whose latest() returns a copy, from L4), FastStateMachine (std::variant dispatch from L8).
 - Slide 3: Acceptance criteria -- All four components callable from Python, `pip install .` works, each component achieves >2x speedup over baseline, all tests pass.
 - Slide 4: Grading rubric -- Correctness 30%, Performance 30%, Code quality 20%, Packaging 10%, Documentation 10%. Self-assessment after completion.
 - Slide 5: Jetson capstone note -- If working on Jetson, the FastPreprocessor should use CUDA unified memory instead of explicit transfers. Test on both desktop GPU and Jetson if available. Benchmark results will differ due to unified memory architecture.
@@ -20,7 +20,7 @@
 ### Slides
 - Slide 1: Recommended implementation order -- Start with FastHistoryBuffer (simplest C++ surface area), then FastPreprocessor (one fused kernel, easy to validate), then FastKalmanFilter (linear algebra), finally FastStateMachine (variant + visit).
 - Slide 2: FastHistoryBuffer approach -- Circular buffer in C++ with a fixed-capacity array. `push()` writes to the next slot. `latest(n)` returns a copy of the newest n rows, since `push()` overwrites the ring the view would point into.
-- Slide 3: FastHistoryBuffer key techniques -- nb::ndarray from Lesson 4 for zero-copy views. Pre-allocated storage from Lesson 5. Circular indexing with modular arithmetic.
+- Slide 3: FastHistoryBuffer key techniques -- nb::ndarray from Lesson 4 to return latest() as a fresh copy, not a view. Pre-allocated storage from Lesson 5. Circular indexing with modular arithmetic.
 - Slide 4: FastPreprocessor approach -- Single C++ function that takes uint8 HWC input and produces float32 CHW normalized output. On desktop GPU: fused CUDA kernel from Lesson 7. CPU fallback: single-pass C++ loop using std::execution::unseq from Lesson 1.
 - Slide 5: Testing each component -- Write a Python test that creates both the baseline and fast version, feeds identical inputs, and verifies outputs match within tolerance. Then benchmark both to confirm >2x speedup.
 

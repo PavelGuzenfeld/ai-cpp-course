@@ -15,7 +15,7 @@ step-by-step guide. The capstone ties together every lesson:
 |-----------|-------------|
 | FastKalmanFilter | L1 (SIMD), L4 (nanobind), L5 (pre-allocation) |
 | FastPreprocessor | L2 (cache), L7 (CUDA kernels) |
-| FastHistoryBuffer | L4 (zero-copy views), L3 (shared memory patterns) |
+| FastHistoryBuffer | L4 (nb::ndarray returns, copy semantics), L3 (shared memory patterns) |
 | FastStateMachine | L8 (compile-time concepts, variant) |
 
 ## Jetson Track (Optional, +25 bonus points)
