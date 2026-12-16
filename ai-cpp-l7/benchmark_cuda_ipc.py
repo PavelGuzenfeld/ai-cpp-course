@@ -104,7 +104,7 @@ def _bench_pageable_roundtrip(n, device):
 
     # Warm up
     tmp = src.cpu()
-    dst.copy_(tmp.to(device))
+    dst.copy_(tmp)
     torch.cuda.synchronize()
 
     start = torch.cuda.Event(enable_timing=True)
@@ -112,7 +112,7 @@ def _bench_pageable_roundtrip(n, device):
     start.record()
     for _ in range(10):
         tmp = src.cpu()
-        dst.copy_(tmp.to(device))
+        dst.copy_(tmp)
     end.record()
     torch.cuda.synchronize()
     return start.elapsed_time(end) / 10
