@@ -5,7 +5,7 @@
 ## Video 7.1: PCIe Is the Bottleneck (~10 min)
 
 ### Slides
-- Slide 1: The real problem -- PCIe 3.0 x16 bandwidth ~12 GB/s vs GPU memory bandwidth ~936 GB/s (RTX 3090). GPU memory is 75x faster than the PCIe bus. Every `.cpu()`, `.numpy()`, or `.to(device)` call pays the PCIe tax.
+- Slide 1: The real problem -- PCIe 3.0 x16 bandwidth ~12 GB/s vs GPU memory bandwidth ~936 GB/s (RTX 3090). GPU memory is 78x faster than the PCIe bus. Every `.cpu()`, `.numpy()`, or `.to(device)` call pays the PCIe tax.
 - Slide 2: Desktop GPU architecture diagram -- CPU (DDR5) connected to GPU (GDDR6X) via PCIe. All data must cross this bus. This is NOT how Jetson works (see Section 7J).
 - Slide 3: tracker_engine anti-patterns overview -- Four common mistakes that cause unnecessary PCIe transfers. Each one costs 0.5-2ms per frame.
 - Slide 4: Anti-pattern walkthrough -- `.cpu()` before NMS, per-frame `.to(device)`, CPU preprocessing before GPU inference, `.clone().cpu().numpy().tolist()` copy chain.

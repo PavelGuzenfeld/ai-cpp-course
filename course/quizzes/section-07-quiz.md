@@ -1,6 +1,6 @@
 # Section 7 Quiz: GPU Programming — Desktop/Server
 
-## Q1: GPU memory bandwidth is approximately 75x faster than PCIe bandwidth. What is the main implication for real-time pipelines?
+## Q1: GPU memory bandwidth is approximately 78x faster than PCIe bandwidth. What is the main implication for real-time pipelines?
 
 - a) You should always use the GPU for every operation
 - b) Minimizing CPU-GPU data transfers matters more than optimizing GPU compute kernels
