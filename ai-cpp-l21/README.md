@@ -274,7 +274,7 @@ instead of re-allocating it. Keeping pages from being evicted afterwards
 board ran natively with the `tax_bench.cpp` probe code in a plain C++ driver
 (g++ 11.4 `-O3`, nanobind and Python not used), pinned with `taskset -c 0`,
 kernel 5.15.148-tegra, 4 KiB pages, governor `schedutil` at its maximum
-frequency, THP `enabled` set to `always` (all read from `/sys` and `uname`).
+frequency, THP `enabled` set to `always` and `defrag` to `madvise` (all read from `/sys` and `uname`).
 Orin NX 16GB Super, JetPack 6.2: power mode 40W, load average 0.00 at start
 and 0.08 at end. Orin AGX, JetPack 6.2: power mode MAXN, load average 0.04 at
 start and 0.12 at end. File rows use a fresh file on the boards' ext4 root
@@ -302,8 +302,32 @@ cost about what the cold touch cost, so the warm-up only moves the fault out of
 the hot path. A resident file is 9× (NX) and 10× (AGX) cheaper to touch than
 a cold one.
 
-Not measured on the boards: 64 KiB and 1 MiB regions, whether THP actually
-backed the anonymous regions, and 64 KiB-page kernels.
+Cold anonymous touch by region size, Orin AGX, JetPack 6.2, MAXN, same driver,
+`taskset -c 0`, 7 repeats per size (the 64 MiB rows: three processes, 21
+repeats), one write per 4 KiB page. Faults are `ru_minflt` over the touch
+pass. `AnonHugePages` is read from `/proc/self/smaps_rollup` right after the
+touch. Load average 0.16 at start, no containers running.
+
+| Region | Touch ns/page | Faults per pass | AnonHugePages after touch |
+|---|---|---|---|
+| 64 KiB | 1136–2054 | 16 (24 on the first pass) | 0 kB |
+| 1 MiB | 1043–1468 | 256 (264 on the first pass) | 0 kB |
+| 64 MiB | 922–1091 | 7697 (up to 9749) | 34816 kB, 17 of 32 possible 2 MiB pages |
+| 64 MiB, `madvise(MADV_NOHUGEPAGE)` | 1416–1436 | 16384 | 0 kB |
+
+THP backed only part of the 64 MiB region on the AGX: 17 huge-page faults plus
+7680 4 KiB faults. Regions under 2 MiB cannot get a huge page, so 64 KiB and
+1 MiB are all 4 KiB faults. With THP the 64 MiB touch is about a third
+cheaper per page than with it disabled on the mapping (about 960 against 1430
+ns). Per-page cost is 0.9–1.5 µs at every size, so the AGX figure is not a
+large-region effect. The 2.3× gap to the NX is not explained: NX THP backing,
+its 64 KiB and 1 MiB rows, its fault counts and its `/proc/meminfo` were not
+measured. Only the AGX had `MemFree` read (about 0.5 GB of 56 GB, the rest
+page cache). The NX runs at 1.50 GHz and the AGX at 1.96 GHz, so the clock does
+not explain the AGX being slower.
+
+Not measured on the boards: the NX rows above, THP backing on the NX, and
+64 KiB-page kernels.
 
 Not measured on x86: a non-`powersave` governor, swap-backed or NUMA memory, and
 the lead-time case for `WILLNEED`.
