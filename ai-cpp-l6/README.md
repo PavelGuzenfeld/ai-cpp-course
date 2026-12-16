@@ -115,10 +115,15 @@ JP6.2 / R36.4.3, power mode 40W with the CPU clock capped at 1.50 GHz,
 median of 3 runs of `cache_explorer.py`'s benchmark call, in the course's
 Jetson image (g++ 14.3, CUDA 12.6, Python 3.10.12).
 
-Pin the run. The i7-12700H is a hybrid part and the same binary reads
-differently on its two core types: on an E-core (`taskset -c 12`) the 4 KB row
-is 0.35 sequential and 0.92 random, and 256 MB is 0.39 and 124.17. Unpinned,
-the scheduler picks for you and can move the process halfway down the table.
+Pin the run. The i7-12700H is a hybrid part and the numbers differ between its
+two core types: on an E-core (`taskset -c 12`) the 4 KB row is 0.35 sequential
+and 0.92 random, and 256 MB is 0.39 and 124.17. Do not read the sequential gap
+as the core alone. The x86-64 sequential column is g++ 16, and the lesson
+"Measuring Honestly" (ai-cpp-l23) found g++-16 reads 1.59 ns on a P-core where
+g++-15 reads 0.22 ns on the same image, because g++-16 folds the `volatile`
+load, add and store into one read-modify-write; on an E-core g++-16 reads 0.29.
+Unpinned, the scheduler picks for you and can move the process halfway down
+the table.
 
 Two things in that table are worth more than the absolute numbers.
 
