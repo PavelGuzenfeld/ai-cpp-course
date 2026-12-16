@@ -235,9 +235,20 @@ cold 10–21 µs.
   250 ms made the touch cheap on this 64 MiB file.** `mincore` shows 32 of
   16384 pages (128 KiB) resident after any lead from 1 ms up, and the touch
   never drops below 26 ms, the cold cost, and reaches 169 ms for
-  `readahead` (100 ms lead). Why the hint stops at 128 KiB and why the touch gets
-  slower with a long sleep is not measured here (CPU idle frequency during the
-  sleep is one candidate). Do not count on either hint to pre-fault a large file.
+  `readahead` (100 ms lead). Why the hint stops at 128 KiB is not measured here.
+  Do not count on either hint to pre-fault a large file.
+  Repeated on an Intel hybrid x86 laptop, i7-12700H class, once with the file
+  in an ext4 scratch directory bind-mounted into docker and once on overlayfs
+  the same session (3 repeats, medians, `posix_fadvise(DONTNEED)` eviction,
+  CPU 0, host load 0.7 one-minute average at start): both show 32 of 16384
+  pages resident from a 1 ms lead up, and neither touch drops below the cold
+  one (ext4 34.7 ms, overlayfs 31.9 ms). The slowdown with a long lead is not
+  the same on both. `readahead` with a 250 ms lead touched in 41.7 ms
+  (36.0–48.8) on ext4 against 119.2 ms (97.0–147.7) on overlayfs, and
+  `MADV_WILLNEED` at that lead 44.9 ms (39.4–75.3) on ext4 against 35.2 ms
+  (32.1–35.9). The 100+ ms `readahead` touches are an overlayfs result, not a
+  page-cache one. CPU 0 `scaling_cur_freq` sampled every 10 ms from the host
+  swung 0.4–4.6 GHz on both and was not tied to the leads. xfs was not tested.
 
 **The cost, tied to L2's rule.** [L2](../ai-cpp-l2/README.md#when-cache-warming-actually-pays)
 says warm only when the warm-up is amortised outside the hot path and
