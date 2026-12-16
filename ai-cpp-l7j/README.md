@@ -610,23 +610,27 @@ Use `jetson-benchmarks.py` (see [course/jetson/](../course/jetson/)) to measure 
 
 ### Expected Performance: Jetson vs Desktop
 
-The desktop column is an RTX 3060 Laptop on PCIe 4.0 x8. Entries marked "not measured" were not run on it; no figure from another desktop card is kept.
+The desktop column is an RTX 3060 Laptop on PCIe 4.0 x8. "not measured" means no script in this repo produced the figure on that device; no figure from another device is kept. "datasheet" is the range of power-mode budgets in NVIDIA's Jetson Linux documentation, not measured system power.
 
-| Benchmark | Desktop RTX 3060 Laptop | Orin AGX (60W) | Xavier NX (20W) | Nano (10W) |
-|-----------|-------------------------|----------------|-----------------|------------|
-| Fused preprocess (640x480) | not measured: needs nanobind build | 0.12 ms | 0.35 ms | 1.2 ms |
-| TensorRT YOLOv8 (FP16) | not measured: needs TensorRT image | 4.5 ms | 12 ms | N/A |
-| TensorRT YOLOv8 (INT8) | not measured: needs TensorRT image | 2.8 ms | 8 ms | N/A |
-| DLA YOLOv8 (INT8) | N/A | 6.2 ms | 15 ms | N/A |
-| Full pipeline (30 FPS) | not measured: needs TensorRT image | 5.8 ms/frame | 16 ms/frame | 33 ms/frame |
-| System power | not measured: nvidia-smi power reading invalid on this laptop | 15-60W | 10-20W | 5-10W |
-| Perf/watt (inferences/J) | not measured: needs TensorRT and power | ~11 | ~5 | ~2 |
+| Benchmark | Desktop RTX 3060 Laptop | Orin AGX (MAXN) | Xavier NX | Nano |
+|-----------|-------------------------|-----------------|-----------|------|
+| Fused preprocess (640x480) | not measured: needs nanobind build | 1.79-1.81 ms (6 runs) | not measured | not measured |
+| TensorRT YOLOv8 (FP16) | not measured: needs TensorRT image | not measured | not measured | not measured |
+| TensorRT YOLOv8 (INT8) | not measured: needs TensorRT image | not measured | not measured | not measured |
+| DLA YOLOv8 (INT8) | N/A | not measured | not measured | N/A |
+| Full pipeline (30 FPS) | not measured: needs TensorRT image | not measured | not measured | not measured |
+| Power-mode budget range | not measured: nvidia-smi power reading invalid on this laptop | 15-50W (datasheet, 64GB module) | 10-20W (datasheet) | 5-10W (datasheet) |
+| Perf/watt (inferences/J) | not measured: needs TensorRT and power | not measured | not measured | not measured |
+
+The Orin AGX fused preprocess figure is `benchmark_jetson.py`, "CUDA fused kernel" row, run six times: JetPack 6.2 (R36.4.3), MAXN, CUDA 12.6, kernel built for sm_87, mean of 100 iterations per run. It times the whole `fused_preprocess` call, host-to-device and device-to-host copies included. NumPy on the same board: 14.87-15.52 ms.
+
+Nothing in the repo builds or times a YOLOv8 engine, a DLA engine or the full pipeline, so those cells stay "not measured" until a script exists. No Xavier NX or Nano board was available.
 
 Key observations:
 - Orin is slower than a desktop GPU in raw throughput but better in perf/watt (not re-measured against the RTX 3060 Laptop)
-- DLA inference is slower than GPU but frees the GPU for other work and uses less power
-- INT8 provides ~1.6x speedup over FP16 on Jetson (desktop not measured), but the bandwidth savings matter more on Jetson
-- Nano cannot run complex models like YOLOv8 at real-time rates; it is suitable for simpler models
+- DLA inference is expected to be slower than GPU but frees the GPU for other work and uses less power (not measured here)
+- INT8 is expected to speed up over FP16, and the bandwidth savings matter more on Jetson (not measured here)
+- Nano has 128 Maxwell cores and no DLA; whether it reaches real-time YOLOv8 rates is not measured here
 
 ## Build and Run
 
