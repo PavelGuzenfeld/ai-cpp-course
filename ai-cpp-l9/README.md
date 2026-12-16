@@ -12,7 +12,7 @@ Every lesson so far has followed the same pattern: build with CMake or colcon, s
 `PYTHONPATH`, and hope for the best. That works in development. It falls apart in
 production.
 
-The my_pipeline codebase
+A typical hand-built project
 demonstrates this problem clearly:
 
 ```bash
@@ -20,12 +20,12 @@ demonstrates this problem clearly:
 cd <your-project>
 colcon build
 source install/setup.bash
-export PYTHONPATH=$PYTHONPATH:$(pwd)/trt
-python3 run_tracker.py
+export PYTHONPATH=$PYTHONPATH:$(pwd)/wrapper
+python3 run_pipeline.py
 ```
 
 Every developer must repeat these steps. Every deployment script must replicate them.
-The `trt/` directory contains TensorRT wrappers that *should* be compiled extensions
+The `wrapper/` directory contains Python wrappers that *should* be compiled extensions
 but are instead pure Python files that call into shared libraries manually — fragile
 paths, manual `LD_LIBRARY_PATH` manipulation, and no version tracking.
 
@@ -99,7 +99,7 @@ setup(
 Problems: No CMake support. You must specify every compiler flag, include path, and
 library manually. Nanobind's CMake integration is completely bypassed.
 
-my_pipeline uses setuptools with a `pyproject.toml` that declares basic metadata
+The hand-built example uses setuptools with a `pyproject.toml` that declares basic metadata
 but doesn't handle compiled extensions at all — the C++ parts live outside the
 package system entirely.
 
@@ -357,7 +357,7 @@ Usage: tracker-bbox [OPTIONS] IMAGE
   Detect and display bounding boxes in an image.
 ```
 
-This replaces the my_pipeline pattern of `python3 scripts/run_tracker.py` with a
+This replaces the `python3 scripts/run_pipeline.py` pattern with a
 proper installed command.
 
 ## Type Stubs for C++ Extensions
@@ -469,9 +469,9 @@ the package version. No file to edit, no version drift.
 
 For this lesson, we use the simpler `VERSION` file approach.
 
-## my_pipeline: What Would Change
+## Packaging a Hand-Built Extension: What Would Change
 
-Let's look at how my_pipeline's packaging would transform with proper Python
+Let's look at how a hand-built project's packaging would transform with proper Python
 packaging.
 
 ### Before (current state)
@@ -480,11 +480,11 @@ packaging.
 my_pipeline/
   pyproject.toml          # Basic metadata, no C++ build
   setup.py                # Legacy, mostly empty
-  trt/
-    trt_inference.py      # Pure Python calling ctypes/cffi to .so files
-    libtrt_wrapper.so     # Manually compiled, manually placed
+  wrapper/
+    wrapper.py            # Pure Python calling ctypes/cffi to .so files
+    libwrapper.so         # Manually compiled, manually placed
   scripts/
-    run_tracker.py        # python3 scripts/run_tracker.py
+    run_pipeline.py       # python3 scripts/run_pipeline.py
   install.sh              # Manual build steps
 ```
 
@@ -492,11 +492,9 @@ Deployment requires:
 ```bash
 cd <your-project>
 bash install.sh           # Compile C++, copy .so files
-colcon build              # Build ROS/colcon packages
-source install/setup.bash
-export PYTHONPATH=$PYTHONPATH:$(pwd)/trt
-export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/tensorrt/lib
-python3 scripts/run_tracker.py
+export PYTHONPATH=$PYTHONPATH:$(pwd)/wrapper
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/vendor/lib
+python3 scripts/run_pipeline.py
 ```
 
 ### After (properly packaged)
@@ -504,28 +502,28 @@ python3 scripts/run_tracker.py
 ```
 my_pipeline/
   pyproject.toml          # Full config with scikit-build-core
-  CMakeLists.txt          # Builds TRT wrappers as nanobind extensions
+  CMakeLists.txt          # Builds the wrapper as a nanobind extension
   VERSION                 # 1.0.0
   src/
     my_pipeline/
       __init__.py
-      trt/
+      wrapper/
         __init__.py
-        _trt_native.cpp   # TensorRT wrapper as nanobind module
-        _trt_native.pyi   # Type stubs
-        inference.py      # High-level Python API
+        _native.cpp       # C++ wrapper as nanobind module
+        _native.pyi       # Type stubs
+        pipeline.py       # High-level Python API
       py.typed
 ```
 
 Deployment becomes:
 ```bash
 pip install my-pipeline
-tracker-run --model yolov8 --input camera0
+run-pipeline --input camera0
 ```
 
-The `trt/` directory's manual shared library loading is replaced by a proper nanobind
+The `wrapper/` directory's manual shared library loading is replaced by a proper nanobind
 extension. The `scripts/` directory's entry points become `[project.scripts]` console
-commands. The colcon/PYTHONPATH dance disappears entirely.
+commands. The PYTHONPATH and LD_LIBRARY_PATH setup disappears entirely.
 
 ## Exercises
 
