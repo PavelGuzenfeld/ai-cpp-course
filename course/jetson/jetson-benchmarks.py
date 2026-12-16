@@ -243,7 +243,7 @@ def benchmark_unified_vs_explicit(sizes_mb=None):
 
     print()
     print("On Jetson (unified LPDDR), expect ratios near 1.0.")
-    print("On desktop (discrete GPU), expect ratios of 2-10x due to page faults.")
+    print("On desktop (discrete GPU), measured ratios of 22-53x on an RTX 3060 Laptop (PCIe 4.0 x8).")
     print()
 
 
@@ -308,15 +308,15 @@ def _bench_unified_compute(n, device, n_iters, warmup):
 
 def _print_reference_numbers(sizes_mb):
     """Show reference numbers when no GPU is available."""
-    print("Reference numbers (RTX 3090 desktop vs Jetson Orin AGX 60W):")
+    print("Reference numbers (RTX 3060 Laptop PCIe 4.0 x8, measured, vs Jetson Orin AGX 60W):")
     print()
-    print(f"{'Size':>8}  {'Desktop Explicit':>18}  {'Desktop Unified':>18}  {'Jetson Explicit':>18}  {'Jetson Unified':>18}")
+    print(f"{'Size':>8}  {'3060L Explicit':>18}  {'3060L Unified':>18}  {'Jetson Explicit':>18}  {'Jetson Unified':>18}")
     print("-" * 95)
     ref = {
-        1:  ("0.015 ms", "0.85 ms",  "0.025 ms", "0.028 ms"),
-        4:  ("0.040 ms", "1.60 ms",  "0.080 ms", "0.085 ms"),
-        16: ("0.130 ms", "4.20 ms",  "0.300 ms", "0.310 ms"),
-        64: ("0.500 ms", "15.0 ms",  "1.100 ms", "1.120 ms"),
+        1:  ("0.005 ms", "0.259 ms",  "0.025 ms", "0.028 ms"),
+        4:  ("0.042 ms", "0.921 ms",  "0.080 ms", "0.085 ms"),
+        16: ("0.162 ms", "3.826 ms",  "0.300 ms", "0.310 ms"),
+        64: ("0.640 ms", "14.58 ms",  "1.100 ms", "1.120 ms"),
     }
     for s in sizes_mb:
         if s in ref:
@@ -324,7 +324,7 @@ def _print_reference_numbers(sizes_mb):
             print(f"{s:>6} MB  {de:>18}  {du:>18}  {je:>18}  {ju:>18}")
     print()
     print("Notice: Jetson unified and explicit are nearly identical (shared LPDDR).")
-    print("Desktop unified is 10-30x slower due to PCIe page faults.")
+    print("On the RTX 3060 Laptop (PCIe 4.0 x8), unified is 22-53x slower due to PCIe page faults.")
 
 
 # ---------------------------------------------------------------------------

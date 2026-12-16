@@ -19,7 +19,7 @@
 
 ### Slides
 - Slide 1: Recommended implementation order -- Start with FastHistoryBuffer (simplest C++ surface area), then FastPreprocessor (one fused kernel, easy to validate), then FastKalmanFilter (linear algebra), finally FastStateMachine (variant + visit).
-- Slide 2: FastHistoryBuffer approach -- Circular buffer in C++ with a fixed-capacity array. `push()` writes to the next slot. `latest(n)` returns an nb::ndarray view into the buffer memory. Zero-copy: the caller sees a numpy array backed by C++ storage.
+- Slide 2: FastHistoryBuffer approach -- Circular buffer in C++ with a fixed-capacity array. `push()` writes to the next slot. `latest(n)` returns a copy of the newest n rows, since `push()` overwrites the ring the view would point into.
 - Slide 3: FastHistoryBuffer key techniques -- nb::ndarray from Lesson 4 for zero-copy views. Pre-allocated storage from Lesson 5. Circular indexing with modular arithmetic.
 - Slide 4: FastPreprocessor approach -- Single C++ function that takes uint8 HWC input and produces float32 CHW normalized output. On desktop GPU: fused CUDA kernel from Lesson 7. CPU fallback: single-pass C++ loop using std::execution::unseq from Lesson 1.
 - Slide 5: Testing each component -- Write a Python test that creates both the baseline and fast version, feeds identical inputs, and verifies outputs match within tolerance. Then benchmark both to confirm >2x speedup.

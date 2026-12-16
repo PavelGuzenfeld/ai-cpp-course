@@ -193,15 +193,16 @@ class TestContainerDetection:
         assert module.detect_jetson() is None
 
 
-def _course_with_release(monkeypatch, tmp_path, release_line):
-    course = _load_detectors()[1]
+def _module_with_release(monkeypatch, tmp_path, module_index, release_line):
+    module = _load_detectors()[module_index]
     release_path = tmp_path / "nv_tegra_release"
     release_path.write_text(release_line + "\n")
-    monkeypatch.setattr(course, "TEGRA_RELEASE_PATH", release_path)
-    monkeypatch.setattr(course, "DEVICE_TREE_MODEL_PATH", tmp_path / "absent")
-    return course
+    monkeypatch.setattr(module, "TEGRA_RELEASE_PATH", release_path)
+    monkeypatch.setattr(module, "DEVICE_TREE_MODEL_PATH", tmp_path / "absent")
+    return module
 
 
+@pytest.mark.parametrize("module_index", [0, 1], ids=["l7j", "course"])
 @pytest.mark.parametrize(
     ("release_line", "l4t", "jetpack"),
     [
@@ -212,19 +213,29 @@ def _course_with_release(monkeypatch, tmp_path, release_line):
     ],
     ids=["orin-jp62", "jp61-boundary", "jp516", "jp515-second-l4t"],
 )
-def test_course_reports_jetpack_and_l4t_release_separately(
-    monkeypatch, tmp_path, release_line, l4t, jetpack
+def test_reports_jetpack_and_l4t_release_separately(
+    monkeypatch, tmp_path, module_index, release_line, l4t, jetpack
 ):
-    course = _course_with_release(monkeypatch, tmp_path, release_line)
-    info = course.detect_jetson()
+    module = _module_with_release(monkeypatch, tmp_path, module_index, release_line)
+    info = module.detect_jetson()
     assert (info["l4t_release"], info["jetpack_version"]) == (l4t, jetpack)
 
 
-def test_course_l4t_release_missing_from_table_reports_unknown_jetpack(monkeypatch, tmp_path):
-    course = _course_with_release(monkeypatch, tmp_path, "# R99 (release), REVISION: 1.0, GCID: 1")
-    monkeypatch.setattr(course.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=""))
-    info = course.detect_jetson()
+@pytest.mark.parametrize("module_index", [0, 1], ids=["l7j", "course"])
+def test_l4t_release_missing_from_table_reports_unknown_jetpack(
+    monkeypatch, tmp_path, module_index
+):
+    module = _module_with_release(
+        monkeypatch, tmp_path, module_index, "# R99 (release), REVISION: 1.0, GCID: 1"
+    )
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=""))
+    info = module.detect_jetson()
     assert (info["l4t_release"], info["jetpack_version"]) == ("R99.1.0", "unknown")
+
+
+def test_jetpack_table_is_identical_in_both_scripts():
+    benchmark_jetson, course = _load_detectors()
+    assert benchmark_jetson.JETPACK_BY_L4T_RELEASE == course.JETPACK_BY_L4T_RELEASE
 
 
 # ---------------------------------------------------------------------------

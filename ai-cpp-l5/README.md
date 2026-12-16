@@ -387,7 +387,7 @@ What it optimizes:
 | Optimization | Before | After | Typical Gain |
 |-------------|--------|-------|--------------|
 | `__slots__` | 15.6 MB / 100k bboxes | 11.7 MB / 100k bboxes | 25% less RAM (3.14), 42% (3.10) |
-| numpy views | `.copy()` every call | slice view | 0 allocations |
+| numpy views | `.copy()` every call | slice view | 0 allocations while the window does not wrap; one allocation (concatenate) when it wraps |
 | Pre-allocated buffers | 7 arrays/frame | 0 arrays/frame | 3--5x faster |
 | `memoryview` | 4 conversions | 1 conversion | 4x fewer allocs |
 | Thread pool | Thread() per save | Pool of 4 | bounded resources |
