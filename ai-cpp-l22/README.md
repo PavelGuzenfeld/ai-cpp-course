@@ -364,3 +364,52 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
 
 Depends on [L6](../ai-cpp-l6/) (measurement) and [L15](../ai-cpp-l15/)
 (threads). Fills part of step 1.6 of [L21](../ai-cpp-l21/)'s machine model.
+
+## Exercise: measure before pinning
+
+Pinning is a claim that needs a baseline. Run it as a procedure, from the
+lesson directory in the container from [Build and run](#build-and-run).
+
+**1. Does pinning buy anything on an idle machine?**
+
+```bash
+python3 sched_lab.py topology
+python3 sched_lab.py cores
+```
+
+Compare the `pinned P` and `unpinned` rows of the summary table. On a quiet
+machine the unpinned thread lands on a P-core (the `core type` column says
+so), and the two p50s match to within run-to-run noise. The laptop table in
+Part 2 shows exactly that: 128.0 against 127.9-128.0 µs. If your p50s differ,
+look at the `core type` column first: an unpinned run that was split across
+core types is a placement effect, not a pinning effect. Then repeat with the
+machine busy (a build running) and see whether the gap opens.
+
+**2. What does a core pair cost?** Pick two cpus in the same cluster and two
+in different clusters (`topology` lists the P and E sets; on other CPUs use
+`lscpu --extended` and compare the `CORE` and cache columns). The expected
+shape: a handoff between cpus in different clusters takes longer than within
+one, because the cache line has to travel further.
+
+`sched_lab.py` has no subcommand that measures this. `cores --p-cpu A --e-cpu B`
+times the same workload on two cpus, which shows whether the cores differ in
+speed, not what a handoff between them costs. A core-to-core round-trip probe
+needs new code and its own ticket.
+
+**3. Wake a thread: condition variable or spin on a flag?** The expected
+shape: a spin on a shared flag hands off faster than a condition variable
+wake, and the waiting core burns 100% while it waits. The lab has no
+subcommand for this either; `wakeup` measures how late a timer wake lands, not
+how fast one thread wakes another. It needs a new probe and its own ticket.
+
+**Where to look.** The `core type` column of `cores` for where the unpinned
+runs went. `p99` and `max` for the tail, not only p50. `ps -L -o tid,psr,comm`
+for where a thread last ran. Report which cpus you used with every number.
+
+**Reported on another machine, not measured in this repo.** Reported on an
+Orin NX 16GB Super, JetPack 6.2, 40W, 2000 samples; not measured in this repo:
+the same busy loop pinned against left to the OS differed by 1.0004x; a
+core-to-core round trip was 224 ns within one cluster and 513 ns across
+clusters (2.29x); a condition-variable wake took 3.5 µs against 0.16 µs
+spinning on a flag, with one core waiting busy; the late wake-up after a 33 ms
+sleep had p99 69 µs. Use them as the shape to expect, not as a target.
