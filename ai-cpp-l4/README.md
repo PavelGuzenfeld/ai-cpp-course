@@ -59,8 +59,8 @@ def latest(self, n=1):
     return self.buffer[:n].copy()  # memcpy every time!
 ```
 
-With `nb::ndarray`, we can return a *view* into C++ memory — no copy, no allocation.
-The caller sees a numpy array that directly references the circular buffer's storage.
+A view into C++ memory would skip the copy, but `push()` overwrites the ring storage
+the view points into. The L4 binding therefore copies in `latest()`.
 
 ## nanobind::ndarray — Zero-Copy Numpy Interop
 
@@ -156,7 +156,7 @@ pytest ai-cpp-l4/ -v
 - `nb::ndarray` enables zero-copy numpy interop — no memcpy for input or output
 - C++ struct properties via `def_rw`/`def_prop_ro` are faster than Python `@property`
 - Pre-allocated buffer pools eliminate per-frame allocation overhead
-- Circular buffers can return views instead of copies when data is contiguous
+- A circular buffer cannot safely return views while its writer can overwrite them; copy instead
 - C++ exceptions automatically map to Python exceptions (ValueError, IndexError, etc.)
 
 ## Exercises
@@ -168,9 +168,8 @@ pytest ai-cpp-l4/ -v
    memory that is *not* re-allocated between acquire/release cycles (hint: check
    `ndarray.data` pointer values).
 
-3. **History view semantics**: Write a test that modifies the underlying circular buffer
-   after calling `latest()` and verify that the returned view reflects the change
-   (proving it is a view, not a copy).
+3. **History copy semantics**: Write a test that calls `push()` after `latest()` and
+   verify that the array returned by `latest()` does not change (proving it is a copy).
 
 4. **Add a new binding**: Add a `scale(factor)` method to BoundingBox that multiplies
    w and h by a factor. Expose it through nanobind and benchmark it against the

@@ -7,6 +7,7 @@ shared runner; the ordering is what the lesson claims, and an ordering that
 inverts is a real finding rather than jitter.
 """
 
+import os
 import sys
 
 import pytest  # noqa: E402
@@ -16,7 +17,7 @@ tax_bench = pytest.importorskip(
 )
 
 sys.path.insert(0, "/workspace/ai-cpp-l21")
-from measure_tax import ffi_crossing_ns, python_loop_floor_ns  # noqa: E402
+from measure_tax import ffi_crossing_ns, prefault_rows, python_loop_floor_ns  # noqa: E402
 
 
 class TestEveryTaxIsPositiveAndFinite:
@@ -75,3 +76,62 @@ class TestCrossingLessOftenIsTheWholePoint:
         per_call, per_batched = ffi_crossing_ns(items=50_000)
         crossing = per_call - per_batched
         assert crossing > python_loop_floor_ns(items=50_000) * 0.25
+
+
+PAGE = os.sysconf("SC_PAGE_SIZE")
+SMALL = 64 * 1024
+
+
+class TestPrefaultRowsAreProduced:
+    EXPECTED_LABELS = {
+        f"anon 64 KiB {mode}" for mode in ("cold", "populate", "touch", "willneed")
+    } | {
+        f"file 64 KiB {mode}" for mode in ("cold", "warm", "populate", "willneed", "readahead")
+    }
+
+    def test_harness_emits_one_row_per_anon_and_file_mode(self, tmp_path):
+        rows = prefault_rows(sizes=(SMALL,), repeats=1, directory=tmp_path)
+        assert {row.label for row in rows} == self.EXPECTED_LABELS
+
+    def test_every_row_touched_exactly_the_requested_bytes(self, tmp_path):
+        rows = prefault_rows(sizes=(SMALL,), repeats=1, directory=tmp_path)
+        assert {row.touched_bytes for row in rows} == {SMALL}
+
+    def test_repeats_give_a_min_and_a_max_per_row(self, tmp_path):
+        rows = prefault_rows(sizes=(SMALL,), repeats=3, directory=tmp_path)
+        assert all(row.touch_ns_min <= row.touch_ns_max for row in rows)
+
+
+class TestAnonymousWarmUpPaths:
+    @pytest.mark.parametrize("mode", ["cold", "populate", "touch", "willneed"])
+    def test_mode_runs_and_returns_the_touched_bytes(self, mode):
+        _, _, touched, _ = tax_bench.anon_first_touch(SMALL, mode)
+        assert touched == SMALL
+
+    def test_cold_region_has_no_resident_pages_before_the_first_touch(self):
+        _, _, _, resident = tax_bench.anon_first_touch(SMALL, "cold")
+        assert resident == 0
+
+    @pytest.mark.parametrize("mode", ["populate", "touch"])
+    def test_populate_and_touch_make_every_page_resident(self, mode):
+        _, _, _, resident = tax_bench.anon_first_touch(SMALL, mode)
+        assert resident == SMALL // PAGE
+
+    def test_unknown_mode_is_rejected(self):
+        with pytest.raises(ValueError):
+            tax_bench.anon_first_touch(SMALL, "mlock")
+
+
+class TestFileWarmUpPaths:
+    @pytest.mark.parametrize("mode", ["cold", "warm", "populate", "willneed", "readahead"])
+    def test_mode_runs_and_returns_the_touched_bytes(self, tmp_path, mode):
+        _, _, touched, _ = tax_bench.file_first_touch(str(tmp_path / "f"), SMALL, mode)
+        assert touched == SMALL
+
+    def test_warm_file_has_every_page_resident_before_the_touch(self, tmp_path):
+        _, _, _, resident = tax_bench.file_first_touch(str(tmp_path / "f"), SMALL, "warm")
+        assert resident == SMALL // PAGE
+
+    def test_unknown_mode_is_rejected(self, tmp_path):
+        with pytest.raises(ValueError):
+            tax_bench.file_first_touch(str(tmp_path / "f"), SMALL, "mlock")

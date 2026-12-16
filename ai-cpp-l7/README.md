@@ -9,9 +9,11 @@
 Most CV/Python developers think "I have a GPU, so my code is fast." Wrong. Having a GPU means nothing if you keep bouncing data between CPU and GPU.
 
 The numbers tell the story:
-- **PCIe 3.0 x16 bandwidth**: ~12 GB/s (theoretical peak)
-- **GPU memory bandwidth (e.g., RTX 3090)**: ~936 GB/s
-- **Ratio**: GPU memory is **~78x faster** than the PCIe bus
+- **PCIe 4.0 x8 pinned host-to-device bandwidth (RTX 3060 Laptop, 256 MB)**: ~11.7 GB/s measured
+- **GPU device-to-device copy bandwidth (same GPU, 256 MB)**: ~313 GB/s measured
+- **Ratio**: GPU memory is **~27x faster** than the PCIe bus (device copy / pinned H2D)
+
+Measured with `benchmark_gpu.py` (Benchmark 5) on an RTX 3060 Laptop GPU, PCIe 4.0 x8 (Gen 4, width 8 of 16). Pageable copies reach ~10 GB/s up and ~9.5 GB/s down. Your link generation and width set the PCIe number: read them with `nvidia-smi --query-gpu=pcie.link.gen.current,pcie.link.width.current --format=csv`.
 
 Every time you call `.cpu()`, `.numpy()`, or `torch.from_numpy().to(device)`, you're paying the PCIe tax. For a real-time tracker running at 30+ FPS, this kills your frame budget.
 

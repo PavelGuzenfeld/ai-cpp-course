@@ -8,8 +8,8 @@ L2 cache:     7 ns    256 KB-1 MB
 L3 cache:    20 ns    8-32 MB
 RAM:        100 ns    16-64 GB     ← ~100x slower than L1
 SSD:    100,000 ns    TB
-PCIe:              12 GB/s         ← GPU transfer bottleneck
-GPU mem:          936 GB/s         ← ~78x the bandwidth of PCIe
+PCIe:              ~11.7 GB/s     ← GPU transfer bottleneck (pinned H2D, RTX 3060 Laptop, PCIe 4.0 x8)
+GPU mem:          ~313 GB/s      ← ~27x the bandwidth of PCIe (device copy, same GPU)
 ```
 
 ## Python Optimization Patterns
