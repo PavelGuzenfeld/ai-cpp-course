@@ -32,6 +32,8 @@
 #include <cstring>
 #include <cuda_runtime.h>
 
+#include "jetson-detect.h"
+
 // ---------------------------------------------------------------------------
 // Error checking
 // ---------------------------------------------------------------------------
@@ -73,29 +75,6 @@ __global__ void fill_array(float* arr, float value, int n)
     for (int i = idx; i < n; i += stride) {
         arr[i] = value + static_cast<float>(i % 1000) * 0.001f;
     }
-}
-
-// ---------------------------------------------------------------------------
-// Detect Jetson
-// ---------------------------------------------------------------------------
-
-static bool is_jetson()
-{
-    FILE* f = fopen("/proc/device-tree/model", "r");
-    if (!f) return false;
-
-    char buf[256] = {};
-    size_t nread = fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-
-    if (nread == 0) return false;
-
-    // Convert to lowercase for matching
-    for (size_t i = 0; i < nread; ++i) {
-        if (buf[i] >= 'A' && buf[i] <= 'Z') buf[i] += 32;
-    }
-
-    return strstr(buf, "jetson") != nullptr || strstr(buf, "nvidia") != nullptr;
 }
 
 // ---------------------------------------------------------------------------
