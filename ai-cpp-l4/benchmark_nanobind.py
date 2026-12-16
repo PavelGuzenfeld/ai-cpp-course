@@ -21,24 +21,9 @@ import numpy as np
 sys.path.insert(0, ".")
 
 from bbox_slow import BBox as BBoxPython
-
-try:
-    from bbox_native import BBox as BBoxCpp
-except ImportError:
-    BBoxCpp = None
-    print("WARNING: bbox_native not built — skipping C++ BBox benchmarks")
-
-try:
-    from buffer_pool_native import BufferPool
-except ImportError:
-    BufferPool = None
-    print("WARNING: buffer_pool_native not built — skipping C++ BufferPool benchmarks")
-
-try:
-    from history_view_native import HistoryView
-except ImportError:
-    HistoryView = None
-    print("WARNING: history_view_native not built — skipping C++ HistoryView benchmarks")
+from bbox_native import BBox as BBoxCpp
+from buffer_pool_native import BufferPool
+from history_view_native import HistoryView
 
 
 # ---------------------------------------------------------------------------
@@ -88,8 +73,6 @@ def bench_bbox_property_access(iterations: int = 200_000):
     py_prop_ns = time.perf_counter_ns() - t0
 
     # C++
-    if BBoxCpp is None:
-        return
     bc = BBoxCpp(10.0, 20.0, 100.0, 50.0)
     t0 = time.perf_counter_ns()
     for _ in range(iterations):
@@ -116,8 +99,6 @@ def bench_bbox_iou(iterations: int = 200_000):
     py_ns = time.perf_counter_ns() - t0
 
     # C++
-    if BBoxCpp is None:
-        return
     a_cpp = BBoxCpp(10, 20, 100, 50)
     b_cpp = BBoxCpp(50, 30, 120, 60)
     t0 = time.perf_counter_ns()
@@ -143,8 +124,6 @@ def bench_bbox_bulk(num_boxes: int = 500, iterations: int = 1_000):
     py_ns = time.perf_counter_ns() - t0
 
     # C++
-    if BBoxCpp is None:
-        return
     boxes_cpp = [BBoxCpp(i * 2.0, i * 1.5, 50.0 + i, 30.0 + i) for i in range(num_boxes)]
     t0 = time.perf_counter_ns()
     for _ in range(iterations):
@@ -175,8 +154,6 @@ def bench_buffer_pool(iterations: int = 50_000):
     py_ns = time.perf_counter_ns() - t0
 
     # C++ pool
-    if BufferPool is None:
-        return
     pool = BufferPool(capacity=4, buffer_size=buf_size)
     t0 = time.perf_counter_ns()
     for _ in range(iterations):
@@ -232,8 +209,6 @@ def bench_history_latest(iterations: int = 50_000):
     py_ns = time.perf_counter_ns() - t0
 
     # Fill C++ history
-    if HistoryView is None:
-        return
     hc = HistoryView(max_entries, row_size)
     for i in range(max_entries):
         hc.push(np.full(row_size, float(i)))
@@ -263,8 +238,6 @@ def bench_history_push(iterations: int = 50_000):
     py_ns = time.perf_counter_ns() - t0
 
     # C++
-    if HistoryView is None:
-        return
     hc = HistoryView(max_entries, row_size)
     t0 = time.perf_counter_ns()
     for _ in range(iterations):
