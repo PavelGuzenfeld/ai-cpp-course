@@ -23,16 +23,7 @@ except ImportError:
 def benchmark_transfer_overhead():
     """Measure the cost of different GPU data sharing patterns."""
     if not HAS_CUDA:
-        print("No CUDA device found — showing reference numbers from RTX 3090\n")
-        print("=== GPU Data Sharing Benchmark (reference) ===")
-        print(f"{'Method':<35} {'4MB':>10} {'16MB':>10} {'64MB':>10}")
-        print("-" * 67)
-        print(f"{'CUDA IPC (zero-copy)':<35} {'0.01 ms':>10} {'0.01 ms':>10} {'0.01 ms':>10}")
-        print(f"{'Pinned D2H + H2D':<35} {'0.52 ms':>10} {'1.95 ms':>10} {'7.60 ms':>10}")
-        print(f"{'Pageable D2H + H2D':<35} {'0.98 ms':>10} {'3.80 ms':>10} {'14.9 ms':>10}")
-        print()
-        print("CUDA IPC avoids the PCIe round-trip entirely.")
-        print("For 64MB (a typical 4K RGB frame), IPC is ~760x faster than pinned copies.")
+        print("No CUDA device found. Run this on a CUDA machine to measure the transfer costs.")
         return
 
     device = torch.device("cuda:0")

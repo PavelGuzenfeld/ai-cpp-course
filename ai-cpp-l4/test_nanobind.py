@@ -4,7 +4,7 @@ Unit tests for Lesson 4 nanobind modules.
 Tests:
   - BBox: construction, properties, iou, contains_point, edge cases
   - BufferPool: acquire, release, reuse, capacity
-  - HistoryView: push, latest, circular wrap-around, view semantics
+  - HistoryView: push, latest, circular wrap-around, error paths, concurrent push
 """
 
 import sys
@@ -262,19 +262,13 @@ class TestHistoryView:
         with pytest.raises(ValueError):
             h.push(np.array([1.0, 2.0]))  # too few
 
-    def test_view_semantics_contiguous(self):
-        """When entries are contiguous (no wrap), latest() returns a view
-        that shares memory with the internal buffer."""
+    def test_latest_ends_with_the_newest_row(self):
         h = HistoryView(max_entries=10, row_size=2)
         for i in range(5):
             h.push(np.array([float(i), float(i)]))
 
-        view = np.asarray(h.latest(3))
-        # The view should reference the internal storage (data_ptr gives the
-        # base address of the storage vector).
-        # We verify by checking the array is not a fresh allocation with
-        # different content.
-        np.testing.assert_array_almost_equal(view[2], [4.0, 4.0])
+        result = np.asarray(h.latest(3))
+        np.testing.assert_array_almost_equal(result[2], [4.0, 4.0])
 
     def test_invalid_construction(self):
         with pytest.raises(ValueError):

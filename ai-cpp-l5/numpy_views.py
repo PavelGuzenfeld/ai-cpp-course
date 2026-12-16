@@ -144,6 +144,7 @@ def _demo() -> None:
     # Overwrite slot 1 via wrap-around
     hv2.push(np.array([100, 1000], dtype=np.float64))
     hv2.push(np.array([200, 2000], dtype=np.float64))
+    hv2.push(np.array([300, 3000], dtype=np.float64))
     print(f"Snapshot (view) after overwrite:  {snapshot.tolist()}")
     print("  The view now shows corrupted data from the overwrite!")
     print("  Use .copy() when you need to hold data across frames.")
