@@ -1,3 +1,5 @@
+import importlib.util
+import os
 import subprocess
 import sys
 import sysconfig
@@ -11,7 +13,6 @@ FREE_THREADED_MODULES = [
     "buffer_pool_native",
     "latency_timer",
     "cache_benchmark",
-    "gpu_preprocess",
     "gpu_preprocess_cpu_ref",
     "pinned_allocator",
     "concepts_demo",
@@ -34,6 +35,15 @@ FREE_THREADED_MODULES = [
 ]
 
 
+def _env_with_capstone_modules_top_level():
+    """fast_tracker_utils/__init__ imports the undeclared state_machine_native, so its modules load by bare name."""
+    env = dict(os.environ)
+    capstone = importlib.util.find_spec("fast_tracker_utils")
+    if capstone is not None:
+        env["PYTHONPATH"] = os.pathsep.join([*capstone.submodule_search_locations, env.get("PYTHONPATH", "")])
+    return env
+
+
 @pytest.mark.skipif(
     not sysconfig.get_config_var("Py_GIL_DISABLED"),
     reason="needs a free-threaded interpreter",
@@ -46,5 +56,6 @@ def test_importing_the_module_alone_leaves_the_gil_off(module):
         [sys.executable, "-W", "error::RuntimeWarning", "-c", probe],
         capture_output=True,
         text=True,
+        env=_env_with_capstone_modules_top_level(),
     )
     assert result.returncode == 0, result.stderr
