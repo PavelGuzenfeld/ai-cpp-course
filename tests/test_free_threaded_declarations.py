@@ -26,6 +26,7 @@ FREE_THREADED_MODULES = [
     "ownership_native",
     "device_mock_native",
     "device_real_native",
+    "device_fake_native",
     "ipc_native",
     "falsifier_native",
     "filter_native",
