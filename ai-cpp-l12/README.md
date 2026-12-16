@@ -138,6 +138,46 @@ cannot safely be linked against code compiled without them.
 Add them to your `-Wall -Wextra -Werror` stack. Every warning is a bug that
 doesn't land.
 
+### A.6 `-flto` — link-time optimisation
+
+Normally each `.cpp` is optimised alone, so a call into another `.cpp` cannot
+be inlined. `-flto` keeps the compiler's intermediate form in the object
+files and runs the optimiser again at link time over the whole program
+(GCC manual, "Optimize Options", `-flto`). That is why L1, L2 and L6 pass it:
+their kernels are called from other translation units. Pass it at compile
+**and** link time:
+
+```bash
+g++ -O2 -flto -std=c++23 polynomial_flags.cpp -o poly_lto
+```
+
+Measured in `ai-cpp-course:latest` (GCC 16), 7 runs of `polynomial_flags.cpp`:
+0.43 ns/iter with and without `-flto`. That file is one translation unit, so
+there is nothing to inline across; the cross-file gain is unmeasured here.
+
+### A.7 PGO — instrument, run, rebuild
+
+Profile-guided optimisation lets the compiler see which branches and calls
+are hot instead of guessing (GCC manual, `-fprofile-generate`,
+`-fprofile-use`).
+
+```bash
+g++ -O2 -fprofile-generate -std=c++23 polynomial_flags.cpp -o poly
+./poly
+g++ -O2 -fprofile-use -std=c++23 polynomial_flags.cpp -o poly
+```
+
+- The run writes `poly-polynomial_flags.gcda` next to the binary. The name
+  derives from `-o`, so use the same `-o` in both builds. Otherwise GCC warns
+  `-Wmissing-profile` and optimises without the profile.
+- Run the instrumented binary on a realistic workload. A profile from the
+  wrong input optimises for the wrong path.
+- Rebuild the profile after every source change.
+
+Measured in `ai-cpp-course:latest` (GCC 16), 5 runs: 0.43-0.44 ns/iter with
+the profile, 0.43-0.44 without. This kernel is a branch-free loop, so PGO has
+nothing to learn; the gain on branchy code is unmeasured here.
+
 ## Part B: clang-tidy — the guardrail
 
 `clang-tidy` ships with LLVM, has ~400 named checks, and is the team-level
