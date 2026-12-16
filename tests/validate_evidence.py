@@ -96,6 +96,23 @@ check("HistoryView.latest() shares memory with buffer",
 check("HistoryCopy.latest() does NOT share memory with buffer",
       not np.shares_memory(hc._buf, copy_result))
 
+hv_wrap = HistoryView(capacity=5, cols=2)
+for i in range(4):
+    hv_wrap.push(np.array([i, i * 10], dtype=np.float64))
+held = hv_wrap.latest(3)
+before = held.tolist()
+for i in range(3):
+    hv_wrap.push(np.array([100 * (i + 1), 1000 * (i + 1)], dtype=np.float64))
+check("HistoryView.latest() view changes when a later push overwrites its slots",
+      held.tolist() != before,
+      f"before={before}, after={held.tolist()}")
+
+hv_wrapped = HistoryView(capacity=5, cols=2)
+for i in range(7):
+    hv_wrapped.push(np.array([i, i * 10], dtype=np.float64))
+check("HistoryView.latest() copies when the window wraps around",
+      not np.shares_memory(hv_wrapped._buf, hv_wrapped.latest(4)))
+
 # =====================================================================
 # L5: VelocityTracker slow == fast
 # =====================================================================
