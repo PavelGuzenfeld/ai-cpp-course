@@ -80,6 +80,26 @@ TEGRA_RELEASE_PATH = Path("/etc/nv_tegra_release")
 
 CUDA_CORES_PER_SM = {(5, 3): 128, (6, 2): 128, (7, 2): 64, (8, 7): 128}
 
+JETPACK_BY_L4T_RELEASE = {
+    "R36.5.2": "6.2.3",
+    "R36.5.0": "6.2.2",
+    "R36.4.4": "6.2.1",
+    "R36.4.3": "6.2",
+    "R36.4.0": "6.1",
+    "R36.3.0": "6.0",
+    "R35.7.0": "5.1.8",
+    "R35.6.5": "5.1.7",
+    "R35.6.4": "5.1.6",
+    "R35.6.2": "5.1.5",
+    "R35.6.1": "5.1.5",
+    "R35.6.0": "5.1.4",
+    "R35.5.0": "5.1.3",
+    "R35.4.1": "5.1.2",
+    "R35.3.1": "5.1.1",
+    "R35.2.1": "5.1",
+    "R35.1.0": "5.0.2",
+}
+
 
 def _parse_l4t_release(release):
     """First line of /etc/nv_tegra_release as R<major>.<revision>, else 'unknown'."""
@@ -121,6 +141,8 @@ def detect_jetson():
     info = {"model": model_str}
     info["cuda_cores"] = _get_cuda_cores()
     info["memory_total_mb"] = _get_total_memory_mb()
+    info["l4t_release"] = _get_l4t_release()
+    info["jetpack_version"] = _get_jetpack_version(info["l4t_release"])
     info["power_mode"] = _get_power_mode()
     return info
 
@@ -145,6 +167,34 @@ def _get_total_memory_mb():
     except OSError:
         pass
     return 0
+
+
+def _get_l4t_release():
+    try:
+        return _parse_l4t_release(TEGRA_RELEASE_PATH.read_text())
+    except OSError:
+        return "unknown"
+
+
+def _get_jetpack_version(l4t_release):
+    """JetPack for the L4T release per NVIDIA's JetPack archive; nvidia-jetpack package version otherwise."""
+    if l4t_release in JETPACK_BY_L4T_RELEASE:
+        return JETPACK_BY_L4T_RELEASE[l4t_release]
+
+    try:
+        result = subprocess.run(
+            ["dpkg", "-l", "nvidia-jetpack"],
+            capture_output=True, text=True, timeout=5
+        )
+        for line in result.stdout.splitlines():
+            if "nvidia-jetpack" in line:
+                parts = line.split()
+                if len(parts) >= 3:
+                    return parts[2]
+    except (subprocess.SubprocessError, FileNotFoundError):
+        pass
+
+    return "unknown"
 
 
 def _get_power_mode():
@@ -180,6 +230,8 @@ def report_device_info():
         print(f"  Model:          {jetson_info['model']}")
         print(f"  CUDA cores:     {jetson_info['cuda_cores']}")
         print(f"  System memory:  {jetson_info['memory_total_mb']} MB")
+        print(f"  JetPack:        {jetson_info['jetpack_version']}")
+        print(f"  L4T release:    {jetson_info['l4t_release']}")
         if jetson_info["power_mode"]:
             print(f"  Power mode:     {jetson_info['power_mode']}")
     else:
