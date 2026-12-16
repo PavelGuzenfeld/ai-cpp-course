@@ -658,8 +658,6 @@ docker run --runtime nvidia -it ai-cpp-jetson
 
 # Inside the container
 cd /workspace
-colcon build --packages-select ai_cpp_l7j
-source install/setup.bash
 ```
 
 ### Running Benchmarks
