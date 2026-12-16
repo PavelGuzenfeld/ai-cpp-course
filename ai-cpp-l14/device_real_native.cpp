@@ -1,6 +1,8 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
 
+#include <atomic>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 
@@ -29,26 +31,39 @@ public:
 
     ~RealDevice() { device_close(handle_); }
 
+    /// The V4L2 buffer is queued, polled up to 5 s and dequeued as one unit, so the
+    /// mutex spans the poll. The thread is detached meanwhile (nanobind free-threading
+    /// docs: gil_scoped_release), so waiters never stall a stop-the-world pause.
     [[nodiscard]] DeviceBuffer read_frame()
     {
         DeviceFrame frame{};
-        if (device_read_frame(handle_, &frame) != 0)
+        int status = 0;
+        {
+            nb::gil_scoped_release detached;
+            std::lock_guard guard(read_mutex_);
+            status = device_read_frame(handle_, &frame);
+            if (status == 0)
+            {
+                ++frame_count_;
+            }
+        }
+        if (status != 0)
         {
             throw std::runtime_error("device_read_frame failed");
         }
-        ++frame_count_;
         return DeviceBuffer(frame);
     }
 
-    [[nodiscard]] int frame_count() const noexcept { return frame_count_; }
+    [[nodiscard]] int frame_count() const noexcept { return frame_count_.load(); }
 
 private:
     std::string path_;
     DeviceHandle *handle_ = nullptr;
-    int frame_count_ = 0;
+    std::mutex read_mutex_;
+    std::atomic<int> frame_count_{0};
 };
 
-NB_MODULE(device_real_native, m)
+NB_MODULE(DEVICE_NATIVE_MODULE, m)
 {
     nb::class_<DeviceBuffer>(m, "DeviceBuffer")
         .def_prop_ro("width", &DeviceBuffer::width)
@@ -58,6 +73,6 @@ NB_MODULE(device_real_native, m)
 
     nb::class_<RealDevice>(m, "RealDevice")
         .def(nb::init<std::string>(), nb::arg("path"))
-        .def("read_frame", &RealDevice::read_frame, nb::lock_self())
+        .def("read_frame", &RealDevice::read_frame)
         .def_prop_ro("frame_count", &RealDevice::frame_count);
 }
