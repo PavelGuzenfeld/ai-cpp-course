@@ -60,9 +60,9 @@ The [L7 lesson](../ai-cpp-l7/) identifies four tracker_engine anti-patterns. Her
 
 ### Anti-pattern 1: `.cpu()` Calls in `prepare_boxes()`
 
-**Desktop**: Each `.cpu()` call triggers a GPU-to-CPU transfer across PCIe, costing ~0.3-0.5 ms per tensor. For two tensors per frame at 30 FPS, this wastes ~20-30 ms per second.
+**Desktop**: Each `.cpu()` call triggers a GPU-to-CPU transfer across PCIe, costing about 0.02-0.04 ms per tensor for 1000 to 10000 detections (`[N, 4]` float32 slice) and about 0.25 ms at 100000. For two tensors per frame at 30 FPS and N = 1000 that is about 1.3 ms per second. Measured on an Intel hybrid x86 laptop with RTX 3060 Laptop GPU, PyTorch 2.15, CUDA 13.2, pageable host memory. If the tensor was just produced by a kernel, `.cpu()` also waits for that kernel to finish, and that wait is usually the larger cost.
 
-**Jetson**: The `.cpu()` call still copies data, but the copy happens within the same LPDDR5 pool -- effectively a `memcpy`, not a DMA transfer. The cost drops from ~0.5 ms to ~0.01 ms per tensor.
+**Jetson**: The `.cpu()` call still copies data, but the copy happens within the same LPDDR5 pool -- effectively a `memcpy`, not a DMA transfer. The cost is lower; Jetson numbers differ and were not measured.
 
 **Verdict**: Still an anti-pattern on Jetson, but low-priority. The copies are cheap. Fix it for code cleanliness (NMS works on CUDA tensors directly), not for performance. Spend your optimization time elsewhere.
 
@@ -79,7 +79,7 @@ The [L7 lesson](../ai-cpp-l7/) identifies four tracker_engine anti-patterns. Her
 **Desktop**: Fused CUDA kernels eliminate three CPU operations and the PCIe transfer. The win is dominated by eliminating the transfer. The fused-kernel saving was not measured here: `gpu_preprocess` needs nanobind, which the image lacks.
 
 **Jetson**: There is no transfer to eliminate. The win from fused kernels comes from:
-- Reducing kernel launch overhead (~5-10 us per launch, significant on Jetson's lower-clocked GPU)
+- Reducing kernel launch overhead (about 4-5 us per tiny PyTorch op from Python on an Intel hybrid x86 laptop with RTX 3060 Laptop GPU, including Python and dispatcher time; Jetson was not measured)
 - Better memory access patterns (one pass over the data instead of four)
 - Reduced LPDDR5 bandwidth consumption (critical since CPU and GPU share it)
 
@@ -571,7 +571,7 @@ config.set_flag(trt.BuilderFlag.INT8)  # Enable INT8 (requires calibration)
 
 ### CUDA Graphs for Reducing Kernel Launch Overhead
 
-On desktop, kernel launch overhead (~5-10 us) is negligible relative to PCIe transfer time. On Jetson, where transfers are free and GPU clocks are lower, launch overhead becomes a larger fraction of total frame time.
+On desktop, kernel launch overhead (about 4-5 us per tiny PyTorch op, including Python and dispatcher time; about 1 us per kernel inside a CUDA graph replay; measured on an Intel hybrid x86 laptop with RTX 3060 Laptop GPU) is negligible relative to PCIe transfer time. On Jetson, where transfers are free and GPU clocks are lower, launch overhead becomes a larger fraction of total frame time.
 
 CUDA Graphs capture a sequence of kernel launches and replay them with a single launch command, eliminating per-kernel CPU-side overhead:
 
