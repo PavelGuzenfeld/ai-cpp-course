@@ -9,6 +9,7 @@ inverts is a real finding rather than jitter.
 
 import os
 import sys
+from pathlib import Path
 
 import pytest  # noqa: E402
 
@@ -16,7 +17,7 @@ tax_bench = pytest.importorskip(
     "tax_bench", reason="compiled module not built; colcon build --packages-select nanobind-l21"
 )
 
-sys.path.insert(0, "/workspace/ai-cpp-l21")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_tax import ffi_crossing_ns, prefault_rows, python_loop_floor_ns  # noqa: E402
 
 

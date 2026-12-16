@@ -1,6 +1,3 @@
-// Step 1.8 of the machine model: the fixed cost of crossing a boundary.
-// Every number here is a *per-crossing* cost, in nanoseconds, independent of
-// how much work sits on either side. That is what makes it a tax.
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
@@ -35,9 +32,6 @@ namespace
         return ns / static_cast<double>(ops);
     }
 
-    // getpid is the cheapest real syscall: no arguments, no work in the
-    // kernel beyond the transition itself. Measured through syscall() so
-    // glibc's caching cannot turn it into a load.
     double syscall_floor_ns(std::size_t n)
     {
         auto t0 = Clock::now();
@@ -49,9 +43,6 @@ namespace
         return ns_per_op(t0, n);
     }
 
-    // The same clock read, once through the vDSO and once forced into a real
-    // syscall. The gap is what the vDSO buys, and it is why a timer in a hot
-    // loop is not automatically a syscall.
     double clock_gettime_vdso_ns(std::size_t n)
     {
         timespec ts{};
@@ -76,9 +67,6 @@ namespace
         return ns_per_op(t0, n);
     }
 
-    // Allocation that the allocator can satisfy from its free list, versus
-    // allocation large enough to hit mmap and fault pages in. The second is
-    // the one that shows up as a mysterious per-frame cost.
     double malloc_small_ns(std::size_t n)
     {
         auto t0 = Clock::now();
@@ -97,15 +85,13 @@ namespace
         for (std::size_t i = 0; i < n; ++i)
         {
             auto *p = static_cast<unsigned char *>(std::malloc(bytes));
-            for (std::size_t off = 0; off < bytes; off += 4096) p[off] = 1; // fault it in
+            for (std::size_t off = 0; off < bytes; off += 4096) p[off] = 1;
             asm volatile("" : : "r"(p) : "memory");
             std::free(p);
         }
         return ns_per_op(t0, n);
     }
 
-    // Uncontended lock/unlock. Contended is a different measurement and a
-    // different number; this is the floor you pay even when nobody is there.
     double mutex_uncontended_ns(std::size_t n)
     {
         std::mutex m;
@@ -119,9 +105,6 @@ namespace
         return ns_per_op(t0, n);
     }
 
-    // One byte out and back through a pipe and through a socketpair. Both
-    // are two syscalls plus a scheduler wake; the point is that they are not
-    // free and that shared memory does not pay this at all.
     double roundtrip_ns(int const fds[2], std::size_t n)
     {
         char c = 'x';
@@ -154,10 +137,6 @@ namespace
         return r;
     }
 
-    // The FFI crossing, measured two ways. noop() is called once per item
-    // from Python; noop_batch(n) is called once for n items. The difference
-    // between their per-item costs is the crossing, and it is the whole
-    // argument for batching at the boundary.
     void noop() {}
 
     std::uint64_t noop_batch(std::size_t n)
@@ -167,8 +146,6 @@ namespace
         return acc;
     }
 
-    // Same signature, real work inside, so a reader can see the crossing
-    // stop mattering once the body is big enough.
     std::uint64_t work_per_call(std::size_t inner)
     {
         std::uint64_t acc = 0;
@@ -302,7 +279,7 @@ namespace
         ::close(fd);
         return {warm, touch, touched, resident};
     }
-} // namespace
+}
 
 NB_MODULE(tax_bench, m)
 {
