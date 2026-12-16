@@ -312,6 +312,64 @@ def benchmark_torch_compile():
     print_table(title, rows)
 
 
+# ─── Benchmark 5: Host<->Device and Device Memory Bandwidth ──────────────────
+
+BANDWIDTH_SIZES_MB = (16, 256)
+BANDWIDTH_REPEATS = 7
+
+
+def _repeat_copy_gb_per_s(dst, src, bytes_moved):
+    import torch
+
+    dst.copy_(src)
+    torch.cuda.synchronize()
+    rates = []
+    for _ in range(BANDWIDTH_REPEATS):
+        start = torch.cuda.Event(enable_timing=True)
+        end = torch.cuda.Event(enable_timing=True)
+        start.record()
+        dst.copy_(src)
+        end.record()
+        torch.cuda.synchronize()
+        rates.append(bytes_moved / (start.elapsed_time(end) / 1000) / 1e9)
+    return min(rates), max(rates)
+
+
+def benchmark_bandwidth():
+    """Min-max GB/s over repeats. Device copy counts read + write, as bandwidthTest does."""
+    try:
+        import torch
+    except ImportError:
+        print("  [SKIP] PyTorch not available for bandwidth benchmark")
+        return
+    if not torch.cuda.is_available():
+        print("  [SKIP] No CUDA device for bandwidth benchmark")
+        return
+
+    print(f"\n{'=' * 70}")
+    print(f"  Benchmark 5: Bandwidth ({BANDWIDTH_REPEATS} repeats, min-max GB/s)")
+    print(f"{'=' * 70}")
+    print(f"  {'Transfer':<28} {'Size':>8} {'Min':>9} {'Max':>9}")
+    print(f"  {'-' * 28} {'-' * 8} {'-' * 9} {'-' * 9}")
+
+    for size_mb in BANDWIDTH_SIZES_MB:
+        n_bytes = size_mb * 1024 * 1024
+        device_buf = torch.empty(n_bytes, dtype=torch.uint8, device="cuda")
+        device_peer = torch.empty_like(device_buf)
+        for kind, pin in (("pageable", False), ("pinned", True)):
+            host_buf = torch.empty(n_bytes, dtype=torch.uint8, pin_memory=pin)
+            host_buf.fill_(1)
+            for label, dst, src in (
+                (f"H2D {kind}", device_buf, host_buf),
+                (f"D2H {kind}", host_buf, device_buf),
+            ):
+                low, high = _repeat_copy_gb_per_s(dst, src, n_bytes)
+                print(f"  {label:<28} {size_mb:>6} MB {low:>9.2f} {high:>9.2f}")
+        low, high = _repeat_copy_gb_per_s(device_peer, device_buf, 2 * n_bytes)
+        print(f"  {'D2D device copy':<28} {size_mb:>6} MB {low:>9.2f} {high:>9.2f}")
+    print()
+
+
 # ─── Main ─────────────────────────────────────────────────────────────────────
 
 def main():
@@ -332,6 +390,7 @@ def main():
     benchmark_pinned_memory()
     benchmark_batching()
     benchmark_torch_compile()
+    benchmark_bandwidth()
 
     print("=" * 70)
     print("  All benchmarks complete.")
