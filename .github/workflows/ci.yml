@@ -337,6 +337,33 @@ jobs:
         if: always()
         run: sudo chown -R $(id -u):$(id -g) /tmp/uv
 
+      - name: Run free-threaded shared-instance stress tests under TSan
+        run: |
+          id=$(docker create ghcr.io/nascheme/numpy-tsan:3.14t@sha256:7f27abd476e676eceeadfaeedc2d61f837a70ad9d2bd50266bd50233a7a26103)
+          docker cp $id:/work /tmp/tsan-py
+          docker rm $id
+          docker run --rm -i --security-opt seccomp=unconfined \
+            -v $(pwd):/w:ro -v /tmp/tsan-py:/work ai-cpp-course:ci setarch -R bash -s <<'SCRIPT'
+          set -e
+          PY=/work/.pyenv/versions/3.14.11t/bin/python
+          export PATH=$(dirname $PY):$PATH CC=clang CXX=clang++
+          export CXXFLAGS="-fsanitize=thread -fno-omit-frame-pointer -g -O1" LDFLAGS="-fsanitize=thread"
+          $PY -m pip install -q nanobind pytest
+          mkdir -p /tmp/site
+          for lesson in 4 6 7 8 11 13 14 16 19; do
+            cmake -S /w/ai-cpp-l$lesson -B /tmp/b/l$lesson -G Ninja -DPython_EXECUTABLE=$PY -DPython3_EXECUTABLE=$PY > /dev/null
+            cmake --build /tmp/b/l$lesson > /dev/null
+            find /tmp/b/l$lesson -maxdepth 1 -name '*.so' -exec cp {} /tmp/site/ \;
+          done
+          cmake -S /w/capstone -B /tmp/b/capstone -G Ninja -DPython_EXECUTABLE=$PY \
+            -DCMAKE_PREFIX_PATH=$($PY -m nanobind --cmake_dir) > /dev/null
+          cmake --build /tmp/b/capstone > /dev/null
+          find /tmp/b/capstone -maxdepth 1 -name '*.so' -exec cp {} /tmp/site/ \;
+          PYTHONPATH=/tmp/site TSAN_OPTIONS="suppressions=/work/tsan_suppressions/cpython.txt exitcode=66" \
+            $PY -m pytest -p no:cacheprovider /w/tests/test_free_threaded_stress.py -v -rs \
+            -k "(shared_ or raii_ or handle_registry) and not history_native and not my_module"
+          SCRIPT
+
   tag-and-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
