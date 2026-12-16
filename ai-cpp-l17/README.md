@@ -68,7 +68,8 @@ The pattern this lesson is really teaching:
 3. **Run the cheapest version of the experiment first.** Here that's a
    sweep over array sizes, not a multi-day integration.
 4. **Ship the verdict either way.** "We measured that insertion sort wins
-   below n≈16, so we're not rewriting the small-buffer path" is a
+   below n≈128 on our run (16 is libstdc++'s internal cutoff, not what we
+   measured), so we're not rewriting the small-buffer path" is a
    deliverable, not an absence of one.
 5. **Record a re-entry trigger.** A verdict with no stated condition for
    revisiting it is folklore, not a decision.
