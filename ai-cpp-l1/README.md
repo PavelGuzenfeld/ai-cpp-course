@@ -32,21 +32,23 @@ single CPU instruction. A 256-bit AVX register holds eight 32-bit integers. One
 ```cpp
 #include <algorithm>
 #include <execution>
-#include <vector>
+#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 
-auto portable_simd_sum_vectors(const std::vector<int>& a,
-                                const std::vector<int>& b) -> std::vector<int>
+namespace py = pybind11;
+using IntArray = py::array_t<int, py::array::c_style | py::array::forcecast>;
+
+auto portable_simd_sum_vectors(const IntArray& a, const IntArray& b) -> IntArray
 {
     if (a.size() != b.size())
         throw std::runtime_error("Vectors must be the same size");
 
-    std::vector<int> result(a.size());
+    IntArray result(a.size());
 
     std::transform(std::execution::unseq,
-                   a.begin(), a.end(),
-                   b.begin(),
-                   result.begin(),
+                   a.data(), a.data() + a.size(),
+                   b.data(),
+                   result.mutable_data(),
                    [](int x, int y) { return x + y; });
 
     return result;
@@ -55,7 +57,7 @@ auto portable_simd_sum_vectors(const std::vector<int>& a,
 PYBIND11_MODULE(portable_simd_sum_vectors, m) {
     m.def("portable_simd_sum_vectors",
           &portable_simd_sum_vectors,
-          "SIMD sum of two integer vectors");
+          "SIMD sum of two int32 arrays");
 }
 ```
 
@@ -63,7 +65,7 @@ PYBIND11_MODULE(portable_simd_sum_vectors, m) {
 
 | Concept | What It Does |
 |---------|-------------|
-| `std::vector<int>` | Contiguous array on the heap — like a Python list but all same type |
+| `py::array_t<int>` | A view of a NumPy buffer: C++ reads and writes the array's memory directly, no copy |
 | `std::transform` | Applies a function to each element pair — like `map(f, a, b)` |
 | `std::execution::unseq` | Tells the compiler it can use SIMD instructions |
 | `PYBIND11_MODULE` | Creates a Python-importable `.so` from C++ ([pybind11](https://github.com/pybind/pybind11)) |
@@ -85,11 +87,13 @@ import numpy as np
 import portable_simd_sum_vectors
 
 size = 10**6
-a = list(range(size))
-b = list(range(size))
+a_list = list(range(size))
+b_list = list(range(size))
+a = np.arange(size, dtype=np.int32)
+b = np.arange(size, dtype=np.int32)
 
-python_time = timeit.timeit(lambda: [x + y for x, y in zip(a, b)], number=10)
-numpy_time  = timeit.timeit(lambda: np.add(np.array(a), np.array(b)), number=10)
+python_time = timeit.timeit(lambda: [x + y for x, y in zip(a_list, b_list)], number=10)
+numpy_time  = timeit.timeit(lambda: np.add(a, b), number=10)
 cpp_time    = timeit.timeit(lambda: portable_simd_sum_vectors.portable_simd_sum_vectors(a, b), number=10)
 
 print(f"Python:   {python_time:.4f}s")
@@ -99,26 +103,29 @@ print(f"C++ SIMD: {cpp_time:.4f}s")
 
 ### Measured Results
 
-i7-12700H P-cores, g++ 16, Python 3.14:
+i7-12700H, g++ 16, Python 3.14, Release build in the course image. Three runs of
+`sum.py`, 1M `int32` elements, 10 iterations; the range is min to max over the runs:
 
-| Method | Time (10 iterations, 1M elements) | Speedup vs Python |
-|--------|-----------------------------------|-------------------|
-| Pure Python | 0.30 s | 1x |
-| NumPy, lists converted on every call | 0.45 s | 0.7x |
-| C++ SIMD, lists converted on every call | 0.43 s | 0.7x |
-| `np.add` on arrays built once | 0.005 s | 60x |
+| Method | Time | Speedup vs Python |
+|--------|------|-------------------|
+| Pure Python list comprehension | 0.29 to 0.31 s | 1x |
+| `np.add` on arrays built once | 0.0024 to 0.0028 s | about 100x |
+| C++ SIMD on arrays built once | 0.0020 to 0.0061 s | 50x to 150x |
 
-As written, `sum.py` is slower through C++ than through the list
-comprehension. Both the NumPy line and the C++ call are handed two Python
-lists, and turning a million boxed Python integers into a contiguous array
-costs about 0.02 s per list. Two lists is 0.04 s against 0.03 s for the Python
-loop they were meant to beat. pybind11 does the same conversion for
-`std::vector<int>` arguments and
-then builds a new list for the result.
+Before this change `sum.py` passed Python lists, and the C++ call took 0.43 s
+against 0.30 s for pure Python. Turning a million boxed Python integers into a
+contiguous array costs about 0.02 s per list, and pybind11 does the same for
+`std::vector<int>` arguments before building a new list for the result. That
+conversion cost more than the SIMD add saved.
 
-The last row is the add alone, on data that is already contiguous. That is
-the speedup SIMD buys, and you only keep it if the data stays out of Python
-lists. [L2](../ai-cpp-l2/) and [L4](../ai-cpp-l4/) pass buffers across the
+`sum.py` now builds `int32` NumPy arrays once and passes those. `py::array_t<int>`
+reads the array's memory in place and the result is a new array, so no
+per-element conversion happens at the boundary. Pass `dtype=np.int32`: a default
+`int64` array is converted to `int` on every call. The C++ and `np.add` times are
+within run-to-run noise of each other.
+
+Keeping the data out of Python lists is what keeps the speedup.
+[L2](../ai-cpp-l2/) and [L4](../ai-cpp-l4/) pass buffers across the
 boundary for exactly this reason.
 
 ## Build and Run
@@ -193,7 +200,7 @@ Key flags:
 - `std::execution::unseq` enables automatic SIMD vectorization
 - pybind11 makes C++ callable from Python with minimal glue code
 - Compiler flags (`-O3`, `-march=native`) unlock hardware-specific optimizations
-- A vectorized add on contiguous data is about 60x faster than the Python loop, and converting Python lists at the boundary costs more than that saves
+- A vectorized add on contiguous data is about 100x faster than the Python loop, and converting Python lists at the boundary costs more than that saves, so pass buffers (`py::array_t`) instead
 
 ## Lesson Files
 

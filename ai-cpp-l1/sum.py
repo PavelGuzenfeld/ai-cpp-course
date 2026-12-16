@@ -10,17 +10,25 @@ def python_sum(a, b):
 def numpy_sum(a, b):
     return np.add(a, b)
 
-# setup
-size = 10**6
-a = list(range(size))
-b = list(range(size))
 
-# benchmarks
-python_time = timeit.timeit(lambda: python_sum(a, b), number=10)
-numpy_time = timeit.timeit(lambda: numpy_sum(np.array(a), np.array(b)), number=10)
-cpp_simd_time = timeit.timeit(lambda: portable_simd_sum_vectors.portable_simd_sum_vectors(a, b), number=10)
+def measure(size=10**6, number=10):
+    a_list = list(range(size))
+    b_list = list(range(size))
+    a_array = np.arange(size, dtype=np.int32)
+    b_array = np.arange(size, dtype=np.int32)
 
-# results
-print(f"Python Sum: {python_time:.4f} seconds")
-print(f"NumPy Sum: {numpy_time:.4f} seconds")
-print(f"C++ SIMD Sum: {cpp_simd_time:.4f} seconds")
+    return {
+        "python": timeit.timeit(lambda: python_sum(a_list, b_list), number=number),
+        "numpy": timeit.timeit(lambda: numpy_sum(a_array, b_array), number=number),
+        "cpp_simd": timeit.timeit(
+            lambda: portable_simd_sum_vectors.portable_simd_sum_vectors(a_array, b_array),
+            number=number,
+        ),
+    }
+
+
+if __name__ == "__main__":
+    times = measure()
+    print(f"Python Sum: {times['python']:.4f} seconds")
+    print(f"NumPy Sum: {times['numpy']:.4f} seconds")
+    print(f"C++ SIMD Sum: {times['cpp_simd']:.4f} seconds")
