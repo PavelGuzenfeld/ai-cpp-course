@@ -80,16 +80,18 @@ def _bench_pinned_roundtrip(n, device):
     dst = torch.empty(n, device=device)
 
     # Warm up
-    buf.copy_(src.cpu())
-    dst.copy_(buf.to(device))
+    buf.copy_(src, non_blocking=True)
+    torch.cuda.synchronize()
+    dst.copy_(buf, non_blocking=True)
     torch.cuda.synchronize()
 
     start = torch.cuda.Event(enable_timing=True)
     end = torch.cuda.Event(enable_timing=True)
     start.record()
     for _ in range(10):
-        buf.copy_(src.cpu())
-        dst.copy_(buf.to(device))
+        buf.copy_(src, non_blocking=True)
+        torch.cuda.synchronize()
+        dst.copy_(buf, non_blocking=True)
     end.record()
     torch.cuda.synchronize()
     return start.elapsed_time(end) / 10
