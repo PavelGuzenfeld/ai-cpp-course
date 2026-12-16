@@ -24,11 +24,11 @@ WINDOW_S = 1.0 / 30.0  # 30 fps
 
 # Orin NX. ops_per_s and bytes_per_s are sustained and under the contention
 # this graph produces -- see machine_model.md sections 3 and 5. The tax is
-# L21 Part 1's measured nanobind crossing, 55.8 ns.
+# L21 Part 1's measured nanobind crossing, 48.1 ns.
 ORIN = Machine(
     ops_per_s={"cpu": 8e9, "gpu": 400e9},
     bytes_per_s={"cpu": 12e9, "gpu": 60e9},
-    tax_s_per_crossing=55.8e-9,
+    tax_s_per_crossing=48.1e-9,
     dispatch_s=20e-6,
     completion_s=10e-6,
 )
