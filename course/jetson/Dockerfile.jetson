@@ -58,6 +58,9 @@ RUN apt-get update && apt-get install -y software-properties-common wget gnupg \
     autoconf-archive \
     automake \
     libtool \
+    bc \
+    gstreamer1.0-tools \
+    gstreamer1.0-plugins-base \
     && update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 60 \
         --slave /usr/bin/g++ g++ /usr/bin/g++-14 \
     && update-alternatives --install /usr/bin/clang clang /usr/bin/clang-23 100 \
