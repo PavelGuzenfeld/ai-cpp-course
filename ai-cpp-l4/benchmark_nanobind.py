@@ -180,8 +180,8 @@ def bench_buffer_pool(iterations: int = 50_000):
     pool = BufferPool(capacity=4, buffer_size=buf_size)
     t0 = time.perf_counter_ns()
     for _ in range(iterations):
-        buf = pool.acquire()
-        pool.release(buf)
+        idx = pool.acquire_index()
+        pool.release(idx)
     cpp_ns = time.perf_counter_ns() - t0
 
     print_row(f"acquire/release x {iterations}", py_ns, cpp_ns)
