@@ -21,6 +21,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # The base image sets PIP_INDEX_URL to a jetson-containers mirror that no
 # longer answers.
 ENV PIP_INDEX_URL=https://pypi.org/simple
+ENV PIP_CONFIG_FILE=/dev/null
 # nvcc 12.6 accepts host compilers up to GCC 13; the base image ships g++-11.
 ENV NVCC_PREPEND_FLAGS="-ccbin /usr/bin/g++-11"
 
