@@ -16,7 +16,7 @@ find_package(Threads REQUIRED)
 include_directories(SYSTEM /usr/local/nanobind/include)
 
 # --- Concurrency module (SPSC ring, GIL release demo) ---
-nanobind_add_module(concurrency_native NB_STATIC concurrency_native.cpp)
+nanobind_add_module(concurrency_native NB_STATIC FREE_THREADED concurrency_native.cpp)
 target_link_libraries(concurrency_native PRIVATE Threads::Threads)
 set_target_properties(concurrency_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS concurrency_native
