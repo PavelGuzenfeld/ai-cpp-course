@@ -269,7 +269,7 @@ def run_assessment(label: str) -> dict:
     print()
 
     if score_pct >= 80:
-        print("  You already know a lot — focus on the advanced lessons (L7-L22).")
+        print("  You already know a lot — focus on the advanced lessons (L7-L23).")
     elif score_pct >= 50:
         print("  Good foundation — the course will fill in the gaps.")
     else:

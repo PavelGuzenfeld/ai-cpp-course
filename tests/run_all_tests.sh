@@ -127,6 +127,9 @@ run_test "L21 Machine Model: the tax table" \
 run_test "L22 Affinity, Hybrid Cores and Real-Time Scheduling" \
     "pytest $PROJECT_ROOT/ai-cpp-l22/ -v -rs"
 
+run_test "L23 Same Hardware, New Toolchain" \
+    "pytest $PROJECT_ROOT/ai-cpp-l23/ -v -rs"
+
 run_test "L12 clang-tidy rejects dirty_code, accepts clean_code" \
     "l12_tidy_lane"
 
