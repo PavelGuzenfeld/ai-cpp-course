@@ -10,10 +10,10 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
@@ -49,7 +49,7 @@ jobs:
   version-check:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Verify VERSION file
         run: |
@@ -68,13 +68,13 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [lint, version-check]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
       - name: Cache buildkit image
         id: buildkit-image
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/buildkit-image.tar
           key: buildkit-image-buildx-stable-1
@@ -90,7 +90,7 @@ jobs:
           docker save -o /tmp/buildkit-image.tar mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
           buildkitd-config-inline: |
@@ -98,7 +98,7 @@ jobs:
               mirrors = ["mirror.gcr.io"]
 
       - name: Cache Docker layers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/.buildx-cache
           key: docker-buildx-${{ hashFiles('Dockerfile') }}
@@ -106,7 +106,7 @@ jobs:
             docker-buildx-
 
       - name: Build Docker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
@@ -129,7 +129,7 @@ jobs:
       # Caches from the default branch are readable by every PR branch, so
       # main's runs are what keep this warm; a PR's own cache evaporates.
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/ccache
           key: ccache-${{ github.sha }}
@@ -326,7 +326,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -353,7 +353,7 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.check.outputs.should_release == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: "v${{ steps.check.outputs.version }}"
           generate_release_notes: true
