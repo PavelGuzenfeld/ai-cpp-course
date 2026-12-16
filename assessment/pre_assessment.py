@@ -131,7 +131,7 @@ QUESTIONS = [
             "D) Python interpreter overhead",
         ],
         "answer": "C",
-        "explanation": "GPU memory bandwidth is ~936 GB/s. PCIe is ~12 GB/s. Every CPU↔GPU transfer is 78x slower than GPU memory access.",
+        "explanation": "Measured on an RTX 3060 Laptop (PCIe 4.0 x8): GPU device copy ~313 GB/s, pinned PCIe ~11.7 GB/s. A CPU↔GPU transfer is ~27x slower than GPU memory access.",
     },
     # --- Profiling ---
     {

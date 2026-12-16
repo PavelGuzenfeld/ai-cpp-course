@@ -1,11 +1,11 @@
 # Section 7 Quiz: GPU Programming — Desktop/Server
 
-## Q1: GPU memory bandwidth is approximately 78x faster than PCIe bandwidth. What is the main implication for real-time pipelines?
+## Q1: GPU memory bandwidth is approximately 27x faster than PCIe bandwidth. What is the main implication for real-time pipelines?
 
 - a) You should always use the GPU for every operation
 - b) Minimizing CPU-GPU data transfers matters more than optimizing GPU compute kernels
 - c) You should use PCIe 5.0 to eliminate the bottleneck
-- d) GPU memory is 10x larger than CPU memory
+- d) GPU memory is 27x larger than CPU memory
 
 **Answer: b)** Since the PCIe bus is the bottleneck (not GPU compute), the most impactful optimization is reducing the number and size of transfers between CPU and GPU. Keeping data on the GPU as long as possible avoids paying the PCIe tax.
 

@@ -11,7 +11,8 @@ what is different and why.
 On a desktop workstation, the GPU sits across a PCIe bus:
 
 ```
-CPU (DDR5) ---[ PCIe 4.0 x16: ~25 GB/s ]--- GPU (GDDR6X: ~936 GB/s)
+CPU (DDR5) ---[ PCIe 4.0 x8: ~11.7 GB/s pinned H2D ]--- GPU (GDDR6: ~313 GB/s device copy)
+                RTX 3060 Laptop, measured
 ```
 
 The entire course builds around this bottleneck. Lesson 7 exists because PCIe
@@ -225,24 +226,24 @@ environment.
 Measured with a fused preprocessing kernel (640x480 RGB, uint8 to float32
 CHW, normalized). Times are kernel execution only, excluding any transfer.
 
-| Metric | Desktop RTX 3090 | Jetson Orin AGX (60W) | Jetson Xavier NX (20W) |
-|--------|------------------|-----------------------|------------------------|
-| Fused preprocess kernel | 0.05 ms | 0.12 ms | 0.35 ms |
-| Explicit alloc + transfer | 0.35 ms | 0.14 ms (*) | 0.38 ms (*) |
-| Unified memory overhead | +0.8 ms (page faults) | ~0 ms (zero-copy) | ~0 ms (zero-copy) |
-| TensorRT YOLOv8 inference | 1.2 ms | 4.5 ms | 12 ms |
-| Full pipeline (30 FPS) | 2.1 ms/frame | 5.8 ms/frame | 16 ms/frame |
-| Peak GPU memory BW | 936 GB/s | 205 GB/s | 51.2 GB/s |
-| System power draw | ~350W (system) | 15-60W | 10-20W |
-| Perf/watt (inference) | ~2.4 infer/J | ~11 infer/J | ~5 infer/J |
+| Metric | Desktop RTX 3060 Laptop (PCIe 4.0 x8) | Jetson Orin AGX (60W) | Jetson Xavier NX (20W) |
+|--------|----------------------------------------|-----------------------|------------------------|
+| Fused preprocess kernel | not measured | 0.12 ms | 0.35 ms |
+| Explicit alloc + transfer | 3.146 ms (16 MB per array, 3 arrays) | 0.14 ms (*) | 0.38 ms (*) |
+| Unified memory overhead | +0.66 ms (page faults; 0.822 ms vs 0.162 ms resident) | ~0 ms (zero-copy) | ~0 ms (zero-copy) |
+| TensorRT YOLOv8 inference | not measured | 4.5 ms | 12 ms |
+| Full pipeline (30 FPS) | not measured | 5.8 ms/frame | 16 ms/frame |
+| GPU memory BW | ~313 GB/s (measured device copy) | 205 GB/s | 51.2 GB/s |
+| System power draw | not measured | 15-60W | 10-20W |
+| Perf/watt (inference) | not measured | ~11 infer/J | ~5 infer/J |
 
 (*) On Jetson, "explicit alloc + transfer" involves no actual PCIe
 transfer. The cost is allocation overhead and `cudaMemcpy` call dispatch.
 The transfer itself is a memcpy within the same LPDDR, which is why unified
 memory matches or beats it.
 
-The key takeaway: Jetson is 3-10x slower in raw throughput, but 2-5x better
-in performance per watt. For battery-powered or thermally constrained
+The key takeaway: Jetson trades raw throughput for performance per watt.
+For battery-powered or thermally constrained
 systems, this is the metric that matters.
 
 ## Power and Thermal Optimization Strategy

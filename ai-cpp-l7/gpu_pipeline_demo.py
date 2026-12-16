@@ -285,7 +285,7 @@ def main():
         print(f"  Speedup:    {wrong_time/right_time:>8.1f}x")
         print()
         print("Note: On a GPU system, the difference would be much larger")
-        print("      due to PCIe transfer overhead (~12 GB/s vs ~900 GB/s).")
+        print("      due to PCIe transfer overhead (~11.7 GB/s pinned vs ~313 GB/s device copy, RTX 3060 Laptop).")
 
     else:
         # Pure numpy fallback
