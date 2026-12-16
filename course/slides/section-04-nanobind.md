@@ -31,7 +31,7 @@
 ### Slides
 - Slide 1: The buffer pool problem -- my_pipeline's `NumpyBufferPool.acquire()` and `release()` are pure Python. Even with pre-allocated numpy arrays, each call pays for Python function dispatch and GIL operations.
 - Slide 2: C++ buffer pool -- Pre-allocate a fixed number of numpy arrays in C++. `acquire()` returns an ndarray backed by C++ memory. `release()` returns it to the pool. Near-zero overhead.
-- Slide 3: The circular buffer problem -- my_pipeline's `HistoryNP.latest()` calls `.copy()` every time. With ndarray, we return a view into C++ memory -- no copy, no allocation.
+- Slide 3: The circular buffer problem -- my_pipeline's `HistoryNP.latest()` calls `.copy()` every time. A view into C++ memory would skip the copy, but push() overwrites that memory, so latest() still copies.
 - Slide 4: View safety -- Views are safe when the caller uses them immediately (same frame). For cross-frame storage, return a copy. The C++ buffer pool manages lifetime automatically.
 - Slide 5: Exception translation -- nanobind automatically maps `std::invalid_argument` to `ValueError`, `std::out_of_range` to `IndexError`, `std::runtime_error` to `RuntimeError`. Custom translators are also supported.
 
@@ -43,7 +43,7 @@
 ### Slides
 - Slide 1: CMake integration -- `find_package(nanobind CONFIG REQUIRED)`, `nanobind_add_module(my_module NB_STATIC my_module.cpp)`. The `NB_STATIC` flag statically links the nanobind runtime for a self-contained .so.
 - Slide 2: Building with colcon -- `colcon build --packages-select nanobind-l4`, `source install/setup.bash`, `pytest ai-cpp-l4/ -v`.
-- Slide 3: Exercise overview -- BoundingBox speedup measurement, buffer pool zero-copy verification (check ndarray.data pointer values), history view semantics (modify buffer, verify view reflects change), add new bindings.
+- Slide 3: Exercise overview -- BoundingBox speedup measurement, buffer pool zero-copy verification (check ndarray.data pointer values), history copy semantics (push after latest(), verify the returned array does not change), add new bindings.
 
 ### Live Demo
 - Build the nanobind module, run the full test suite, show the benchmark results comparing Python vs C++ implementations for BBox, BufferPool, and HistoryBuffer.
