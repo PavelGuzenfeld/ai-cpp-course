@@ -13,6 +13,7 @@ Usage:
 """
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -31,22 +32,40 @@ except ImportError:
 # Hardware detection
 # ---------------------------------------------------------------------------
 
-def detect_jetson():
+DEVICE_TREE_MODEL_PATH = Path("/proc/device-tree/model")
+TEGRA_RELEASE_PATH = Path("/etc/nv_tegra_release")
+
+
+def _read_model_string():
     """
-    Detect if running on a Jetson board by reading /proc/device-tree/model.
-    Returns a dict with model info or None if not on Jetson.
+    Device-tree model first; /etc/nv_tegra_release when the container hides it.
+    Returns None when neither identifies a Jetson.
     """
-    model_path = Path("/proc/device-tree/model")
-    if not model_path.exists():
-        return None
+    try:
+        model_str = DEVICE_TREE_MODEL_PATH.read_text().strip().rstrip("\x00")
+    except OSError:
+        model_str = None
+
+    if model_str is not None:
+        lowered = model_str.lower()
+        return model_str if "jetson" in lowered or "nvidia" in lowered else None
 
     try:
-        model_str = model_path.read_text().strip().rstrip("\x00")
+        release = TEGRA_RELEASE_PATH.read_text()
     except OSError:
         return None
+    match = re.search(r"R(\d+) \(release\), REVISION: ([\d.]+)", release)
+    l4t = f"R{match[1]}.{match[2]}" if match else "unknown"
+    return f"NVIDIA Jetson (L4T {l4t})"
 
-    # NVIDIA Jetson models contain "Jetson" or "NVIDIA" in the device tree
-    if "jetson" not in model_str.lower() and "nvidia" not in model_str.lower():
+
+def detect_jetson():
+    """
+    Detect if running on a Jetson board.
+    Returns a dict with model info, or None if not on Jetson.
+    """
+    model_str = _read_model_string()
+    if model_str is None:
         return None
 
     info = {"model": model_str}
