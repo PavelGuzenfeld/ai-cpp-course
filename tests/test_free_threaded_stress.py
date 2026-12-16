@@ -14,6 +14,7 @@ import pytest
 
 THREADS = 8
 ITERATIONS = 1000
+ROUNDS = 500
 HANG_TIMEOUT_S = 120
 
 
@@ -436,11 +437,19 @@ def shared_string_state_machine_only_reports_known_states(m, _name):
     assert {name for per_thread in results for name in per_thread} <= {"idle", "tracking", "lost", "search"}
 
 
-def shared_capstone_state_machine_only_reports_known_states(m, _name):
-    sm = m.StateMachine()
-    events = ["detect", "miss", "reset", "detect"]
-    results = _hammer(lambda index: sm.on_event(events[index % len(events)]))
-    assert {name for per_thread in results for name in per_thread} <= {"idle", "tracking", "lost", "expired"}
+def shared_capstone_state_machine_counts_every_frame_in_state(m, _name):
+    """Lost expires on a miss once frames_in_state exceeds 10: 2 + 8 ticks + the miss is 11 only if no tick is lost."""
+    unexpired = 0
+    for _ in range(ROUNDS):
+        sm = m.StateMachine()
+        sm.on_event("detect")
+        sm.on_event("miss")
+        sm.on_event("tick")
+        sm.on_event("tick")
+        ticks = _hammer(lambda _index: sm.on_event("tick"), iterations=1)
+        assert {name for per_thread in ticks for name in per_thread} == {"lost"}
+        unexpired += sm.on_event("miss") != "expired"
+    assert unexpired == 0, f"{unexpired} of {ROUNDS} rounds lost a frames_in_state increment"
 
 
 def raii_buffer_count_returns_to_baseline(m, _name):
@@ -467,7 +476,7 @@ STRESS_CHECKS = [
     ("device_fake_native", shared_real_device_never_overlaps_vendor_reads),
     ("history_view_native", shared_history_view_never_returns_a_torn_row),
     ("state_machine", shared_string_state_machine_only_reports_known_states),
-    ("state_machine_native", shared_capstone_state_machine_only_reports_known_states),
+    ("state_machine_native", shared_capstone_state_machine_counts_every_frame_in_state),
     ("memory_safety_demo", raii_buffer_count_returns_to_baseline),
     ("ownership_native", handle_registry_hands_out_unique_ids),
     *((name, concurrent_calls_return_the_single_thread_result) for name in PER_CALL_CASES),
