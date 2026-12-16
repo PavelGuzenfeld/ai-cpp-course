@@ -10,8 +10,8 @@ On Jetson, that rule does not apply. There is no PCIe bus. CPU and GPU share the
 |-------------|--------|
 | Minimize PCIe transfers | No PCIe -- transfers are free |
 | Explicit `cudaMalloc` + pinned memory beats unified | Unified memory matches or beats explicit |
-| Memory bandwidth is abundant (~313 GB/s device copy on an RTX 3060 Laptop, measured) | Memory bandwidth is scarce (205 GB/s on Orin, shared) |
-| Power is unlimited (300W+) | Power is constrained (15-60W) |
+| Memory bandwidth is abundant (~298-314 GB/s device copy on an RTX 3060 Laptop, measured) | Memory bandwidth is scarce (205 GB/s on Orin, shared) |
+| Power budget is large (typical desktop-class GPU, not measured here) | Power is constrained (15-60W) |
 | Optimize for throughput | Optimize for throughput per watt |
 
 This lesson revisits the same my_pipeline anti-patterns from [L7](../ai-cpp-l7/) and shows which fixes still apply, which do not, and what new optimization strategies matter on Jetson.
@@ -76,14 +76,14 @@ The [L7 lesson](../ai-cpp-l7/) identifies four my_pipeline anti-patterns. Here i
 
 ### Anti-pattern 3: CPU Preprocessing in `TRT_Preprocessor.process()`
 
-**Desktop**: Fused CUDA kernels eliminate three CPU operations and the PCIe transfer. The win is dominated by eliminating the transfer (~2 ms saved).
+**Desktop**: Fused CUDA kernels eliminate three CPU operations and the PCIe transfer. The win is dominated by eliminating the transfer. The fused-kernel saving was not measured here: `gpu_preprocess` needs nanobind, which the image lacks.
 
 **Jetson**: There is no transfer to eliminate. The win from fused kernels comes from:
 - Reducing kernel launch overhead (~5-10 us per launch, significant on Jetson's lower-clocked GPU)
 - Better memory access patterns (one pass over the data instead of four)
 - Reduced LPDDR5 bandwidth consumption (critical since CPU and GPU share it)
 
-The improvement is real but smaller. On Orin, expect ~0.3 ms saved versus ~2 ms on desktop.
+The improvement is real but smaller. On Orin, expect ~0.3 ms saved, less than on a PCIe GPU where the transfer also disappears.
 
 **Verdict**: Still worth doing, especially on bandwidth-constrained platforms like Xavier NX or Nano. The motivation shifts from "eliminate PCIe transfers" to "minimize memory bandwidth pressure and kernel launches."
 
@@ -178,16 +178,16 @@ On Jetson, both approaches produce nearly identical performance. The unified ver
 Measured with `unified-memory-demo.cu` (see [course/jetson/](../course/jetson/)):
 | Metric | Explicit (Jetson Orin) | Unified (Jetson Orin) | Explicit (RTX 3060 Laptop, PCIe 4.0 x8) | Unified, CPU-initialized (RTX 3060 Laptop, PCIe 4.0 x8) |
 |--------|------------------------|-----------------------|-----------------------------------------|---------------------------------------------------------|
-| Allocation | 0.08 ms | 0.06 ms | not measured | not measured |
-| Transfer | 0.14 ms (*) | 0 ms | not measured | not measured |
-| Kernel | 0.12 ms | 0.12 ms | 0.162 ms | not measured |
-| **Total** | **0.34 ms** | **0.18 ms** | **3.146 ms** | **0.822 ms** |
+| Allocation | 0.08 ms | 0.06 ms | n/a: demo reports totals | n/a: demo reports totals |
+| Transfer | 0.14 ms (*) | 0 ms | n/a: demo reports totals | n/a: demo reports totals |
+| Kernel | 0.12 ms | 0.12 ms | 0.162 ms | n/a: demo reports totals |
+| **Total** | **0.34 ms** | **0.18 ms** | **3.07-3.11 ms** | **0.70-0.81 ms** |
 
 (*) On Jetson, "transfer" is a `memcpy` within LPDDR5, not a DMA across PCIe.
 
 The RTX 3060 Laptop columns come from `unified-memory-demo.cu` at 16 MB per array (48 MB total): "Explicit" is `cudaMalloc` + `cudaMemcpy` + compute, "Kernel" is compute with the data already resident, and "Unified" is `cudaMallocManaged` initialized on the CPU. The Jetson columns were not re-run and use a different array size, so compare the shape, not the absolute numbers.
 
-On the RTX 3060 Laptop, unified memory with CPU-initialized pages costs 5.1x the compute-only time (0.822 ms vs 0.162 ms), because the GPU faults the pages across PCIe. Explicit with the copy and allocation in every iteration is slower still (3.1 ms), so explicit wins when the data stays resident on the device. On Jetson, unified wins because there is no transfer to optimize away -- you are just skipping unnecessary copies.
+On the RTX 3060 Laptop, unified memory with CPU-initialized pages costs 4.3-5.0x the compute-only time (0.70-0.81 ms vs 0.162 ms, 7 runs, min-max), because the GPU faults the pages across PCIe. Explicit with the copy and allocation in every iteration is slower still (3.1 ms), so explicit wins when the data stays resident on the device. On Jetson, unified wins because there is no transfer to optimize away -- you are just skipping unnecessary copies.
 
 **At one buffer size.** [L17](../ai-cpp-l17/) falsifies the unqualified version
 of that claim on this exact hardware: managed memory loses to an explicit
@@ -200,7 +200,7 @@ table can support, and measure your own working set before adopting the rule.
 
 ## Power and Thermal Management
 
-A desktop GPU can sustain 300W+ indefinitely. Jetson Orin tops out at 60W in its highest power mode and can be configured as low as 15W. This changes benchmarking methodology and optimization priorities.
+A desktop-class GPU typically has a much higher power limit and can sustain it (not measured here). Jetson Orin tops out at 60W in its highest power mode and can be configured as low as 15W. This changes benchmarking methodology and optimization priorities.
 
 ### nvpmodel: Power Mode Control
 
@@ -591,18 +591,18 @@ The desktop column is an RTX 3060 Laptop on PCIe 4.0 x8. Entries marked "not mea
 
 | Benchmark | Desktop RTX 3060 Laptop | Orin AGX (60W) | Xavier NX (20W) | Nano (10W) |
 |-----------|-------------------------|----------------|-----------------|------------|
-| Fused preprocess (640x480) | not measured | 0.12 ms | 0.35 ms | 1.2 ms |
-| TensorRT YOLOv8 (FP16) | not measured | 4.5 ms | 12 ms | N/A |
-| TensorRT YOLOv8 (INT8) | not measured | 2.8 ms | 8 ms | N/A |
+| Fused preprocess (640x480) | not measured: needs nanobind build | 0.12 ms | 0.35 ms | 1.2 ms |
+| TensorRT YOLOv8 (FP16) | not measured: needs TensorRT image | 4.5 ms | 12 ms | N/A |
+| TensorRT YOLOv8 (INT8) | not measured: needs TensorRT image | 2.8 ms | 8 ms | N/A |
 | DLA YOLOv8 (INT8) | N/A | 6.2 ms | 15 ms | N/A |
-| Full pipeline (30 FPS) | not measured | 5.8 ms/frame | 16 ms/frame | 33 ms/frame |
-| System power | not measured | 15-60W | 10-20W | 5-10W |
-| Perf/watt (inferences/J) | not measured | ~11 | ~5 | ~2 |
+| Full pipeline (30 FPS) | not measured: needs TensorRT image | 5.8 ms/frame | 16 ms/frame | 33 ms/frame |
+| System power | not measured: nvidia-smi power reading invalid on this laptop | 15-60W | 10-20W | 5-10W |
+| Perf/watt (inferences/J) | not measured: needs TensorRT and power | ~11 | ~5 | ~2 |
 
 Key observations:
 - Orin is slower than a desktop GPU in raw throughput but better in perf/watt (not re-measured against the RTX 3060 Laptop)
 - DLA inference is slower than GPU but frees the GPU for other work and uses less power
-- INT8 provides ~1.6x speedup over FP16 on both desktop and Jetson, but the bandwidth savings matter more on Jetson
+- INT8 provides ~1.6x speedup over FP16 on Jetson (desktop not measured), but the bandwidth savings matter more on Jetson
 - Nano cannot run complex models like YOLOv8 at real-time rates; it is suitable for simpler models
 
 ## Build and Run
