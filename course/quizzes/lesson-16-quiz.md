@@ -38,21 +38,21 @@
 
 ## Q5: On the Jetson, zero-copy measured 5.22 us at 16 KB and 4.98 us at ~6 MB, while copy went from 10.55 us to 5295.33 us. What does that shape show?
 
-- a) Zero-copy cost is flat because it is one `SCM_RIGHTS` handoff plus a synchronization round trip; copy scales with payload, so the win came from not copying bytes
-- b) Zero-copy is faster only because the 6 MB frame fits in cache
-- c) Both paths scale with payload, but zero-copy has a smaller constant
+- a) Zero-copy is faster only because the 6 MB frame fits in cache
+- b) Both paths scale with payload, but zero-copy has a smaller constant
+- c) Zero-copy cost is flat because it is one `SCM_RIGHTS` handoff plus a synchronization round trip; copy scales with payload, so the win came from not copying bytes
 - d) The copy path is broken at 16 KB because it is slower than zero-copy there
 
-**Answer: a)** The README reads the flat zero-copy line against the payload-scaling copy line (a 502x spread over a 380x size increase) as evidence that the win came from not copying bytes, not from a cheaper wakeup.
+**Answer: c)** The README reads the flat zero-copy line against the payload-scaling copy line (a 502x spread over a 380x size increase) as evidence that the win came from not copying bytes, not from a cheaper wakeup.
 
 ## Q6: At the 16 KB control size on the Jetson, how much better is zero-copy, and what does the README conclude?
 
-- a) About 2x better; zero-copy is fixed-cost rather than free, and would lose to a plain socket write at a small enough frame
-- b) About 500x better; zero-copy always wins at every size
+- a) About 500x better; zero-copy always wins at every size
+- b) About 2x better; zero-copy is fixed-cost rather than free, and would lose to a plain socket write at a small enough frame
 - c) About 2x worse; zero-copy should be avoided for small frames in every case
 - d) Identical; the control size hides any difference
 
-**Answer: a)** 10.55 us versus 5.22 us is only about 2x. The README states zero-copy is not free but fixed-cost, and that it would lose outright to a plain socket write at a small enough frame.
+**Answer: b)** 10.55 us versus 5.22 us is only about 2x. The README states zero-copy is not free but fixed-cost, and that it would lose outright to a plain socket write at a small enough frame.
 
 ## Q7: What does `TestZeroCopyVerification` assert that makes it a real falsification check?
 
@@ -65,9 +65,9 @@
 
 ## Q8: Why does `test_integration_ipc.py` also compare the consumer's bytes with the producer's?
 
-- a) Fast is not the same claim as correct, so it sends a deterministic byte pattern across two real processes on both paths and asserts the bytes are identical
-- b) The byte comparison replaces the `zero_copy_transfer_count` check
-- c) Byte comparison is needed only for the copy path
+- a) The byte comparison replaces the `zero_copy_transfer_count` check
+- b) Byte comparison is needed only for the copy path
+- c) Fast is not the same claim as correct, so it sends a deterministic byte pattern across two real processes on both paths and asserts the bytes are identical
 - d) It measures the benchmark's us per transfer
 
-**Answer: a)** The README separates the two claims: the roundtrip test checks correctness byte for byte on both the zero-copy and copy paths, while the counter checks that the fast path ran.
+**Answer: c)** The README separates the two claims: the roundtrip test checks correctness byte for byte on both the zero-copy and copy paths, while the counter checks that the fast path ran.
