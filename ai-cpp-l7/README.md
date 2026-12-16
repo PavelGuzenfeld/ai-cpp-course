@@ -11,7 +11,7 @@ Most CV/Python developers think "I have a GPU, so my code is fast." Wrong. Havin
 The numbers tell the story:
 - **PCIe 3.0 x16 bandwidth**: ~12 GB/s (theoretical peak)
 - **GPU memory bandwidth (e.g., RTX 3090)**: ~936 GB/s
-- **Ratio**: GPU memory is **~75x faster** than the PCIe bus
+- **Ratio**: GPU memory is **~78x faster** than the PCIe bus
 
 Every time you call `.cpu()`, `.numpy()`, or `torch.from_numpy().to(device)`, you're paying the PCIe tax. For a real-time tracker running at 30+ FPS, this kills your frame budget.
 
