@@ -51,5 +51,5 @@ NB_MODULE(device_mock_native, m)
     nb::class_<MockDevice>(m, "MockDevice")
         .def(nb::init<std::string>(), nb::arg("path"))
         .def("read_frame", &MockDevice::read_frame, nb::lock_self())
-        .def_prop_ro("frame_count", &MockDevice::frame_count);
+        .def_prop_ro("frame_count", &MockDevice::frame_count, nb::lock_self());
 }
