@@ -103,30 +103,29 @@ print(f"C++ SIMD: {cpp_time:.4f}s")
 
 ### Measured Results
 
-i7-12700H P-cores, g++ 16, Python 3.14:
+i7-12700H, g++ 16, Python 3.14, Release build in the course image. Three runs of
+`sum.py`, 1M `int32` elements, 10 iterations; the range is min to max over the runs:
 
-| Method | Time (10 iterations, 1M elements) | Speedup vs Python |
-|--------|-----------------------------------|-------------------|
-| Pure Python | 0.30 s | 1x |
-| NumPy, lists converted on every call | 0.45 s | 0.7x |
-| C++ SIMD, lists converted on every call | 0.43 s | 0.7x |
-| `np.add` on arrays built once | 0.005 s | 60x |
+| Method | Time | Speedup vs Python |
+|--------|------|-------------------|
+| Pure Python list comprehension | 0.29 to 0.31 s | 1x |
+| `np.add` on arrays built once | 0.0024 to 0.0028 s | about 100x |
+| C++ SIMD on arrays built once | 0.0020 to 0.0061 s | 50x to 150x |
 
-The first three rows were measured with the earlier version of this lesson,
-which handed Python lists to C++. Turning a million boxed Python integers into
-a contiguous array costs about 0.02 s per list, and pybind11 does the same for
+Before this change `sum.py` passed Python lists, and the C++ call took 0.43 s
+against 0.30 s for pure Python. Turning a million boxed Python integers into a
+contiguous array costs about 0.02 s per list, and pybind11 does the same for
 `std::vector<int>` arguments before building a new list for the result. That
 conversion cost more than the SIMD add saved.
 
 `sum.py` now builds `int32` NumPy arrays once and passes those. `py::array_t<int>`
 reads the array's memory in place and the result is a new array, so no
-per-element conversion happens at the boundary. Run `sum.py` to see the C++
-line on your own machine. Pass `dtype=np.int32`: a default `int64` array is
-converted to `int` on every call.
+per-element conversion happens at the boundary. Pass `dtype=np.int32`: a default
+`int64` array is converted to `int` on every call. The C++ and `np.add` times are
+within run-to-run noise of each other.
 
-The last row is the add alone, on data that is already contiguous. That is
-the speedup SIMD buys, and you only keep it if the data stays out of Python
-lists. [L2](../ai-cpp-l2/) and [L4](../ai-cpp-l4/) pass buffers across the
+Keeping the data out of Python lists is what keeps the speedup.
+[L2](../ai-cpp-l2/) and [L4](../ai-cpp-l4/) pass buffers across the
 boundary for exactly this reason.
 
 ## Build and Run
@@ -201,7 +200,7 @@ Key flags:
 - `std::execution::unseq` enables automatic SIMD vectorization
 - pybind11 makes C++ callable from Python with minimal glue code
 - Compiler flags (`-O3`, `-march=native`) unlock hardware-specific optimizations
-- A vectorized add on contiguous data is about 60x faster than the Python loop, and converting Python lists at the boundary costs more than that saves, so pass buffers (`py::array_t`) instead
+- A vectorized add on contiguous data is about 100x faster than the Python loop, and converting Python lists at the boundary costs more than that saves, so pass buffers (`py::array_t`) instead
 
 ## Lesson Files
 
