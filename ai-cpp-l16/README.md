@@ -42,6 +42,32 @@ auto data = view.read();  // the same bytes the producer wrote, zero-copy
 Only one small control message (`sendmsg`/`recvmsg` with `SCM_RIGHTS`)
 crosses the socket regardless of frame size — the frame data never does.
 
+### Without a name: `memfd_create`
+
+`shm_open("/my_frame")` puts a name in `/dev/shm`. Any process that can see the
+path can open it, and a crash leaves it behind until someone unlinks it.
+`memfd_create` returns an fd with no name in any filesystem; the only way to
+reach it is to be handed the fd, which is what `SCM_RIGHTS` does:
+
+```cpp
+int fd = memfd_create("frame", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+ftruncate(fd, size);
+// ... write the frame through mmap(fd) ...
+fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL);
+send_fd(client_socket, fd);
+```
+
+The seals are the part `shm_open` cannot give you. With `F_SEAL_SHRINK` and
+`F_SEAL_GROW` the producer cannot truncate the segment under a consumer
+that mapped it, so the consumer's reads cannot take `SIGBUS`. Add `F_SEAL_WRITE`
+once the frame is final and the consumer can trust it not to change. The
+`ShmFrame` class here still uses `shm_open`; this section is not built or
+run by the lesson's tests.
+
+DMA-BUF is the same idea one level down: a kernel buffer object exposed as an
+fd and passed between processes and devices. It is what the NVMM buffers in
+[L7J](../ai-cpp-l7j/) sit on; not exercised in this lesson.
+
 ## The Control Size: Proving You Removed the Copy, Not the Work
 
 `benchmark_ipc.py` measures both paths at two sizes: a tiny 64×64 RGBA

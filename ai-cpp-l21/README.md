@@ -108,6 +108,16 @@ cheap, and before assuming it is expensive.
 per page is 630.8 ns, and that cost is per-frame if you allocate per-frame —
 which is [L7](../ai-cpp-l7/)'s anti-pattern 2 priced.
 
+**The lever on that fault cost is the page size.** A 6 MiB frame is
+1536 faults at 4 KiB and 3 at 2 MiB. Two ways to get 2 MiB pages: transparent
+huge pages (`madvise(p, n, MADV_HUGEPAGE)` on a 2 MiB-aligned region, subject
+to `/sys/kernel/mm/transparent_hugepage/enabled`), or an explicit
+`mmap(..., MAP_ANONYMOUS | MAP_HUGETLB, ...)`, which fails unless huge pages
+are reserved (`vm.nr_hugepages`). Fewer faults also means fewer TLB entries
+for a large buffer. This lesson does not measure it: `measure_tax.py` has no
+huge-page row, and the saving on the Orin's kernel configuration is untested.
+Add the row before you quote a number.
+
 **The FFI crossing is the one that changes designs.** 15.7 ns per call becomes
 0.29 ns per item when 200000 items go through one call: batching removes
 **98%** of the per-item cost on x86 and **99%** on the Orin. A tracker that
