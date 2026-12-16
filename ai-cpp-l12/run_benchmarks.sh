@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Compile polynomial_flags.cpp three ways and compare wall time.
-# Run this from the ai-cpp-l12 directory.
 set -euo pipefail
+
+cd "$(dirname "$0")"
 
 CXX=${CXX:-g++}
 SRC=polynomial_flags.cpp
@@ -20,8 +20,6 @@ compile_and_run() {
   rm -f "$bin"
 }
 
-# -march names an ISA, so the baseline differs per architecture and naming
-# the wrong one is a compile error, not a no-op. See README A.2.
 case "$(uname -m)" in
   x86_64|amd64)  ARCH_FLAG=-march=x86-64-v3 ;;
   aarch64|arm64) ARCH_FLAG=-march=armv8.2-a+simd ;;
