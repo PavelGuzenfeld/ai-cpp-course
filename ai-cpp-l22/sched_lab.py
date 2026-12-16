@@ -115,9 +115,10 @@ def cmd_cores(args):
     if types is None:
         configs = [("pinned", default_cpu(None, "P")), ("unpinned", sn.UNPINNED)]
     else:
-        configs = [("pinned P", args.p_cpu if args.p_cpu is not None else default_cpu(types, "P")),
-                   ("pinned E", args.e_cpu if args.e_cpu is not None else default_cpu(types, "E")),
-                   ("unpinned", sn.UNPINNED)]
+        configs = [("pinned P", args.p_cpu if args.p_cpu is not None else default_cpu(types, "P"))]
+        if args.e_cpu is not None or any(c in types["E"] for c in os.sched_getaffinity(0)):
+            configs.append(("pinned E", args.e_cpu if args.e_cpu is not None else default_cpu(types, "E")))
+        configs.append(("unpinned", sn.UNPINNED))
     results = {}
     rows = []
     for repeat in range(1, args.repeats + 1):
