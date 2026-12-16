@@ -16,7 +16,7 @@
 - c) `py::array_t` is faster because it uses GPU memory
 - d) They are identical in functionality but `nb::ndarray` has a shorter name
 
-**Answer: b)** `nb::ndarray` can wrap a raw C++ data pointer and expose it as a numpy array without any memcpy. This means returning a view into a C++ circular buffer or pre-allocated pool incurs zero allocation and zero copy overhead.
+**Answer: b)** `nb::ndarray` can wrap a raw C++ data pointer and expose it as a numpy array without any memcpy. This means a pre-allocated pool buffer can go to Python without a memcpy. A view into a circular buffer is different: it is only valid until the next `push()` overwrites it, so it is not a free copy substitute (see Q5).
 
 ## Q3: How does nanobind's `def_rw` for struct attributes compare to Python's `@property` in terms of performance?
 
@@ -30,11 +30,11 @@
 ## Q4: What practical problem does a C++ buffer pool with `nb::ndarray` returns solve?
 
 - a) It prevents Python from running out of variable names
-- b) It eliminates per-frame memory allocation by returning pre-allocated buffers as numpy arrays with zero overhead
+- b) It removes per-frame malloc and free by handing out buffers allocated once at startup, wrapped as numpy arrays
 - c) It compresses images automatically
 - d) It converts all data to float64 for numerical stability
 
-**Answer: b)** In a tracking loop, allocating and deallocating numpy arrays every frame wastes time on malloc/free and increases garbage collection pressure. A C++ pool allocates buffers once at startup and returns them as `nb::ndarray` views, reducing per-frame allocation to zero.
+**Answer: b)** In a tracking loop, allocating and deallocating numpy arrays every frame wastes time on malloc and free. A C++ pool allocates buffers once at startup and returns them as `nb::ndarray` views, so the per-frame malloc and free are gone. The Python-side wrap still costs a call, so the saving is the allocation, not the whole round trip.
 
 ## Q5: When `HistoryNP.latest()` calls `.copy()` on every invocation, what waste does it introduce?
 
