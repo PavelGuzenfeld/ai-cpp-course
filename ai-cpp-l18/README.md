@@ -168,8 +168,8 @@ follow, and a parser that believes it without checking against what's
 actually left in the buffer is a buffer overrun waiting for the right input.
 
 **`test_validation.py`'s parametrized corpus is the deterministic sweep.** It
-always runs the same fixed cases (empty, truncated header, bad magic, a
-length that overruns the buffer, a bad checksum) through
+always runs the same fixed cases (empty, too short, truncated header, bad
+magic, a length that overruns the buffer, a bad checksum) through
 `record_parser_native.parse_record`. It always passes once the parser is
 correct, and it never gets any deeper than these six cases — it is a smoke
 test, not a fuzzer.
@@ -183,12 +183,24 @@ colcon build --packages-select nanobind-l18 --cmake-args -DCMAKE_CXX_COMPILER=cl
 ./build/nanobind-l18/fuzz_parser_libfuzzer -max_total_time=60 /tmp/corpus
 ```
 
-libFuzzer mutates its own inputs under coverage guidance — it found 33 edges
-of coverage and 50 features from a handful of seed bytes in under a second in
-local testing, discovering length- and checksum-boundary cases no one wrote
-by hand. Reinterpreting raw fuzzer bytes as the header's fields (rather than
+libFuzzer mutates its own inputs under coverage guidance, discovering length-
+and checksum-boundary cases no one wrote by hand. Reinterpreting raw fuzzer bytes as the header's fields (rather than
 enumerating "what if length is 0xFFFF" by hand) is what lets it find NaN,
 overflow and off-by-one cases organically.
+
+Measured in the `ai-cpp-course:full-run` image (clang 23.1.8), empty corpus,
+5 seconds, run from `ai-cpp-l18/`:
+
+```bash
+clang++ -std=c++23 -fsanitize=fuzzer,address,undefined -g -O1 fuzz/fuzz_parser.cpp -o /tmp/fz
+mkdir /tmp/corpus && /tmp/fz -max_total_time=5 -seed=1 /tmp/corpus
+```
+
+```text
+#9397383 DONE   cov: 28 ft: 44 corp: 14/313b lim: 4096 exec/s: 1566230 rss: 535Mb
+```
+
+That is 28 edges and 44 features, with no crash found.
 
 ## Exercises
 
