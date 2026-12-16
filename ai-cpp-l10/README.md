@@ -645,7 +645,7 @@ fit doesn't need an accuracy comparison to be disqualified.
    (baseline and optimized), runs both with proper warmup and trials, and
    prints a comparison table with median, p95, and min times.
 
-5. **Find another bottleneck.** Read your own pipeline's source code
+5. **Find another bottleneck.** Pick a Python codebase you already work on
    and identify a performance problem not covered in this lesson. Write a
    minimal reproduction and a fix.
 

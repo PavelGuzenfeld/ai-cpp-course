@@ -16,8 +16,8 @@ The my_pipeline codebase
 demonstrates this problem clearly:
 
 ```bash
-# Current my_pipeline workflow
-cd my_pipeline
+# Typical manual workflow
+cd <your-project>
 colcon build
 source install/setup.bash
 export PYTHONPATH=$PYTHONPATH:$(pwd)/trt
@@ -490,8 +490,7 @@ my_pipeline/
 
 Deployment requires:
 ```bash
-git clone my_pipeline
-cd my_pipeline
+cd <your-project>
 bash install.sh           # Compile C++, copy .so files
 colcon build              # Build ROS/colcon packages
 source install/setup.bash
