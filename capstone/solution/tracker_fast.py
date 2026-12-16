@@ -144,7 +144,7 @@ class FastPreprocessor:
 
 
 # ---------------------------------------------------------------------------
-# 3. FastHistoryBuffer — C++ circular buffer with zero-copy views (Lesson 4)
+# 3. FastHistoryBuffer — C++ circular buffer, latest() returns a copy (Lesson 4)
 # ---------------------------------------------------------------------------
 
 class FastHistoryBuffer:
