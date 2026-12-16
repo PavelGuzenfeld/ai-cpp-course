@@ -104,7 +104,10 @@ print(f"C++ SIMD: {cpp_time:.4f}s")
 ### Measured Results
 
 i7-12700H, g++ 16, Python 3.14, Release build in the course image. Three runs of
-`sum.py`, 1M `int32` elements, 10 iterations; the range is min to max over the runs:
+`sum.py`, 1M `int32` elements, 10 iterations; the range is min to max over the runs.
+A later re-run pinned to a P-core (cpu 6), 5 runs: 0.292 to 0.301 s, 0.0021 to
+0.0025 s and 0.0019 to 0.0021 s. Inside the ranges below, except the C++ upper
+bound, which did not reproduce.
 
 | Method | Time | Speedup vs Python |
 |--------|------|-------------------|
