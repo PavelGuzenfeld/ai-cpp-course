@@ -372,7 +372,7 @@ node                           regime     SOL ms  meas ms  of SOL
 preprocess                     memory      0.548    3.000     18%
 inference                      compute    17.530    9.000    195%
 postprocess                    compute     0.033    1.200      3%
-publish (one sendto per box)   tax         0.036    4.000      1%
+publish (one sendto per box)   tax         0.035    4.000      1%
 ```
 
 Three things to read out of it.
