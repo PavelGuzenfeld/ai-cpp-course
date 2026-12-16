@@ -58,6 +58,7 @@ RUN apt-get update && apt-get install -y software-properties-common wget gnupg \
     automake \
     libtool \
     bc \
+    procps \
     gstreamer1.0-tools \
     gstreamer1.0-plugins-base \
     && update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 60 \
