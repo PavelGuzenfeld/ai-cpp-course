@@ -7,7 +7,10 @@ Tests real-world usage patterns:
   - HistoryView with concurrent-style push/read patterns
 """
 
+import shutil
+import subprocess
 import sys
+from pathlib import Path
 import numpy as np
 import pytest
 
@@ -292,3 +295,46 @@ class TestBenchmarkScript:
     def test_buffer_pool_section_runs_without_error(self):
         assert benchmark_nanobind.BufferPool is not None
         benchmark_nanobind.bench_buffer_pool(iterations=100)
+
+
+NATIVE_MODULES = ["bbox_native", "buffer_pool_native", "history_view_native"]
+CPP_ROW_LABELS = [
+    "4 props x",
+    "iou() x",
+    "boxes x",
+    "acquire/release x",
+    "latest(10) x",
+    "push() x",
+]
+
+
+def run_benchmark_script(workdir, extra_env):
+    for name in ("benchmark_nanobind.py", "bbox_slow.py"):
+        shutil.copy(Path(benchmark_nanobind.__file__).parent / name, workdir)
+    return subprocess.run(
+        [sys.executable, "benchmark_nanobind.py"],
+        cwd=workdir,
+        env={"PATH": "/usr/bin:/bin", **extra_env},
+        capture_output=True,
+        text=True,
+    )
+
+
+@pytest.mark.parametrize("missing", NATIVE_MODULES)
+def test_script_exits_nonzero_naming_missing_native_module(tmp_path, missing):
+    shadow = tmp_path / "shadow"
+    shadow.mkdir()
+    for name in NATIVE_MODULES:
+        if name != missing:
+            shutil.copy(sys.modules[name].__file__, shadow)
+    result = run_benchmark_script(tmp_path, {"PYTHONPATH": str(shadow)})
+    assert result.returncode != 0
+    assert missing in result.stdout + result.stderr
+
+
+def test_script_prints_cpp_row_for_every_section(tmp_path):
+    native_dir = Path(sys.modules["bbox_native"].__file__).parent
+    result = run_benchmark_script(tmp_path, {"PYTHONPATH": str(native_dir)})
+    assert result.returncode == 0
+    for label in CPP_ROW_LABELS:
+        assert label in result.stdout
