@@ -4,7 +4,7 @@ Unit tests for Lesson 4 nanobind modules.
 Tests:
   - BBox: construction, properties, iou, contains_point, edge cases
   - BufferPool: acquire, release, reuse, capacity
-  - HistoryView: push, latest, circular wrap-around, view semantics
+  - HistoryView: push, latest, circular wrap-around, error paths, concurrent push
 """
 
 import sys
