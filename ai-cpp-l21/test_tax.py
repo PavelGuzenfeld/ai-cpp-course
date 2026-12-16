@@ -8,6 +8,7 @@ inverts is a real finding rather than jitter.
 """
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -157,3 +158,20 @@ class TestFileWarmUpPaths:
     def test_negative_lead_is_rejected(self, tmp_path):
         with pytest.raises(ValueError):
             tax_bench.file_first_touch(str(tmp_path / "f"), SMALL, "willneed", -1)
+
+
+class TestPrintedTablePrecision:
+    CROSSING_ROW = re.compile(r"^(?P<label>\S.*?)\s+\d+\.(?P<decimals>\d+)$")
+
+    def test_crossing_rows_print_two_decimals_so_24_and_26_ns_differ(self, monkeypatch, capsys):
+        import measure_tax
+
+        monkeypatch.setattr(measure_tax, "prefault_rows", lambda: [])
+        measure_tax.main()
+        rows = {}
+        for line in capsys.readouterr().out.splitlines():
+            match = self.CROSSING_ROW.match(line)
+            if match:
+                rows[match["label"]] = match["decimals"]
+        assert len(rows["mutex lock+unlock, uncontended"]) == 2
+        assert len(rows["syscall floor (getpid)"]) == 2

@@ -42,7 +42,7 @@ int main() {
 
   auto t1 = std::chrono::steady_clock::now();
   auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
-  std::printf("total = %g  time_per_iter = %.2f ns\n",
+  std::printf("total = %g  time_per_iter = %.3f ns\n",
               double(s), double(ns) / (REPEAT * N));
   return 0;
 }
