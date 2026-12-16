@@ -1,0 +1,204 @@
+"""Lesson 22 lab: pin, inspect, schedule and measure. Run with no arguments for help."""
+
+import argparse
+import math
+import os
+import platform
+import resource
+import sys
+
+from cpu_topology import core_label, core_types, power_state
+
+try:
+    import sched_native as sn
+except ImportError:
+    sys.exit("sched_native not built: colcon build --packages-select nanobind-l22 && source install/setup.bash")
+
+
+def fail(message):
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+
+def percentile(sorted_values, q):
+    return sorted_values[max(0, math.ceil(q * len(sorted_values)) - 1)]
+
+
+def p50_p99_max_us(values_ns):
+    ordered = sorted(values_ns)
+    return [v / 1000 for v in (percentile(ordered, 0.50), percentile(ordered, 0.99), ordered[-1])]
+
+
+def format_cpus(cpus):
+    return ",".join(str(c) for c in cpus)
+
+
+def print_context():
+    state = power_state()
+    print(f"kernel {platform.release()}, python {platform.python_version()}, cpus allowed {format_cpus(sorted(os.sched_getaffinity(0)))}")
+    print("power: " + ", ".join(f"{k} {v}" for k, v in state.items()))
+
+
+def default_cpu(types, kind):
+    allowed = sorted(os.sched_getaffinity(0))
+    if types is None:
+        return allowed[-1]
+    candidates = [c for c in types[kind] if c in allowed]
+    if not candidates:
+        fail(f"no {kind}-core in this process's affinity mask")
+    return candidates[len(candidates) // 2]
+
+
+def cmd_topology(_args):
+    types = core_types()
+    if types is None:
+        print("not a hybrid part: no /sys/devices/cpu_atom")
+    else:
+        print(f"P-cores: {format_cpus(types['P'])} ({len(types['P'])} logical cpus)")
+        print(f"E-cores: {format_cpus(types['E'])} ({len(types['E'])} logical cpus)")
+    print_context()
+
+
+def cmd_pin(args):
+    try:
+        err, ran_on = sn.pinned_thread_cpu(args.cpu)
+    except ValueError as e:
+        fail(f"pin to cpu {args.cpu} refused: {e}")
+    if err:
+        fail(f"pin to cpu {args.cpu} failed: {os.strerror(err)}")
+    print(f"pinned thread ran on cpu {ran_on} ({core_label(ran_on, core_types())})")
+
+
+def cmd_fifo(args):
+    err, policy, priority = sn.fifo_thread(args.priority)
+    if err:
+        fail(f"SCHED_FIFO refused: {os.strerror(err)}. Needs CAP_SYS_NICE "
+             "(docker run --cap-add=SYS_NICE) or a nonzero RLIMIT_RTPRIO (ulimit -r).")
+    if policy != os.SCHED_FIFO:
+        fail(f"SCHED_FIFO granted but the thread reports policy {policy}")
+    print(f"thread runs SCHED_FIFO priority {priority}")
+
+
+def cmd_mlock(_args):
+    err = sn.lock_all_memory()
+    if err:
+        limit = resource.getrlimit(resource.RLIMIT_MEMLOCK)[0]
+        fail(f"mlockall refused: {os.strerror(err)}. memlock limit is {limit // 1024} KiB; "
+             "run with docker run --ulimit memlock=-1 (or grant CAP_IPC_LOCK).")
+    status = open("/proc/self/status").read().splitlines()
+    print("mlockall granted: " + next(line for line in status if line.startswith("VmLck:")).replace("\t", " "))
+
+
+def print_table(header, rows):
+    print("| " + " | ".join(header) + " |")
+    print("|" + "---|" * len(header))
+    for row in rows:
+        print("| " + " | ".join(row) + " |")
+
+
+def range_text(values):
+    return f"{min(values):.1f}-{max(values):.1f}"
+
+
+def print_summary(results):
+    print()
+    rows = []
+    for label, (cpu_text, type_text, stats) in results.items():
+        rows.append([label, cpu_text, type_text] + [range_text([s[i] for s in stats]) for i in range(3)])
+    print_table(["config", "cpu", "core type", "p50 µs range", "p99 µs range", "max µs range"], rows)
+
+
+def cmd_cores(args):
+    types = core_types()
+    print_context()
+    print(f"workload: {args.iters} dependent xorshift steps, {args.runs} runs per repeat, {args.warmup_ms} ms warm-up")
+    if types is None:
+        configs = [("pinned", default_cpu(None, "P")), ("unpinned", sn.UNPINNED)]
+    else:
+        configs = [("pinned P", args.p_cpu if args.p_cpu is not None else default_cpu(types, "P")),
+                   ("pinned E", args.e_cpu if args.e_cpu is not None else default_cpu(types, "E")),
+                   ("unpinned", sn.UNPINNED)]
+    results = {}
+    rows = []
+    for repeat in range(1, args.repeats + 1):
+        for label, cpu in configs:
+            err, elapsed, ran_on = sn.workload_ns(cpu, args.runs, args.iters, args.warmup_ms)
+            if err:
+                fail(f"{label} on cpu {cpu} failed: {os.strerror(err)}")
+            if cpu == sn.UNPINNED:
+                cpu_text = "any"
+                shares = {}
+                for c in ran_on:
+                    shares[core_label(c, types)] = shares.get(core_label(c, types), 0) + 1
+                type_text = ", ".join(f"{k} {100 * n / len(ran_on):.0f}%" for k, n in sorted(shares.items()))
+            else:
+                cpu_text, type_text = str(cpu), core_label(cpu, types)
+            stats = p50_p99_max_us(elapsed)
+            results.setdefault(label, (cpu_text, type_text, []))[2].append(stats)
+            rows.append([label, cpu_text, type_text, str(repeat)] + [f"{v:.1f}" for v in stats])
+    print_table(["config", "cpu", "core type", "repeat", "p50 µs", "p99 µs", "max µs"], rows)
+    print_summary(results)
+
+
+def cmd_wakeup(args):
+    types = core_types()
+    cpu = args.cpu if args.cpu is not None else default_cpu(types, "P")
+    print_context()
+    print(f"timed thread and {args.hogs} busy SCHED_OTHER hog thread(s) all pinned to cpu {cpu} "
+          f"({core_label(cpu, types)}); period {args.period_us} µs, {args.samples} samples per repeat")
+    load = f"{args.hogs} hog" + ("s" if args.hogs != 1 else "")
+    configs = [("SCHED_OTHER, idle", sn.NOT_FIFO, 0), (f"SCHED_OTHER, {load}", sn.NOT_FIFO, args.hogs)]
+    err, _, _ = sn.fifo_thread(args.fifo_priority)
+    if err:
+        print(f"real-time rows skipped: {os.strerror(err)} (needs CAP_SYS_NICE)", file=sys.stderr)
+    else:
+        configs += [(f"SCHED_FIFO {args.fifo_priority}, idle", args.fifo_priority, 0),
+                    (f"SCHED_FIFO {args.fifo_priority}, {load}", args.fifo_priority, args.hogs)]
+    results = {}
+    rows = []
+    for repeat in range(1, args.repeats + 1):
+        for label, priority, hogs in configs:
+            err, lateness = sn.wakeup_lateness_ns(cpu, args.period_us * 1000, args.samples, priority, hogs)
+            if err:
+                fail(f"{label} on cpu {cpu} failed: {os.strerror(err)}")
+            stats = p50_p99_max_us(lateness)
+            results.setdefault(label, (str(cpu), core_label(cpu, types), []))[2].append(stats)
+            rows.append([label, str(cpu), core_label(cpu, types), str(repeat)] + [f"{v:.1f}" for v in stats])
+    print("wake-up lateness, µs past the absolute deadline:")
+    print_table(["config", "cpu", "core type", "repeat", "p50 µs", "p99 µs", "max µs"], rows)
+    print_summary(results)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(required=True)
+    sub.add_parser("topology", help="P/E split and power state").set_defaults(run=cmd_topology)
+    pin = sub.add_parser("pin", help="pin a std::thread by native handle, report where it ran")
+    pin.add_argument("--cpu", type=int, required=True)
+    pin.set_defaults(run=cmd_pin)
+    fifo = sub.add_parser("fifo", help="request SCHED_FIFO for a thread")
+    fifo.add_argument("--priority", type=int, default=10)
+    fifo.set_defaults(run=cmd_fifo)
+    sub.add_parser("mlock", help="mlockall(MCL_CURRENT | MCL_FUTURE)").set_defaults(run=cmd_mlock)
+    cores = sub.add_parser("cores", help="fixed workload pinned to a P-core, an E-core, and unpinned")
+    cores.add_argument("--runs", type=int, default=2000)
+    cores.add_argument("--repeats", type=int, default=3)
+    cores.add_argument("--iters", type=int, default=100_000)
+    cores.add_argument("--warmup-ms", type=int, default=200)
+    cores.add_argument("--p-cpu", type=int)
+    cores.add_argument("--e-cpu", type=int)
+    cores.set_defaults(run=cmd_cores)
+    wakeup = sub.add_parser("wakeup", help="periodic wake-up lateness, SCHED_OTHER vs SCHED_FIFO, under load")
+    wakeup.add_argument("--cpu", type=int)
+    wakeup.add_argument("--period-us", type=int, default=1000)
+    wakeup.add_argument("--samples", type=int, default=2000)
+    wakeup.add_argument("--repeats", type=int, default=3)
+    wakeup.add_argument("--hogs", type=int, default=2)
+    wakeup.add_argument("--fifo-priority", type=int, default=80)
+    wakeup.set_defaults(run=cmd_wakeup)
+    args = parser.parse_args()
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

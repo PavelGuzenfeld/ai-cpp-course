@@ -238,9 +238,13 @@ duplicating:
 | 1.5 contention | [L7](../ai-cpp-l7/) stream probe, [L7J](../ai-cpp-l7j/) engine sweep |
 | 1.8 tax | this lesson, `measure_tax.py` |
 
+Step 1.6, the scheduling substrate, is partly measured in
+[L22](../ai-cpp-l22/): timer wake jitter and the effect of pinning, on x86
+only. Its context-switch and core-to-core rows are still open.
+
 Still unmeasured, and left as template sections to fill rather than shipped
-benchmarks: 1.3 handoff matrix, 1.4 isolated per-unit throughput, 1.6
-scheduling substrate, 1.7 power and thermal. Shipping seven half-working
+benchmarks: 1.3 handoff matrix, 1.4 isolated per-unit throughput, 1.7 power
+and thermal. Shipping seven half-working
 benchmarks would violate this lesson's own `method:` rule on its first page.
 
 From Part 2, step 10 — **gating merges on the budget** — is not implemented
