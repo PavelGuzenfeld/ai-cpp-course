@@ -237,19 +237,19 @@ on its own and harmful in composition.
 The question is which of a neighbour's choices actually reaches you.
 [`stream_contention_probe.cu`](stream_contention_probe.cu) runs two components
 at once — B is latency-sensitive and short, A is a long-running throughput
-stage — and varies only what A does. Measured on an Orin NX (8 SMs), B's
+stage — and varies only what A does. Measured on an Orin NX 16GB Super (8 SMs, JP6.2, 40W, CUDA 12.6, g++ 14.3), B's
 per-call latency over 2000 calls, four runs:
 
 | A's behaviour | B p50 (ms) | B p99 (ms) | B p99 vs alone |
 |---|---|---|---|
-| no neighbour at all | 0.0149 | 0.0177 | — |
-| own stream, `cudaStreamSynchronize` | 0.0148 | 0.0175–0.0214 | ×0.99–1.21 |
-| own stream, `cudaDeviceSynchronize` | 0.0149 | 0.0176–0.0197 | ×0.99–1.12 |
-| **the legacy default stream** | 1.5580 | **1.5667–1.5690** | **×88** |
+| no neighbour at all | 0.0152 | 0.0177–0.0185 | — |
+| own stream, `cudaStreamSynchronize` | 0.0153 | 0.0176–0.0196 | ×0.95–1.11 |
+| own stream, `cudaDeviceSynchronize` | 0.0152 | 0.0179–0.0190 | ×0.97–1.05 |
+| **the legacy default stream** | 1.5649 | **1.5717–1.5779** | **×85–89** |
 
 The result is not the one the folklore predicts. `cudaDeviceSynchronize()` in
 a neighbour is nearly free here — it blocks *A's host thread*, and blocking a
-thread you do not own costs you nothing. What costs 88× is A launching into
+thread you do not own costs you nothing. What costs 85–89× is A launching into
 the legacy default stream, because that stream implicitly synchronises with
 every other blocking stream in the process. A did not call a "device-wide"
 anything; it just failed to create a stream.
@@ -267,7 +267,7 @@ else's p99, and neither team is measuring the pair.
 Note the p50/p99 split: in the default-stream row B's *median* is already
 1.56 ms, so here the tail and the middle move together. Report both anyway —
 contention that only shows in the tail is the common case, and a mean would
-have hidden the 0.0177 → 0.0214 row entirely.
+have hidden the 0.0177 → 0.0196 row entirely.
 
 ### The same bug wearing a library's clothes
 
@@ -465,7 +465,7 @@ python3 ai-cpp-l7/gpu_pipeline_demo.py
 7. Run the CUDA IPC demo: start `cuda_ipc_producer` in one terminal, `cuda_ipc_consumer` in another. Compare the IPC path vs copy-through-CPU numbers
 8. Run `benchmark_cuda_ipc.py` to see the transfer overhead comparison across data sizes
 9. Build and run `stream_contention_probe.cu` on your own device. Do you
-   reproduce the 88× default-stream penalty, and is `cudaDeviceSynchronize`
+   reproduce the 85–89× default-stream penalty, and is `cudaDeviceSynchronize`
    as cheap for you as it is on an Orin NX? Then give A enough blocks to fill
    every SM and re-run: all four rows collapse to the same number. Explain
    why that version of the experiment cannot answer the question, and write
@@ -483,7 +483,7 @@ python3 ai-cpp-l7/gpu_pipeline_demo.py
 - A component measured alone can be harmful in composition, and the damage
   lands in someone else's p99 — so the pair has to be measured, not each half
 - Every component owns a stream: launching into the legacy default stream cost
-  a neighbour 88× on an Orin NX, while a neighbour's `cudaDeviceSynchronize`
+  a neighbour 85–89× on an Orin NX, while a neighbour's `cudaDeviceSynchronize`
   cost it essentially nothing
 - A library call that sets process-global state is a composition hazard; ask
   what a dependency sets that you do not own

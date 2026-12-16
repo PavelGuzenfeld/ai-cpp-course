@@ -27,10 +27,11 @@ neighbours. Your stage has all three. Three results already measured elsewhere
 in this course, each of which would be invisible from a spec sheet:
 
 - [L7](../ai-cpp-l7/): a neighbour launching into the legacy default stream
-  costs the victim **88×** in p99 — and the neighbour's own numbers are
+  costs the victim **85–89×** in p99 — and the neighbour's own numbers are
   unchanged.
-- [L7J](../ai-cpp-l7j/): a 1080p resize is 40% faster on the GPU in isolation
-  and **25% slower** than the VIC once six neighbours are loading the GPU.
+- [L7J](../ai-cpp-l7j/): a 1080p resize is 41% faster on the GPU in isolation
+  and only **5% faster** than the VIC once six neighbours are loading the GPU
+  (25% slower in one run of six).
 - [L6](../ai-cpp-l6/): the random-access cache cliff sits at a different size
   on x86 than on an Orin NX, so a working set tuned to fit L1 on a laptop
   spills to L2 on the target.
@@ -51,7 +52,7 @@ was a median or a mean, at what size, under what load.
 
 **Every row passes a responsiveness check.** Vary the thing the row claims to
 measure and confirm the number moves. This is not paranoia — L6's sequential
-cache lane reads a flat 3.35 ns/access from 4 KB to 256 MB on an Orin NX. It
+cache lane reads a flat 3.3–3.5 ns/access from 4 KB to 256 MB on an Orin NX. It
 does not step when the working set leaves L1, L2, L3, or lands in DRAM,
 because it is bound by the loop rather than by memory. Quoted as a memory
 latency it would be wrong by any amount you like. A number that does not
@@ -78,18 +79,20 @@ pytest ai-cpp-l21/ -v
 Measured, median of 5 runs, ns per crossing, x86 on the P-cores
 (`docker run --cpuset-cpus=0-11`):
 
-| Crossing | x86-64 (i7-12700H) | Orin NX (JP6.2) | ratio |
+| Crossing | x86-64 (i7-12700H) | Orin NX 16GB Super (JP6.2, 40W) | ratio |
 |---|---|---|---|
-| syscall floor (`getpid`) | 107.6 | 304.4 | 2.8× |
-| `clock_gettime`, vDSO | 12.4 | 52.1 | 4.2× |
-| `clock_gettime`, forced syscall | 133.1 | 381.5 | 2.9× |
+| syscall floor (`getpid`) | 107.6 | 305.3 | 2.8× |
+| `clock_gettime`, vDSO | 12.4 | 52.0 | 4.2× |
+| `clock_gettime`, forced syscall | 133.1 | 381.9 | 2.9× |
 | `malloc`+`free`, 64 B | 4.1 | 21.5 | 5.2× |
-| `malloc`+`free`+fault, 1 MiB | 630.8 | 704.8 | 1.1× |
-| mutex lock+unlock, uncontended | 2.6 | 10.8 | 4.2× |
-| pipe round trip, 1 B | 629.8 | 1255.4 | 2.0× |
-| socketpair round trip, 1 B | 939.8 | 2395.4 | 2.5× |
-| **nanobind call, one per item** | **15.7** | **55.8** | 3.6× |
-| **nanobind call, one per batch** | **0.29** | **0.68** | 2.3× |
+| `malloc`+`free`+fault, 1 MiB | 630.8 | 706.5 | 1.1× |
+| mutex lock+unlock, uncontended | 2.6 | 10.9 | 4.2× |
+| pipe round trip, 1 B | 629.8 | 1297.8 | 2.1× |
+| socketpair round trip, 1 B | 939.8 | 2407.4 | 2.6× |
+| **nanobind call, one per item** | **15.7** | **48.1** | 3.1× |
+| **nanobind call, one per batch** | **0.29** | **0.85** | 2.9× |
+
+The Orin column is the median of 5 runs in the course Jetson image (g++ 14.3, Python 3.10.12; the x86 column is g++ 16, Python 3.14, so the nanobind rows also carry the interpreter difference); the nanobind per-item range is 47.9–48.5 ns.
 
 Read four things out of that table.
 
@@ -120,7 +123,7 @@ Add the row before you quote a number.
 
 **The FFI crossing is the one that changes designs.** 15.7 ns per call becomes
 0.29 ns per item when 200000 items go through one call: batching removes
-**98%** of the per-item cost on x86 and **99%** on the Orin. A tracker that
+**98%** of the per-item cost on both x86 and the Orin. A tracker that
 calls into native code once per bounding box and one that calls once per frame
 are not the same program with different constants — they are different
 machines.
@@ -427,7 +430,7 @@ ship: a revision log is only worth anything if a human writes the reason.
   and then shows up as the profile
 - Boundary costs are 2–5× higher on a Jetson than on a laptop, by more than
   the clock ratio, so crossing-heavy designs do not port
-- Batching at an FFI boundary removed 98–99% of the per-item cost: cross less
+- Batching at an FFI boundary removed 98% of the per-item cost: cross less
   often rather than speeding up the work between crossings
 - Report the driving loop's own cost next to any per-call measurement, or the
   number is partly the interpreter
