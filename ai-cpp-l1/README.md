@@ -197,6 +197,58 @@ Key flags:
 4. **Add a pybind11 binding**: Add a `dot_product` function that computes the
    dot product of two vectors using `std::transform_reduce`. Benchmark it.
 
+5. **Read the vectorisation report**: The compiler decides whether a loop
+   becomes SIMD, and the optimisation level is part of that decision. Save a
+   multiply-accumulate loop as `mac.cpp`:
+
+   ```cpp
+   #include <cstddef>
+
+   void mac(float* __restrict acc, const float* __restrict a, const float* __restrict b, std::size_t n)
+   {
+       for (std::size_t i = 0; i < n; ++i)
+           acc[i] += a[i] * b[i];
+   }
+   ```
+
+   Compile it at `-O2` and `-O3` and read which loops the compiler vectorised:
+
+   ```bash
+   g++ -O2 -std=c++20 -c mac.cpp -o /dev/null -fopt-info-vec-optimized
+   g++ -O3 -std=c++20 -c mac.cpp -o /dev/null -fopt-info-vec-optimized
+   clang++ -O2 -std=c++20 -c mac.cpp -o /dev/null -Rpass=loop-vectorize
+   clang++ -O3 -std=c++20 -c mac.cpp -o /dev/null -Rpass=loop-vectorize
+   ```
+
+   GCC prints a line per vectorised loop and nothing when it vectorised none.
+   Run `g++ --version` first and write down what you expect for your version.
+   What to expect:
+
+   | Compiler | `-O2` | `-O3` |
+   |----------|-------|-------|
+   | GCC 11 | no loop vectorised | vectorised |
+   | GCC 12 and 13 | no loop vectorised for this loop: `-O2` enables vectorisation with the `very-cheap` cost model, which skips loops whose trip count `n` is unknown | vectorised |
+   | GCC 16 | vectorised | vectorised, plus a vectorised epilogue |
+   | clang | vectorised | vectorised |
+
+   Then add `-ftree-vectorize` (GCC 11) or `-fvect-cost-model=dynamic`
+   (GCC 12 and 13) to the `-O2` line and watch the report change. The loop did
+   not become unvectorisable. The default policy for that level changed.
+
+   Why the toolchain matters: the report is the first thing to read when a
+   throughput number looks low. A benchmark built at `-O2` on a GCC 11 or 12
+   toolchain can be running the scalar loop while the code and the CPU are
+   fine.
+
+   On NEON the same reading applies. NEON registers are 128 bits, so a
+   `float` loop gets 4 lanes, against 8 on AVX2 and 16 on AVX-512. The
+   [Jetson notes](../course/jetson/) say what to check on that target; the
+   `-O2` result on JetPack 6's stock g++ 11.4 is expected to match the GCC 11
+   row. Reported on an Orin NX with g++ 11.4 and not measured in
+   this repo: a sustained-throughput row read about 2.7x low at `-O2` until
+   the benchmark moved to `-O3`. xsimd batches compile to NEON unchanged, and
+   whether SVE on the Cortex-A78AE helps was not verified.
+
 ## What You Learned
 
 - C++ stores data contiguously in memory (cache-friendly)
