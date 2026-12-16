@@ -5,6 +5,7 @@ import json
 import os
 import pathlib
 import platform
+import shutil
 import subprocess
 import sys
 
@@ -47,15 +48,21 @@ def sequence_benchmark(tmp_path, values):
 
 
 class TestConfigurationRecord:
-    def test_config_prints_compiler_python_libc_kernel_and_pinning(self):
-        result = harness("config", "--cpu", ANY_CPU, "--artifact", sys.executable)
+    @pytest.mark.skipif(shutil.which("g++") is None, reason="no g++ to build an artifact with")
+    def test_config_prints_compiler_python_libc_kernel_and_pinning(self, tmp_path):
+        artifact = tmp_path / "artifact"
+        source = tmp_path / "artifact.cpp"
+        source.write_text("int main() {}\n")
+        subprocess.run(["g++", str(source), "-o", str(artifact)], check=True)
+        gcc_version = subprocess.run(["g++", "-dumpfullversion"], capture_output=True, text=True).stdout.strip()
+        result = harness("config", "--cpu", ANY_CPU, "--artifact", str(artifact))
         assert result.returncode == 0, result.stderr
         lines = dict(line.split(": ", 1) for line in result.stdout.splitlines() if ": " in line)
         assert lines["python"] == platform.python_version()
         assert lines["kernel"] == f"{platform.release()} (the host's: no image changes it)"
         assert lines["libc"] == " ".join(platform.libc_ver())
         assert lines["pinning"].startswith(f"cpu {ANY_CPU} ")
-        assert "compiler" in lines
+        assert lines["compiler"].startswith("GCC: (") and gcc_version in lines["compiler"]
 
     def test_the_compiler_comes_from_the_artifact_so_a_file_without_one_says_unknown(self, tmp_path):
         text_file = tmp_path / "not_elf.txt"
@@ -119,6 +126,17 @@ class TestRunRecordsSamples:
         assert record["label"] == "new"
         assert record["metrics"] == {"copy 1080p, ms": [1.0, 4.0, 2.0, 3.0, 9.0]}
         assert record["config"]["kernel"] == platform.release()
+
+    def test_a_second_run_appends_its_record_instead_of_replacing_the_first(self, tmp_path):
+        bench = sequence_benchmark(tmp_path, [1.0, 2.0, 3.0, 4.0])
+        out = tmp_path / "results.json"
+        for label in ("old", "old again"):
+            result = harness("run", "--cpu", ANY_CPU, "--loadavg", str(loadavg_file(tmp_path, "0.20")),
+                             "--label", label, "--out", str(out), "--repeats", "1", "--warmup", "1",
+                             "--metric", "copy 1080p, ms", "--", sys.executable, str(bench))
+            assert result.returncode == 0, result.stderr
+        records = json.loads(out.read_text())
+        assert [(r["label"], r["metrics"]["copy 1080p, ms"]) for r in records] == [("old", [2.0]), ("old again", [4.0])]
 
     def test_a_metric_missing_from_the_output_fails_and_names_it(self, tmp_path):
         bench = sequence_benchmark(tmp_path, [1.0] * 6)

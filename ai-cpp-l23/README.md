@@ -29,8 +29,8 @@ changed measurement:
 4. **Say what you could not vary.** Here that is the kernel.
 
 Then it applies the method to five of the rows above. Two vanish, one is not
-distinguishable from drift, one is the compiler, and one moves with the Python
-side and stays unattributed.
+distinguishable from drift, one is the compiler, and one (mutex) moves only
+inside the Python module and is not proven.
 
 ## The machine and the two configurations
 
@@ -40,7 +40,7 @@ side and stays unattributed.
 | Power | on AC, `intel_pstate` active, governor `powersave`, EPP `balance_performance`, `no_turbo` 0. Read from sysfs, not changed |
 | Kernel | 7.0.0-48-generic, for **both** images |
 | Old image | `ai-cpp-course:u2204`, from [`course/legacy/Dockerfile.ubuntu2204`](../course/legacy/Dockerfile.ubuntu2204): Ubuntu 22.04.5, g++ 13.4.0 (also g++ 11, clang 19), Python 3.10.12, glibc 2.35 |
-| New image | `ai-cpp-course:full-run`, built from the course `Dockerfile`: Ubuntu 26.04.1, g++ 16.0.1 and 15.2.0, clang 23, Python 3.14.4, glibc 2.43 |
+| New image | `ai-cpp-course:full-run`, a local Ubuntu 26.04 build of the course image (`ab.sh` defaults to `ai-cpp-course`, the tag the root README builds; pass `NEW_IMAGE=` for another): Ubuntu 26.04.1, g++ 16.0.1 and 15.2.0, clang 23, Python 3.14.4, glibc 2.43 |
 | Pinning | `docker run --cpuset-cpus=6` and the harness's `--cpu 6` (P-core); `16` for the E-core rows |
 | Load | 1-minute load average 0.69-0.94 at every gate, no other container running |
 | Repeats | 7 per row, after 1 discarded warm-up run |
@@ -55,6 +55,7 @@ From the repository root, on the host (Docker is the only thing it needs):
 
 ```bash
 docker build -f course/legacy/Dockerfile.ubuntu2204 -t ai-cpp-course:u2204 .
+docker build -t ai-cpp-course -f Dockerfile .
 bash ai-cpp-l23/ab.sh build      # every artifact, both images, into build/l23
 bash ai-cpp-l23/ab.sh measure    # about 3 minutes on a quiet machine
 bash ai-cpp-l23/ab.sh report
@@ -179,7 +180,7 @@ already the median of 5 calls inside the script.
 | `malloc`+`free`+fault, 1 MiB | 602.4 (589.8-640.1) | 617.1 (602.4-673.9) | 612.6 (605.2-626.7) | 605.3 (590.9-681.3) | not distinguishable |
 | pipe round trip, 1 B | 618.7 (614.7-631.6) | 628.0 (625.3-668.1) | 624.3 (621.1-643.5) | 622.3 (618.8-707.4) | not distinguishable |
 | socketpair round trip, 1 B | 907.1 (901.8-916.0) | 954.5 (946.4-984.1) | 938.2 (928.3-963.4) | 932.5 (919.4-1036.2) | slower, **but old vs old again is "slower" too** |
-| mutex lock+unlock | 2.4 (2.4-2.4) | 2.6 (2.6-3.9) | 2.6 (2.6-2.6) | 2.4 (2.3-2.7) | slower |
+| mutex lock+unlock | 2.4 (2.4-2.4) | 2.6 (2.6-3.9) | 2.6 (2.6-2.6) | 2.4 (2.3-2.7) | slower, **but old again overlaps new** |
 | `malloc`+`free`, 64 B | 5.8 (5.6-5.8) | 4.0 (4.0-4.1) | 4.0 (4.0-4.2) | 5.8 (5.6-9.4) | faster |
 
 ns. Same rows through a standalone copy of the loops ([tax_probe.cpp](tax_probe.cpp)),
@@ -213,14 +214,18 @@ step.
 machine code drops from 5.8 to 4.1 ns when it runs on glibc 2.43. The
 compiler does not move it (g++-16 is 4.1 too).
 
-**mutex: not the compiler, not libc; not isolated.** In the module, 2.4 against
-2.6 survives repeats. In the probe, compiled with the same compilers and run
-on the same libcs, it is 2.4 everywhere. What the probe does not have is the
-process around the loop: Python 3.14 and nanobind. That is the interpreter
-row of the matrix, the one variable that cannot be moved alone. 0.2 ns is
-also about one cycle at P-core clocks, and code alignment can move a number
-that size. Say "moves with the Python side", not "Python 3.14 made mutexes
-slower".
+**mutex: not proven, and not the loop.** In the module the medians hold:
+2.3-2.4 old against 2.6 new in all eight rows of both runs. The ranges do not:
+old again (2.3-2.7) touches new g++-16 (2.6-2.6), and the first old row of
+the earlier run (2.3-3.2) does too. By the rule this lesson uses, that is not
+distinguishable. What we can say: the loop is not the cause. `objdump -d` of
+`mutex_uncontended_ns` in the g++-13 and g++-16 modules shows the same loop,
+a call to `pthread_mutex_lock@plt`, a test, a call to `pthread_mutex_unlock@plt`.
+The probe, compiled with the same compilers and run on the same libcs, is 2.4
+everywhere. What the probe does not have is the process around the loop:
+Python 3.14 and nanobind, the one variable these images cannot move alone.
+0.2 ns is also about one cycle at P-core clocks, small enough for code
+alignment to move. Not isolated.
 
 ### L6 sequential access
 
@@ -264,8 +269,8 @@ memory.
 
 And the ticket's "0.4-0.7 ns before" matches neither old row here (0.22-0.31
 P, 0.29-0.43 E). The old table came from `run_cache_benchmark(iterations=5)`,
-unpinned; this used fixed iteration counts. A different call is a different
-measurement.
+unpinned; this used fixed iteration counts. Not reproduced; the cause was not
+measured.
 
 ### L12: does `-O3 -march=x86-64-v3` lose to `-O2`?
 
@@ -296,6 +301,11 @@ them.
 - **L7 pageable 16 MB round trip.** Needs the GPU; not measured in this lesson.
 - **L16's 1080p copy** (11.1 to 4.16 ms, an improvement). Not re-measured.
 - **The kernel**, for any row. See Part 2.
+- **Matrix rows not run:** clang modules, g++-13 against clang++-19 as
+  modules, and a binary P-core against E-core. `matrix` lists what the images
+  allow, not what was measured.
+- The E-core L6 rows run the module built on the P-core (`-march=native` reads
+  the core it compiles on, see Part 1).
 
 ## Part 4: The procedure
 
@@ -323,7 +333,7 @@ them.
 - That a row regressed, when the old configuration measured twice disagrees
   with itself (socketpair).
 - That Python 3.14 made something slower. It never moves alone in these
-  images (mutex).
+  images, and the mutex row is not even distinguishable.
 - That an old number from another kernel is reproducible. The page-fault and
   pipe rows agree today; the kernel they were measured on is gone.
 - Anything about the original image. This one was rebuilt with re-chosen pins.
@@ -342,7 +352,7 @@ them.
   module cannot cross images
 - Of five ticket regressions, two vanished pinned on one kernel, one could
   not be told from drift, one was the compiler (g++-16's read-modify-write on
-  a `volatile`, 7× on a P-core only), one moves with the Python side
+  a `volatile`, 7× on a P-core only), and the mutex row is not proven
 - The 64 B `malloc` speedup is glibc 2.43, isolated
 
 ## Exercises

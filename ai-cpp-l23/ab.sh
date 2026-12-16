@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${OUT:-build/l23}
 OLD_IMAGE=${OLD_IMAGE:-ai-cpp-course:u2204}
-NEW_IMAGE=${NEW_IMAGE:-ai-cpp-course:full-run}
+NEW_IMAGE=${NEW_IMAGE:-ai-cpp-course}
 P_CPU=${P_CPU:-6}
 E_CPU=${E_CPU:-16}
 REPEATS=${REPEATS:-7}
