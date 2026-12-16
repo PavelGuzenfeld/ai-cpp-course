@@ -15,13 +15,13 @@ find_package(nanobind CONFIG REQUIRED HINTS /usr/local/nanobind/cmake)
 include_directories(SYSTEM /usr/local/nanobind/include)
 
 # --- BoundingBox module ---
-nanobind_add_module(bbox_native NB_STATIC bbox_native.cpp)
+nanobind_add_module(bbox_native NB_STATIC FREE_THREADED bbox_native.cpp)
 set_target_properties(bbox_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS bbox_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
 
 # --- Buffer Pool module ---
-nanobind_add_module(buffer_pool_native NB_STATIC buffer_pool_native.cpp)
+nanobind_add_module(buffer_pool_native NB_STATIC FREE_THREADED buffer_pool_native.cpp)
 set_target_properties(buffer_pool_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS buffer_pool_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)

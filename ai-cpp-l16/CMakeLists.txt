@@ -15,7 +15,7 @@ find_package(nanobind CONFIG REQUIRED HINTS /usr/local/nanobind/cmake)
 include_directories(SYSTEM /usr/local/nanobind/include)
 
 # --- IPC module: shared memory + SCM_RIGHTS fd passing ---
-nanobind_add_module(ipc_native NB_STATIC ipc_native.cpp)
+nanobind_add_module(ipc_native NB_STATIC FREE_THREADED ipc_native.cpp)
 set_target_properties(ipc_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS ipc_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)

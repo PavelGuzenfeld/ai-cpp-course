@@ -24,7 +24,7 @@ if(ENABLE_SANITIZERS)
 endif()
 
 # --- safe_views module ---
-nanobind_add_module(safe_views NB_STATIC safe_views.cpp)
+nanobind_add_module(safe_views NB_STATIC FREE_THREADED safe_views.cpp)
 set_target_properties(safe_views PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS safe_views
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)

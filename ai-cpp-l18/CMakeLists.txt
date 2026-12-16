@@ -31,13 +31,13 @@ if(ENABLE_TSAN)
 endif()
 
 # --- filter_native: box_blur + threshold_mask ---
-nanobind_add_module(filter_native NB_STATIC filter_native.cpp)
+nanobind_add_module(filter_native NB_STATIC FREE_THREADED filter_native.cpp)
 set_target_properties(filter_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS filter_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
 
 # --- record_parser_native: bounds-checked wire-format parser ---
-nanobind_add_module(record_parser_native NB_STATIC record_parser_native.cpp)
+nanobind_add_module(record_parser_native NB_STATIC FREE_THREADED record_parser_native.cpp)
 set_target_properties(record_parser_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS record_parser_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
