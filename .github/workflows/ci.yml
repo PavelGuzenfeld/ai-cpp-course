@@ -10,10 +10,10 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
@@ -49,7 +49,7 @@ jobs:
   version-check:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Verify VERSION file
         run: |
@@ -68,16 +68,20 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [lint, version-check]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
+      - name: Month stamp for the buildkit image cache
+        id: month
+        run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
       - name: Cache buildkit image
         id: buildkit-image
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/buildkit-image.tar
-          key: buildkit-image-buildx-stable-1
+          key: buildkit-image-buildx-stable-1-${{ steps.month.outputs.value }}
 
       - name: Load buildkit image from cache
         if: steps.buildkit-image.outputs.cache-hit == 'true'
@@ -90,7 +94,7 @@ jobs:
           docker save -o /tmp/buildkit-image.tar mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
           buildkitd-config-inline: |
@@ -98,7 +102,7 @@ jobs:
               mirrors = ["mirror.gcr.io"]
 
       - name: Cache Docker layers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/.buildx-cache
           key: docker-buildx-${{ hashFiles('Dockerfile') }}
@@ -106,7 +110,7 @@ jobs:
             docker-buildx-
 
       - name: Build Docker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
@@ -129,7 +133,7 @@ jobs:
       # Caches from the default branch are readable by every PR branch, so
       # main's runs are what keep this warm; a PR's own cache evaporates.
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/ccache
           key: ccache-${{ github.sha }}
@@ -301,10 +305,20 @@ jobs:
             bash -c "cd /workspace && pip3 install pytest numpy -q && \
               python3 tests/validate_evidence.py"
 
+      - name: Cache uv and Python 3.14t
+        uses: actions/cache@v6
+        with:
+          path: /tmp/uv
+          key: uv-3.14t-${{ hashFiles('Dockerfile') }}
+          restore-keys: |
+            uv-3.14t-
+
       - name: Run FREE_THREADED declaration test on 3.14t
         run: |
-          docker run --rm -v $(pwd):/workspace -v /tmp/ccache:/ccache \
-            -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=500M ai-cpp-course:ci \
+          mkdir -p /tmp/uv
+          docker run --rm -v $(pwd):/workspace -v /tmp/ccache:/ccache -v /tmp/uv:/uv \
+            -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=500M \
+            -e UV_CACHE_DIR=/uv/cache -e UV_PYTHON_INSTALL_DIR=/uv/python ai-cpp-course:ci \
             bash -c "cd /workspace && pip3 install uv -q && \
               uv python install 3.14t && \
               uv venv --python 3.14t /opt/ft && \
@@ -319,6 +333,10 @@ jobs:
               if [ \$status -ne 0 ]; then exit \$status; fi; \
               if grep -qi skipped /tmp/ft.log; then echo 'ERROR: a free-threaded test skipped on 3.14t'; exit 1; fi"
 
+      - name: Make uv cache readable by the cache action
+        if: always()
+        run: sudo chown -R $(id -u):$(id -g) /tmp/uv
+
   tag-and-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -326,7 +344,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -353,7 +371,7 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.check.outputs.should_release == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: "v${{ steps.check.outputs.version }}"
           generate_release_notes: true
