@@ -614,7 +614,9 @@ course's stand-in cycle time):
 | Platform | median | p99 | within 2 ms budget |
 |---|---|---|---|
 | x86 (Docker, no GPU) | 0.07 ms | 0.08 ms | yes |
-| Orin NX / JP6 (R36.4.3) | 0.34 ms | 0.38 ms | yes |
+| Orin NX 16GB Super / JP6.2 (R36.4.3), 40W | 0.34 ms | 0.37 ms | yes |
+
+Orin row: median of 5 runs of `learned_vs_classical.py` in the course Jetson image (g++ 14.3, Python 3.10.12); median 0.341–0.345 ms, p99 0.371–0.395 ms.
 
 The budget argument holds on the target hardware too, not just x86 — the
 Jetson is slower per step but the margin to the 2 ms budget is still wide.
