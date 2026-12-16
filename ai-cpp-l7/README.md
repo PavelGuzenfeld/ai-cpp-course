@@ -403,7 +403,7 @@ Measured on NVIDIA GeForce RTX 3060 Laptop GPU:
 | 16 MB | ~0.05 ms | 3.0 ms | 6.0 ms |
 | 64 MB | ~0.05 ms | 12.0 ms | 28.4 ms |
 
-CUDA IPC is effectively free — once the handle is opened, the pointer works like any device pointer. For 4MB the IPC demo measured a **16x speedup** over the copy-through-CPU path. For larger data the gap widens further since IPC cost stays constant.
+CUDA IPC is effectively free — once the handle is opened, the pointer works like any device pointer. For 4MB the table gives about **15x** over the pinned copy path (0.77 ms / 0.05 ms). For larger data the gap widens further since IPC cost stays constant.
 
 ### When to Use CUDA IPC
 
