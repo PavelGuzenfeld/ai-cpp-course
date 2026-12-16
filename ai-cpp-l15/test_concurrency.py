@@ -8,7 +8,10 @@ Tests:
 """
 
 import sys
+import sysconfig
 import threading
+
+import pytest
 
 sys.path.insert(0, ".")
 
@@ -48,6 +51,19 @@ def _count_background_progress_during(release_gil):
     return counter[0]
 
 
+GIL_OFF = not sys._is_gil_enabled()
+
+
+@pytest.mark.skipif(
+    not sysconfig.get_config_var("Py_GIL_DISABLED"),
+    reason="needs a free-threaded interpreter",
+)
+class TestFreeThreadingDeclaration:
+    def test_importing_the_module_leaves_the_gil_off(self):
+        assert GIL_OFF
+
+
+@pytest.mark.skipif(GIL_OFF, reason="a GIL-less interpreter has no GIL to release")
 class TestGilRelease:
     def test_releasing_the_gil_lets_the_background_thread_run_far_more(self):
         held = _count_background_progress_during(release_gil=False)
@@ -59,3 +75,12 @@ class TestGilRelease:
         # itself, so it must be a large multiple of the held case. 5x
         # clears that tail's contribution with margin on any reasonable box.
         assert released > 5 * held
+
+
+@pytest.mark.skipif(not GIL_OFF, reason="needs the GIL off")
+class TestGilReleaseWithoutGil:
+    def test_holding_the_gil_flag_changes_nothing_for_the_background_thread(self):
+        held = _count_background_progress_during(release_gil=False)
+        released = _count_background_progress_during(release_gil=True)
+
+        assert 0.5 < released / held < 2
