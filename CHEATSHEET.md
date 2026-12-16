@@ -9,7 +9,7 @@ L3 cache:    20 ns    8-32 MB
 RAM:        100 ns    16-64 GB     ← ~100x slower than L1
 SSD:    100,000 ns    TB
 PCIe:              12 GB/s         ← GPU transfer bottleneck
-GPU mem:          900 GB/s         ← 75x the bandwidth of PCIe
+GPU mem:          936 GB/s         ← ~78x the bandwidth of PCIe
 ```
 
 ## Python Optimization Patterns

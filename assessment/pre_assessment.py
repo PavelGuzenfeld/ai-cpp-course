@@ -131,7 +131,7 @@ QUESTIONS = [
             "D) Python interpreter overhead",
         ],
         "answer": "C",
-        "explanation": "GPU memory bandwidth is ~900 GB/s. PCIe is ~12 GB/s. Every CPU↔GPU transfer is 75x slower than GPU memory access.",
+        "explanation": "GPU memory bandwidth is ~936 GB/s. PCIe is ~12 GB/s. Every CPU↔GPU transfer is 78x slower than GPU memory access.",
     },
     # --- Profiling ---
     {
