@@ -231,6 +231,24 @@ perf stat ./my_program
 # Shows: cycles, instructions, cache-misses, branch-misses
 ```
 
+### `python -X perf` + `perf record` (Python 3.12+)
+
+CPython's perf trampoline names Python frames in `perf record` output, so one
+profile shows Python and C++ extension frames together.
+
+```bash
+perf record -F 999 -g -- python -X perf my_script.py
+perf report
+```
+
+`perf` is not installed in `ai-cpp-course:latest` (Python 3.14.4), so the
+`record` and `report` output is unmeasured here. What was measured in the image:
+`python -X perf -c 'import sys; print(sys.is_stack_trampoline_active())'` prints
+`True`, and without the flag it prints `False`.
+
+`profiling.sampling` is a sampling profiler in the stdlib from Python 3.15. It is
+not in the course image yet.
+
 ### [nsys](https://developer.nvidia.com/nsight-systems) (NVIDIA Nsight Systems)
 
 GPU profiler. Shows CPU/GPU timeline, kernel launches, memory transfers, synchronization.
