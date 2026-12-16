@@ -39,11 +39,11 @@
 ## Q5: When `HistoryNP.latest()` calls `.copy()` on every invocation, what waste does it introduce?
 
 - a) It corrupts the original data
-- b) It allocates a new array and copies all data on every call, even when the caller only needs a read-only view of the same frame
+- b) It allocates and fills a new array on every call, adding a malloc and a memcpy per frame
 - c) It converts the data to a different type
 - d) It moves the data from CPU to GPU
 
-**Answer: b)** Calling `.copy()` allocates a fresh numpy array and copies the entire slice each time. If the caller uses the data immediately and does not need it to survive past the current frame, a zero-copy view (slice without `.copy()`) is sufficient and free.
+**Answer: b)** Calling `.copy()` allocates a fresh numpy array and copies the entire slice each time. A slice without `.copy()` skips that work, but it is a view into the ring buffer, and the next `push()` overwrites the rows it points at. The copy is the price of a result that stays valid after the next push, so a view is not free here.
 
 ## Q6: How does nanobind handle a C++ `std::invalid_argument` exception thrown during a bound function call?
 
