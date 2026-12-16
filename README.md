@@ -39,11 +39,12 @@ Real-world examples drawn from my_pipeline
 | [L20](ai-cpp-l20/) | Numerical Robustness in Stateful Pipelines | NaN poisoning, coast-don't-update, log-sum-exp, `assert` under `NDEBUG`, UBSan |
 | [L21](ai-cpp-l21/) | Speed-of-Light Budgeting | Machine model, `method:` lines, the tax table, FFI crossing cost; then compute/memory/tax floors, budgets as a fraction of SOL, the measured/SOL ratio |
 | [L22](ai-cpp-l22/) | CPU Affinity, Hybrid Cores and Real-Time Scheduling | `sched_setaffinity`, pinning a `std::thread`, P-core vs E-core, `SCHED_FIFO`, `mlockall`; `isolcpus`, `nohz_full`, `PREEMPT_RT` explained |
+| [L23](ai-cpp-l23/) | Same Hardware, New Toolchain | Pin, repeat, change one variable, bisect; a regression vs a changed measurement; what the kernel leaves unattributed |
 | [**Capstone**](capstone/) | **Build a Fast Tracker** | **Reimplement my_pipeline bottlenecks, package as pip library** |
 
 ## Course Progression — the core path
 
-The dependency spine, not the whole course. L12–L22 are self-contained and hang
+The dependency spine, not the whole course. L12–L23 are self-contained and hang
 off it wherever the table above says they do; take them in any order once you
 have L4 and L6.
 
@@ -94,7 +95,7 @@ All tests run inside the Docker container:
 ```bash
 # Inside the container:
 
-# Run every lesson directory's suite (all 23)
+# Run every lesson directory's suite (all 24)
 ./tests/run_all_tests.sh
 
 # Run Python-only tests (no build required)
