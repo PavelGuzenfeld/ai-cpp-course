@@ -9,11 +9,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Find Python and nanobind
 find_package(Python3 COMPONENTS Interpreter Development)
 find_package(Python REQUIRED COMPONENTS Interpreter Development)
-find_package(nanobind CONFIG REQUIRED HINTS /usr/local/nanobind/cmake)
+execute_process(
+    COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
+    OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE NB_DIR)
+list(APPEND CMAKE_PREFIX_PATH "${NB_DIR}")
+find_package(nanobind CONFIG REQUIRED)
 set(HAVE_NANOBIND TRUE)
-
-# Silence warnings in nanobind headers
-include_directories(SYSTEM /usr/local/nanobind/include)
 
 # Check for CUDA
 include(CheckLanguage)
@@ -45,7 +46,7 @@ if(HAVE_NANOBIND)
         )
         set_target_properties(gpu_preprocess PROPERTIES
             CUDA_SEPARABLE_COMPILATION ON
-            CUDA_ARCHITECTURES "75;80;86;89;90"
+            CUDA_ARCHITECTURES "75;80;86;87;89;90"
         )
     else()
         # CPU-only stub with the same Python interface
