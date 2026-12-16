@@ -142,6 +142,110 @@ the compiler has hoisted something, or the body is dominating. `work_per_call`
 is in the module for exactly that comparison: give the call a big enough body
 and the crossing stops mattering, which is the other half of the rule.
 
+### Pre-faulting: warming memory, not caches
+
+[L2](../ai-cpp-l2/README.md#cache-warming-the-hft-pattern-that-usually-backfires)
+warms CPU caches and mostly loses. The page-fault row above is the same
+question one level down: a fresh page costs a fault on first touch, and you
+can pay it before the hot path instead of inside it. `measure_tax.py` prints
+the table below; `anon_first_touch` and `file_first_touch` in `tax_bench.cpp`
+are the probes. The page-size lever is in the huge-page paragraph above and is
+not repeated here.
+
+Measured on an Intel hybrid x86 laptop (i7-12700H class), inside
+`docker run --cpuset-cpus=0` (one P-core thread), governor `powersave`
+(intel_pstate, turbo on, read from `/sys`), kernel 7.0, g++ 16 `-O3`, Python
+3.14. Host load average was 0.98 when the run started and 1.49 when it ended.
+5 repeats, min-max, ms for the whole region, 4 KiB pages, one write (anonymous)
+or read (file) per page. "Warm-up" is the `mmap` call plus the mode's extra
+work; "touch" is the first pass over the region afterwards.
+
+Anonymous memory, fresh `mmap` each repeat:
+
+| Region | Mode | Warm-up (ms) | Hot-path touch (ms) | Touch ns/page |
+|---|---|---|---|---|
+| 64 KiB | cold | 0.001–0.005 | 0.009–0.016 | 573.5 |
+| 64 KiB | `MAP_POPULATE` | 0.006–0.010 | ~0.000 | 3.1 |
+| 64 KiB | touch pass | 0.011–0.020 | ~0.000 | 1.4 |
+| 64 KiB | `MADV_WILLNEED` | 0.003–0.005 | 0.009–0.011 | 574.1 |
+| 64 MiB | cold | 0.004–0.006 | 13.461–15.025 | 821.6 |
+| 64 MiB | `MAP_POPULATE` | 8.453–8.590 | 0.157–0.173 | 9.6 |
+| 64 MiB | touch pass | 13.607–14.174 | 0.168–0.201 | 10.2 |
+| 64 MiB | `MADV_WILLNEED` | 0.008–0.011 | 13.659–14.063 | 833.7 |
+
+`MADV_WILLNEED` on anonymous memory is a no-op for pages that were never
+faulted: `mincore` reports 0 of 16384 pages resident after it, and the touch
+costs the same as cold. Do not use it to pre-fault. (1 MiB was measured too:
+cold 633 ns/page, `MAP_POPULATE` warm-up 0.082–0.095 ms against 0.162–0.214 ms
+for the cold touch.)
+
+File-backed, `mmap` of a file, only that file's pages dropped with `fsync` +
+`posix_fadvise(DONTNEED)` before each repeat (`mincore` confirmed 0 resident
+for the cold rows; nothing system-wide is dropped):
+
+| Region | Mode | Warm-up (ms) | Hot-path touch (ms) | Touch ns/page |
+|---|---|---|---|---|
+| 64 MiB | cold page cache | 0.012–0.015 | 29.219–40.986 | 1783.4 |
+| 64 MiB | already resident | 0.007–0.009 | 0.700–0.771 | 42.7 |
+| 64 MiB | `MAP_POPULATE` | 27.547–47.927 | 0.173–0.209 | 10.6 |
+| 64 MiB | `MADV_WILLNEED`, touched at once | 0.052–0.067 | 27.529–37.392 | 1680.2 |
+| 64 MiB | `readahead(2)`, touched at once | 0.052–0.073 | 26.077–33.270 | 1591.6 |
+
+Read it:
+
+- **Cold first touch is about 570–830 ns per page, and the 64 MiB region is
+  worse per page than 64 KiB.** At 64 MiB that is 13–15 ms in the hot path.
+- **After `MAP_POPULATE` or a touch pass the hot path pays 1.4–10 ns per
+  page.** The cost did not vanish; it moved to the warm-up column.
+- **`MAP_POPULATE` is cheaper than a touch pass on anonymous memory**: 8.5 ms
+  against 13.6 ms for 64 MiB, because the kernel faults the range in one call
+  instead of one trap per page. A touch pass costs the same as the cold touch
+  it replaces. At 64 KiB the totals overlap: populate 6–10 µs, touch pass 11–20 µs,
+cold 10–21 µs.
+- **A resident file is 40× cheaper to touch than a cold one** (0.7 ms against
+  29 ms), and the warm-up that gets it there, `MAP_POPULATE`, costs what the
+  cold touch cost: 27.5–47.9 ms. It buys moving the disk wait out of the hot
+  path and nothing else.
+- **`MADV_WILLNEED` and `readahead` return in 0.05 ms and start the read
+  asynchronously.** Touched immediately, the pages are not there yet
+  (`mincore` 0 of 16384) and the touch waits on the disk as before. They help
+  only with lead time between the call and the touch. That variant is not
+  measured here.
+
+**The cost, tied to L2's rule.** [L2](../ai-cpp-l2/README.md#when-cache-warming-actually-pays)
+says warm only when the warm-up is amortised outside the hot path and
+*warm_up_bytes << hot_path_bytes*; for pages that means the hot path must touch
+most of what you warmed, and the warm-up runs before the deadline. With the
+min values above, the warm-up cost per page divided by the first-touch cost it
+removes is the fraction of the warmed region the hot path has to use for the
+warm-up to pay in total CPU time:
+
+| Region | `MAP_POPULATE` | Touch pass |
+|---|---|---|
+| anon 64 KiB | 0.66 | 1.2 |
+| anon 1 MiB | 0.51 | 1.0 |
+| anon 64 MiB | 0.64 | 1.0 |
+| file 64 MiB | 0.95 | not measured |
+
+Below 1 it is a win on total time as well as latency; at 1 it only moves the
+cost. A touch pass can therefore never beat the cold touch on total time, and
+is worth it only when the warm-up has time the hot path does not. For
+`MAP_POPULATE` of anonymous memory the hot path has to use about two thirds of
+the region. A region used once per run is warmed once: the break-even is the
+fraction above, not a count of repeats, and a buffer you free and
+re-`mmap` every frame has to be warmed every frame.
+
+**What not to do.** Do not warm more than the hot path uses. A 64 MiB
+`MAP_POPULATE` to serve a hot path that touches 4 MiB pays 8.5 ms to save
+about 0.8 ms (4/64 of the 13.5 ms cold touch), a 16× backwards ratio of the
+kind `cache_warming_fails.cpp` shows. Warm the
+pages the hot path will touch and no others, and keep the buffer alive
+instead of re-allocating it. Keeping pages from being evicted afterwards
+(`mlockall`) is a scheduling-lesson topic and is not covered here.
+
+Not measured: Jetson or any ARM machine, a non-`powersave` governor, swap-backed
+or NUMA memory, and the lead-time case for `WILLNEED`.
+
 ## Part 2: from a machine model to a budget
 
 The model is an input, not a deliverable. What it buys you is a *floor* per
@@ -310,8 +414,8 @@ ship: a revision log is only worth anything if a human writes the reason.
 | File | Description |
 |------|-------------|
 | [machine_model.md](machine_model.md) | The artifact: a fill-in machine model with its rules |
-| [tax_bench.cpp](tax_bench.cpp) | Per-crossing cost measurements (syscall, alloc, lock, IPC, FFI) |
-| [measure_tax.py](measure_tax.py) | Fills the tax table; owns the FFI-crossing measurement |
+| [tax_bench.cpp](tax_bench.cpp) | Per-crossing cost measurements (syscall, alloc, lock, IPC, FFI, first-touch page faults) |
+| [measure_tax.py](measure_tax.py) | Fills the tax table; owns the FFI-crossing measurement and the pre-fault table |
 | [CMakeLists.txt](CMakeLists.txt) | Build configuration (`NOMINSIZE` so `-O3` is not overridden) |
 | [test_tax.py](test_tax.py) | Asserts the orderings the lesson claims, not absolute values |
 | [sol.py](sol.py) | Part 2: the three floors, regime, budget, ratio and verdict |
