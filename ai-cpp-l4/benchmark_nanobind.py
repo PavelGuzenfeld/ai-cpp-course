@@ -4,7 +4,7 @@ Benchmark: Python vs C++ (nanobind) implementations.
 Compares:
   1. BoundingBox property access and IOU computation
   2. Buffer pool acquire/release cycles
-  3. History latest() — copy vs view
+  3. History latest() — Python copy vs C++ copy
 
 Usage:
     python3 benchmark_nanobind.py
@@ -214,7 +214,7 @@ class HistoryPython:
 
 
 def bench_history_latest(iterations: int = 50_000):
-    print_header("History — latest() Copy vs View")
+    print_header("History — latest() Python copy vs C++ copy")
     print(f"  {'Operation':<35} {'Python':>12}  {'C++ (nb)':>12}  {'Speedup':>8}")
     print(f"  {'-' * 35} {'-' * 12}  {'-' * 12}  {'-' * 8}")
 
