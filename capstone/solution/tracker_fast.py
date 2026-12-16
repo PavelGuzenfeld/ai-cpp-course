@@ -150,7 +150,7 @@ class FastPreprocessor:
 class FastHistoryBuffer:
     """Circular buffer backed by a contiguous C++ array.
 
-    latest() returns a numpy view into the buffer — no copy.
+    latest() returns a copy. A view would change under the caller when push() overwrites the slots.
     """
 
     def __init__(self, capacity: int = 100):
@@ -173,7 +173,10 @@ class FastHistoryBuffer:
                 self._size += 1
 
     def latest(self, n: int = 1) -> np.ndarray:
-        """Return the last *n* entries as a (n, 4) array view — no copy."""
+        """Return the last *n* entries as a new (n, 4) array.
+
+        A copy: a view would change under the caller when push() overwrites the slots.
+        """
         if _HAS_NATIVE:
             return self._impl.latest(n)
         size = self._size
