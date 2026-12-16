@@ -292,7 +292,7 @@ jobs:
                 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && \
               uv pip install --python /opt/ft/bin/python ./capstone -q && \
               source /tmp/ft-install/setup.bash && \
-              /opt/ft/bin/python -m pytest tests/test_free_threaded_declarations.py ai-cpp-l14/test_read_frame_locking.py -v -rs > /tmp/ft.log; \
+              /opt/ft/bin/python -m pytest tests/test_free_threaded_declarations.py tests/test_free_threaded_stress.py ai-cpp-l14/test_read_frame_locking.py -v -rs > /tmp/ft.log; \
               status=\$?; cat /tmp/ft.log; \
               if [ \$status -ne 0 ]; then exit \$status; fi; \
               if grep -qi skipped /tmp/ft.log; then echo 'ERROR: a free-threaded test skipped on 3.14t'; exit 1; fi"
