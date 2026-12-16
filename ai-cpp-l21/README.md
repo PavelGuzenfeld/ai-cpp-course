@@ -243,8 +243,43 @@ pages the hot path will touch and no others, and keep the buffer alive
 instead of re-allocating it. Keeping pages from being evicted afterwards
 (`mlockall`) is a scheduling-lesson topic and is not covered here.
 
-Not measured: Jetson or any ARM machine, a non-`powersave` governor, swap-backed
-or NUMA memory, and the lead-time case for `WILLNEED`.
+**Jetson (ARM).** Same probes, same modes, 64 MiB, 5 repeats, min-max, ms. Each
+board ran natively with the `tax_bench.cpp` probe code in a plain C++ driver
+(g++ 11.4 `-O3`, nanobind and Python not used), pinned with `taskset -c 0`,
+kernel 5.15.148-tegra, 4 KiB pages, governor `schedutil` at its maximum
+frequency, THP `enabled` set to `always` (all read from `/sys` and `uname`).
+Orin NX 16GB Super, JetPack 6.2: power mode 40W, load average 0.00 at start
+and 0.08 at end. Orin AGX, JetPack 6.2: power mode MAXN, load average 0.04 at
+start and 0.12 at end. File rows use a fresh file on the boards' ext4 root
+filesystem. `jetson_clocks` needs root, so its state was not read. The x86
+table above is unchanged. Each cell is warm-up / touch, then touch ns/page.
+
+| Mode | Orin NX 16GB Super | Orin AGX |
+|---|---|---|
+| anon cold | 0.003–0.009 / 7.342–7.710 (448.1) | 0.002–0.009 / 16.891–17.587 (1031.0) |
+| anon `MAP_POPULATE` | 7.151–7.302 / 0.195–0.198 (11.9) | 15.261–15.380 / 0.208–0.220 (12.7) |
+| anon touch pass | 7.370–7.427 / 0.181–0.190 (11.1) | 16.881–17.019 / 0.210–0.218 (12.8) |
+| anon `MADV_WILLNEED` | 0.021–0.022 / 7.354–7.404 (448.9) | 0.011–0.015 / 16.672–16.931 (1017.6) |
+| file cold | 0.024–0.027 / 43.881–46.935 (2678.3) | 0.019–0.022 / 43.126–47.691 (2632.2) |
+| file resident | 0.011–0.012 / 4.918–4.966 (300.2) | 0.010–0.013 / 4.230–4.371 (258.2) |
+| file `MAP_POPULATE` | 43.099–47.648 / 0.222–0.232 (13.6) | 44.952–47.099 / 0.206–0.214 (12.6) |
+| file `MADV_WILLNEED` | 0.349–0.359 / 42.941–48.035 (2620.9) | 0.127–0.134 / 38.918–46.483 (2375.4) |
+| file `readahead(2)` | 0.335–0.387 / 42.962–47.377 (2622.2) | 0.132–0.140 / 40.502–47.145 (2472.0) |
+
+`mincore` agreed with the x86 findings on both boards: 0 of 16384 pages
+resident after anonymous `MADV_WILLNEED`, `readahead` and file `MADV_WILLNEED`,
+and all 16384 after `MAP_POPULATE`. The cold anonymous touch on the AGX costs
+2.3× the NX per page (1031 against 448 ns) with the same kernel and page size;
+the cause was not investigated. On both boards `MAP_POPULATE` and the touch pass
+cost about what the cold touch cost, so the warm-up only moves the fault out of
+the hot path. A resident file is 9× (NX) and 10× (AGX) cheaper to touch than
+a cold one.
+
+Not measured on the boards: 64 KiB and 1 MiB regions, whether THP actually
+backed the anonymous regions, and 64 KiB-page kernels.
+
+Not measured on x86: a non-`powersave` governor, swap-backed or NUMA memory, and
+the lead-time case for `WILLNEED`.
 
 ## Part 2: from a machine model to a budget
 
