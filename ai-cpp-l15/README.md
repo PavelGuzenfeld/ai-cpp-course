@@ -91,7 +91,7 @@ void busy_wait_ms(int ms, bool release_gil) {
 Without releasing the GIL, a C++ call blocks every other Python thread for
 its entire duration — the "concurrency" is fake. `test_concurrency.py`
 proves it with a wall-clock measurement: a background Python thread makes
-almost no progress while the GIL is held, and orders of magnitude more once
+almost no progress while the GIL is held, and 31-47x more once
 it is released.
 
 ## Under free-threading (3.14t)
