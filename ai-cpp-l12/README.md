@@ -52,6 +52,30 @@ idle.
 | `x86-64-v4` | Skylake-X (2017) | AVX-512 |
 | `native` | This CPU | Whatever `-march=native` detects |
 
+**AVX-512 is not a given on a modern desktop.** `x86-64-v4` needs AVX-512,
+and Intel [fused it off](https://www.intel.com/content/www/us/en/support/articles/000089918/processors.html)
+on Alder Lake mobile and most desktop parts, so the course's i7-12700H cannot
+run a v4 binary. AMD went the other way:
+[Zen 4 is its first core with AVX-512](https://www.phoronix.com/review/amd-zen4-avx512/1),
+and [GCC 16](https://gcc.gnu.org/gcc-16/changes.html) adds `-march=znver6`
+with more AVX-512 extensions on top of Zen 5. A v4 build runs on a Ryzen 7000
+and not on an Alder Lake laptop; build for `x86-64-v3` if it has to run on both.
+
+Intel's next client generation, Nova Lake, is
+[announced with AVX10.2 and APX](https://www.phoronix.com/news/Nova-Lake-Does-AVX10.2-APX).
+GCC 16 has `-march=novalake`, which
+[enables AVX10.1, AVX10.2 and APX_F](https://gcc.gnu.org/gcc-16/changes.html).
+GCC 16 also ships `std::simd` as
+[experimental C++26 support](https://gcc.gnu.org/gcc-16/changes.html), a
+portable alternative to picking an ISA by hand.
+
+| Target | On the reference machine (i7-12700H) |
+|--------|--------------------------------------|
+| `x86-64-v3` | Measured, see below |
+| `x86-64-v4` (AVX-512) | Unmeasured: no AVX-512 on this CPU |
+| AVX10.2, APX (`-march=novalake`) | Unmeasured: no such hardware |
+| `std::simd` (GCC 16) | Unmeasured: not benchmarked in this lesson |
+
 **A gotcha worth measuring yourself:** `-march=x86-64-v3` *without*
 `-ffast-math` buys nothing over `-O2` on a float reduction, because AVX2
 FMA-scheduled without associativity doesn't help a sequential sum. On the
