@@ -9,7 +9,7 @@ frames to shared memory and a Python consumer reads them with zero-copy access.
 
 Lesson 3 introduced POSIX shared memory, the FlatType concept, and lock-free
 patterns. This assignment puts them together in a realistic producer-consumer
-pipeline similar to what runs on UAV tracking systems and Jetson edge devices.
+pipeline similar to what runs on real-time tracking systems and Jetson edge devices.
 
 ## Requirements
 

@@ -2,8 +2,7 @@
 
 Before reaching for C++, squeeze every drop of performance from Python itself.
 This lesson covers the highest-impact optimizations, all demonstrated with
-patterns taken from **tracker_engine** (a real-time UAV tracker written in pure
-Python).
+patterns taken from **tracker_engine**.
 
 ## Build and Run
 

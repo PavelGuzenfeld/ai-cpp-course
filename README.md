@@ -9,8 +9,7 @@ but need to produce production-level performance. Instead of rewriting everythin
 in C++, learn to surgically replace hot paths and integrate compiled code into
 your existing Python workflow.
 
-Real-world examples drawn from [tracker_engine](https://github.com/thebandofficial/tracker_engine)
--- a pure-Python UAV object tracker with measurable performance bottlenecks.
+Real-world examples of Python code with measurable performance bottlenecks.
 
 ## Lesson Overview
 

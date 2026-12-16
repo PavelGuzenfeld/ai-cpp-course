@@ -23,7 +23,7 @@ This course teaches you exactly how to do that.
 
 ### Real-World Focus
 
-Every example comes from tracker_engine — a real UAV object tracking system with measurable performance problems. You will fix real anti-patterns, not toy examples:
+Every example comes from tracker_engine, with measurable performance problems. You will fix real anti-patterns, not toy examples:
 
 - A preprocessing pipeline that wastes 2ms per frame bouncing data between CPU and GPU
 - Per-frame memory allocation that triggers garbage collection during inference

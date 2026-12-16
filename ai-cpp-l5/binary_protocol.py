@@ -3,8 +3,8 @@
 Zero-Copy Binary Protocol Parsing — Practical addition to Lesson 5.
 
 Demonstrates numpy.frombuffer + struct.pack for zero-copy binary protocol
-parsing, a pattern common in drone telemetry systems where tracker_engine
-receives MAVLink-like data over shared memory or sockets.
+parsing, a pattern common in telemetry systems where tracker_engine
+receives binary data over shared memory or sockets.
 
 Run:
     python binary_protocol.py
