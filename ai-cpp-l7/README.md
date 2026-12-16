@@ -399,9 +399,9 @@ Measured on NVIDIA GeForce RTX 3060 Laptop GPU:
 
 | Data size | CUDA IPC | Pinned D2H+H2D | Pageable D2H+H2D |
 |-----------|----------|-----------------|-------------------|
-| 4 MB  | 0.05 ms | 1.22 ms | 1.02 ms |
-| 16 MB | ~0.05 ms | 4.54 ms | 5.90 ms |
-| 64 MB | ~0.05 ms | 31.45 ms | 28.01 ms |
+| 4 MB  | 0.05 ms | 0.77 ms | 1.53 ms |
+| 16 MB | ~0.05 ms | 3.0 ms | 6.0 ms |
+| 64 MB | ~0.05 ms | 12.0 ms | 28.4 ms |
 
 CUDA IPC is effectively free — once the handle is opened, the pointer works like any device pointer. For 4MB the IPC demo measured a **16x speedup** over the copy-through-CPU path. For larger data the gap widens further since IPC cost stays constant.
 
