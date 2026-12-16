@@ -10,6 +10,7 @@ Run:
     pytest test_gpu.py -v
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -124,6 +125,29 @@ class TestGpuPreprocess:
         """cuda_available() should return a bool."""
         result = self.mod.cuda_available()
         assert isinstance(result, bool)
+
+
+class TestGpuPreprocessBackend:
+    """The gpu_preprocess name is shared by the CUDA kernel and the CPU stub."""
+
+    @pytest.fixture(autouse=True)
+    def _load_module(self):
+        try:
+            import gpu_preprocess
+            self.mod = gpu_preprocess
+        except ImportError:
+            pytest.skip("gpu_preprocess module not built")
+
+    def test_module_declares_its_backend(self):
+        assert self.mod.backend in {"cuda", "cpu-stub"}
+
+    def test_kernel_was_built_not_the_cpu_stub(self):
+        if self.mod.backend != "cpu-stub":
+            return
+        reason = "gpu_preprocess is the CPU stub: CUDA kernel was not built"
+        if os.environ.get("REQUIRE_CUDA_KERNEL") == "1":
+            pytest.fail(reason)
+        pytest.skip(reason)
 
 
 # ─── CPU Reference Tests ─────────────────────────────────────────────────────

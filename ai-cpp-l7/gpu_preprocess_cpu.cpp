@@ -145,4 +145,6 @@ NB_MODULE(MODULE_NAME, m) {
 
     m.def("cuda_available", &cuda_available,
           "Always returns False for CPU reference build.");
+
+    m.attr("backend") = "cpu-stub";
 }
