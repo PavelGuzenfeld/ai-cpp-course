@@ -21,7 +21,7 @@ This lesson revisits the same tracker_engine anti-patterns from [L7](../ai-cpp-l
 On a desktop workstation, CPU and GPU have separate memory connected by PCIe:
 
 ```
-CPU (DDR5) ---[ PCIe 4.0 x16: ~25 GB/s ]--- GPU (GDDR6X: ~936 GB/s)
+CPU (DDR5) ---[ PCIe 3.0 x16: ~12 GB/s ]--- GPU (GDDR6X: ~936 GB/s)
 ```
 
 On Jetson, CPU and GPU are on the same SoC and share a single memory pool:
@@ -578,6 +578,8 @@ For the IPC handle sharing mechanism, refer to the POSIX shared memory patterns 
 Use `jetson-benchmarks.py` (see [course/jetson/](../course/jetson/)) to measure hardware-specific characteristics. The script auto-detects the Jetson model and runs memory bandwidth, kernel launch, and inference benchmarks.
 
 ### Expected Performance: Jetson vs Desktop
+
+The desktop column is RTX 3090 on PCIe 3.0 x16, the bus [L7](../ai-cpp-l7/) uses. It is not re-measured on current hardware.
 
 | Benchmark | Desktop RTX 3090 | Orin AGX (60W) | Xavier NX (20W) | Nano (10W) |
 |-----------|------------------|----------------|-----------------|------------|
