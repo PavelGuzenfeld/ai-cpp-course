@@ -115,8 +115,16 @@ public:
 
     [[nodiscard]] size_t capacity() const noexcept { return capacity_; }
     [[nodiscard]] size_t buffer_size() const noexcept { return buffer_size_; }
-    [[nodiscard]] size_t available() const noexcept { return free_indices_.size(); }
-    [[nodiscard]] size_t active() const noexcept { return active_count_; }
+    [[nodiscard]] size_t available() const
+    {
+        std::lock_guard<std::mutex> lock{mutex_};
+        return free_indices_.size();
+    }
+    [[nodiscard]] size_t active() const
+    {
+        std::lock_guard<std::mutex> lock{mutex_};
+        return active_count_;
+    }
 
 private:
     size_t capacity_;
@@ -124,7 +132,7 @@ private:
     size_t active_count_{0};
     std::vector<std::unique_ptr<double[]>> storage_;
     std::vector<size_t> free_indices_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
 };
 
 NB_MODULE(buffer_pool_native, m)
