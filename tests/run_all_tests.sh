@@ -124,6 +124,9 @@ run_test "L18 Golden Oracles and Sanitizers" \
 run_test "L21 Machine Model: the tax table" \
     "pytest $PROJECT_ROOT/ai-cpp-l21/ -v"
 
+run_test "L22 Affinity, Hybrid Cores and Real-Time Scheduling" \
+    "pytest $PROJECT_ROOT/ai-cpp-l22/ -v -rs"
+
 run_test "L12 clang-tidy rejects dirty_code, accepts clean_code" \
     "l12_tidy_lane"
 
