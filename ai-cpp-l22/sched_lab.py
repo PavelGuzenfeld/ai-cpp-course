@@ -7,7 +7,7 @@ import platform
 import resource
 import sys
 
-from cpu_topology import core_label, core_types, power_state
+from cpu_topology import core_label, core_types, power_state, thread_siblings
 
 try:
     import sched_native as sn
@@ -79,12 +79,16 @@ def cmd_fifo(args):
     print(f"thread runs SCHED_FIFO priority {priority}")
 
 
-def cmd_mlock(_args):
+def mlock_or_fail():
     err = sn.lock_all_memory()
     if err:
         limit = resource.getrlimit(resource.RLIMIT_MEMLOCK)[0]
         fail(f"mlockall refused: {os.strerror(err)}. memlock limit is {limit // 1024} KiB; "
              "run with docker run --ulimit memlock=-1 (or grant CAP_IPC_LOCK).")
+
+
+def cmd_mlock(_args):
+    mlock_or_fail()
     status = open("/proc/self/status").read().splitlines()
     print("mlockall granted: " + next(line for line in status if line.startswith("VmLck:")).replace("\t", " "))
 
@@ -155,19 +159,117 @@ def cmd_wakeup(args):
     else:
         configs += [(f"SCHED_FIFO {args.fifo_priority}, idle", args.fifo_priority, 0),
                     (f"SCHED_FIFO {args.fifo_priority}, {load}", args.fifo_priority, args.hogs)]
+    suffix = f", busy cpu {args.busy_cpu}" if args.busy_cpu is not None else ""
+    busy_cpu = args.busy_cpu if args.busy_cpu is not None else sn.UNPINNED
+    memory_modes = [("", False), (", mlockall", True)] if args.mlockall else [("", False)]
+    slacks = set()
     results = {}
     rows = []
     for repeat in range(1, args.repeats + 1):
-        for label, priority, hogs in configs:
-            err, lateness = sn.wakeup_lateness_ns(cpu, args.period_us * 1000, args.samples, priority, hogs)
-            if err:
-                fail(f"{label} on cpu {cpu} failed: {os.strerror(err)}")
-            stats = p50_p99_max_us(lateness)
-            results.setdefault(label, (str(cpu), core_label(cpu, types), []))[2].append(stats)
-            rows.append([label, str(cpu), core_label(cpu, types), str(repeat)] + [f"{v:.1f}" for v in stats])
+        for mode, locked in memory_modes:
+            if locked:
+                mlock_or_fail()
+            for label, priority, hogs in configs:
+                label += mode + suffix
+                err, lateness, slack = sn.wakeup_lateness_ns(cpu, args.period_us * 1000, args.samples, priority, hogs,
+                                                             args.timerslack_ns, busy_cpu)
+                if err:
+                    fail(f"{label} on cpu {cpu} failed: {os.strerror(err)}")
+                if priority == sn.NOT_FIFO:
+                    slacks.add(slack)
+                stats = p50_p99_max_us(lateness)
+                results.setdefault(label, (str(cpu), core_label(cpu, types), []))[2].append(stats)
+                rows.append([label, str(cpu), core_label(cpu, types), str(repeat)] + [f"{v:.1f}" for v in stats])
+            if locked:
+                sn.unlock_all_memory()
     print("wake-up lateness, µs past the absolute deadline:")
     print_table(["config", "cpu", "core type", "repeat", "p50 µs", "p99 µs", "max µs"], rows)
     print_summary(results)
+    print("timer slack " + " and ".join(f"{s} ns" for s in sorted(slacks)) + " in the SCHED_OTHER timed thread (real-time threads get none)")
+
+
+def run_repeats(repeats, configs, measure, digits=1):
+    results = {}
+    rows = []
+    for repeat in range(1, repeats + 1):
+        for label, cpu_text, type_text, arguments in configs:
+            stats = measure(*arguments)
+            results.setdefault(label, (cpu_text, type_text, []))[2].append(stats)
+            rows.append([label, cpu_text, type_text, str(repeat)] + [f"{v:.{digits}f}" for v in stats])
+    return rows, results
+
+
+def cmd_switch(args):
+    types = core_types()
+    print_context()
+    cpus = [args.cpu] if args.cpu is not None else [default_cpu(types, "P")] + ([default_cpu(types, "E")] if types else [])
+    print(f"two threads pinned to one cpu, handing a token back and forth; {args.samples} round trips per repeat. "
+          "One-way = half a round trip: two context switches and two syscalls, timer reads included.")
+
+    def measure(kind, cpu):
+        try:
+            err, rtt = sn.switch_rtt_ns(kind, cpu, args.samples)
+        except ValueError as e:
+            fail(f"{kind} on cpu {cpu} refused: {e}")
+        if err:
+            fail(f"{kind} on cpu {cpu} failed: {os.strerror(err)}")
+        return p50_p99_max_us([v / 2 for v in rtt])
+
+    configs = [(f"{kind} ping-pong, {core_label(cpu, types)}", str(cpu), core_label(cpu, types), (kind, cpu))
+               for cpu in cpus for kind in ("pipe", "futex")]
+    rows, results = run_repeats(args.repeats, configs, measure, digits=2)
+    print("one-way context-switch latency:")
+    print_table(["config", "cpu", "core type", "repeat", "p50 µs", "p99 µs", "max µs"], rows)
+    print_summary(results)
+
+
+def core_pairs(types):
+    allowed = sorted(os.sched_getaffinity(0))
+    first_p = default_cpu(types, "P")
+    sibling = [c for c in thread_siblings(first_p) if c in allowed]
+    other_p = [c for c in (types["P"] if types else allowed) if c in allowed and c != first_p and c not in sibling]
+    pairs = []
+    if sibling:
+        pairs.append(("same core, HT siblings", first_p, sibling[0]))
+    if other_p:
+        pairs.append(("different cores", first_p, other_p[len(other_p) // 2]))
+    if types:
+        e_cpus = [c for c in types["E"] if c in allowed]
+        e_first = default_cpu(types, "E")
+        if e_cpus:
+            pairs.append(("P-E", first_p, e_first))
+        if len(e_cpus) > 1:
+            pairs.append(("E-E", e_first, next(c for c in e_cpus if c > e_first) if e_first != e_cpus[-1] else e_cpus[0]))
+    return pairs
+
+
+def cmd_core2core(args):
+    types = core_types()
+    pairs = core_pairs(types)
+    if not pairs:
+        fail("need two cpus in this process's affinity mask")
+    print_context()
+    print(f"two spinning threads pass one cache line back and forth; {args.batches} batches of "
+          f"{args.round_trips} round trips per repeat; one-way = half a round trip")
+
+    def measure(cpu_a, cpu_b):
+        try:
+            err, one_way = sn.core_to_core_one_way_ns(cpu_a, cpu_b, args.batches, args.round_trips)
+        except ValueError as e:
+            fail(f"pair {cpu_a},{cpu_b} refused: {e}")
+        if err:
+            fail(f"pair {cpu_a},{cpu_b} failed: {os.strerror(err)}")
+        ordered = sorted(one_way)
+        return [ordered[0], percentile(ordered, 0.50), ordered[-1]]
+
+    configs = [(name, f"{a},{b}", f"{core_label(a, types)}, {core_label(b, types)}", (a, b)) for name, a, b in pairs]
+    rows, results = run_repeats(args.repeats, configs, measure)
+    print("one-way cache-line latency:")
+    print_table(["pair", "cpus", "core types", "repeat", "min ns", "median ns", "max ns"], rows)
+    print()
+    print_table(["pair", "cpus", "core types", "min ns range", "median ns range", "max ns range"],
+                [[label, cpu_text, type_text] + [range_text([s[i] for s in stats]) for i in range(3)]
+                 for label, (cpu_text, type_text, stats) in results.items()])
 
 
 def main():
@@ -196,7 +298,20 @@ def main():
     wakeup.add_argument("--repeats", type=int, default=3)
     wakeup.add_argument("--hogs", type=int, default=2)
     wakeup.add_argument("--fifo-priority", type=int, default=80)
+    wakeup.add_argument("--timerslack-ns", type=int, default=0, help="PR_SET_TIMERSLACK for the timed thread; 0 keeps the default")
+    wakeup.add_argument("--busy-cpu", type=int, help="one more SCHED_OTHER hog on this cpu, e.g. the timed cpu's HT sibling")
+    wakeup.add_argument("--mlockall", action="store_true", help="add a row group measured under mlockall(MCL_CURRENT | MCL_FUTURE)")
     wakeup.set_defaults(run=cmd_wakeup)
+    switch = sub.add_parser("switch", help="context-switch latency: two threads on one cpu over a pipe and a futex")
+    switch.add_argument("--cpu", type=int)
+    switch.add_argument("--samples", type=int, default=2000)
+    switch.add_argument("--repeats", type=int, default=3)
+    switch.set_defaults(run=cmd_switch)
+    core2core = sub.add_parser("core2core", help="cache-line ping-pong latency between two pinned cores")
+    core2core.add_argument("--batches", type=int, default=200)
+    core2core.add_argument("--round-trips", type=int, default=1000)
+    core2core.add_argument("--repeats", type=int, default=3)
+    core2core.set_defaults(run=cmd_core2core)
     args = parser.parse_args()
     args.run(args)
 

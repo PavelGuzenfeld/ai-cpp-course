@@ -164,3 +164,92 @@ class TestBenchmarksLabelEveryRow:
         assert "SCHED_OTHER, 1 hog" in result.stdout
         fifo_rows = "SCHED_FIFO" in result.stdout
         assert fifo_rows == may_use_sched_fifo()
+
+
+def table_rows(stdout):
+    lines = [line for line in stdout.splitlines() if line.startswith("|")]
+    return [line for line in lines if len(line.split("|")) > 4 and line.split("|")[4].strip().isdigit()]
+
+
+class TestContextSwitch:
+    @pytest.mark.parametrize("handoff", ["pipe", "futex"])
+    def test_every_row_names_the_handoff_the_cpu_and_its_core_type(self, handoff):
+        cpu = max(os.sched_getaffinity(0))
+        result = lab("switch", "--cpu", str(cpu), "--samples", "5", "--repeats", "1")
+        assert result.returncode == 0, result.stderr
+        rows = [row for row in table_rows(result.stdout) if row.startswith(f"| {handoff} ")]
+        assert rows and all(f"| {cpu} |" in row and ("-core" in row or "type unknown" in row) for row in rows)
+
+    @pytest.mark.skipif(real_hybrid_topology() is None, reason="not a hybrid P/E part: no /sys/devices/cpu_atom")
+    def test_without_a_cpu_it_measures_a_p_core_and_an_e_core(self):
+        result = lab("switch", "--samples", "5", "--repeats", "1")
+        assert result.returncode == 0, result.stderr
+        assert "P-core" in result.stdout and "E-core" in result.stdout
+
+    def test_a_cpu_beyond_the_cpu_set_size_is_refused(self):
+        result = lab("switch", "--cpu", "1024")
+        assert result.returncode != 0
+        assert "CPU_SETSIZE" in result.stderr
+
+
+def two_allowed_cpus():
+    return len(os.sched_getaffinity(0)) >= 2
+
+
+class TestCoreToCore:
+    @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
+    def test_every_row_names_both_cpus_and_their_core_types(self):
+        result = lab("core2core", "--batches", "2", "--round-trips", "10", "--repeats", "1")
+        assert result.returncode == 0, result.stderr
+        rows = table_rows(result.stdout)
+        assert rows
+        for row in rows:
+            cpus = row.split("|")[2].strip()
+            assert len(cpus.split(",")) == 2 and cpus.split(",")[0] != cpus.split(",")[1]
+            assert row.count("-core") == 2 or "type unknown" in row
+
+    @pytest.mark.skipif(real_hybrid_topology() is None, reason="not a hybrid P/E part: no /sys/devices/cpu_atom")
+    def test_a_hybrid_part_gets_the_p_p_p_e_and_e_e_pairs(self):
+        result = lab("core2core", "--batches", "2", "--round-trips", "10", "--repeats", "1")
+        assert result.returncode == 0, result.stderr
+        kinds = {row.split("|")[3].strip() for row in table_rows(result.stdout)}
+        assert {"P-core, P-core", "P-core, E-core", "E-core, E-core"} <= kinds
+
+
+class TestWakeupConditions:
+    def test_the_timer_slack_the_thread_held_is_reported_and_follows_the_request(self):
+        cpu = max(os.sched_getaffinity(0))
+        result = lab("wakeup", "--cpu", str(cpu), "--samples", "5", "--repeats", "1", "--hogs", "1",
+                     "--timerslack-ns", "1")
+        assert result.returncode == 0, result.stderr
+        assert "timer slack 1 ns" in result.stdout
+
+    @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
+    def test_a_busy_sibling_cpu_is_named_in_every_row(self):
+        cpus = sorted(os.sched_getaffinity(0))
+        result = lab("wakeup", "--cpu", str(cpus[-1]), "--samples", "5", "--repeats", "1", "--hogs", "1",
+                     "--busy-cpu", str(cpus[0]))
+        assert result.returncode == 0, result.stderr
+        rows = table_rows(result.stdout)
+        assert rows and all(f"busy cpu {cpus[0]}" in row for row in rows)
+
+    @pytest.mark.skipif(
+        resource.getrlimit(resource.RLIMIT_MEMLOCK)[0] != resource.RLIM_INFINITY,
+        reason="needs an unlimited memlock limit: docker run --ulimit memlock=-1",
+    )
+    def test_mlockall_adds_a_locked_row_for_every_unlocked_one(self):
+        cpu = max(os.sched_getaffinity(0))
+        result = lab("wakeup", "--cpu", str(cpu), "--samples", "5", "--repeats", "1", "--hogs", "1", "--mlockall")
+        assert result.returncode == 0, result.stderr
+        rows = table_rows(result.stdout)
+        locked = [row for row in rows if ", mlockall |" in row]
+        assert locked and len(locked) * 2 == len(rows)
+
+    @pytest.mark.skipif(
+        has_capability(CAP_IPC_LOCK) or not memlock_limited_to_the_default(),
+        reason="memlock limit above the 8 MiB default, or CAP_IPC_LOCK held",
+    )
+    def test_mlockall_under_the_default_limit_fails_and_names_the_fix(self):
+        result = lab("wakeup", "--samples", "5", "--repeats", "1", "--mlockall")
+        assert result.returncode != 0
+        assert "--ulimit memlock=-1" in result.stderr
