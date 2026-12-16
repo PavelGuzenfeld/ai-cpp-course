@@ -38,11 +38,12 @@ Real-world examples drawn from [tracker_engine](https://github.com/thebandoffici
 | [L19](ai-cpp-l19/) | Linking Changes Semantics | Static vs shared, ODR, `nm`/`ldd`, `RTLD_LOCAL`, `_GLIBCXX_USE_CXX11_ABI` |
 | [L20](ai-cpp-l20/) | Numerical Robustness in Stateful Pipelines | NaN poisoning, coast-don't-update, log-sum-exp, `assert` under `NDEBUG`, UBSan |
 | [L21](ai-cpp-l21/) | Speed-of-Light Budgeting | Machine model, `method:` lines, the tax table, FFI crossing cost; then compute/memory/tax floors, budgets as a fraction of SOL, the measured/SOL ratio |
+| [L22](ai-cpp-l22/) | CPU Affinity, Hybrid Cores and Real-Time Scheduling | `sched_setaffinity`, pinning a `std::thread`, P-core vs E-core, `SCHED_FIFO`, `mlockall`; `isolcpus`, `nohz_full`, `PREEMPT_RT` explained |
 | [**Capstone**](capstone/) | **Build a Fast Tracker** | **Reimplement tracker_engine bottlenecks, package as pip library** |
 
 ## Course Progression — the core path
 
-The dependency spine, not the whole course. L12–L21 are self-contained and hang
+The dependency spine, not the whole course. L12–L22 are self-contained and hang
 off it wherever the table above says they do; take them in any order once you
 have L4 and L6.
 
@@ -93,7 +94,7 @@ All tests run inside the Docker container:
 ```bash
 # Inside the container:
 
-# Run the compiled-lesson suites (18 of the 22 lessons; not l1, l9, l10, l12)
+# Run every lesson directory's suite (all 23)
 ./tests/run_all_tests.sh
 
 # Run Python-only tests (no build required)

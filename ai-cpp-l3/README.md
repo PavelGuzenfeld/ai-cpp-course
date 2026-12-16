@@ -7,6 +7,9 @@ communication (IPC). Learn how to share images and data between processes
 using POSIX shared memory, and explore lock-free patterns for real-time
 systems where latency matters more than throughput.
 
+CPU affinity, `SCHED_FIFO`, `mlockall` and core isolation are in
+[L22](../ai-cpp-l22/).
+
 ## Why Shared Memory?
 
 In a production tracking system, multiple processes run simultaneously:

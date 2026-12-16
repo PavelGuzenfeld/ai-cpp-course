@@ -34,6 +34,7 @@ FREE_THREADED_MODULES = [
     "module_b_native",
     "robustness_native",
     "tax_bench",
+    "sched_native",
     "kalman_native",
     "preprocess_native",
     "history_native",
