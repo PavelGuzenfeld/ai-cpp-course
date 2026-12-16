@@ -94,6 +94,28 @@ proves it with a wall-clock measurement: a background Python thread makes
 almost no progress while the GIL is held, and orders of magnitude more once
 it is released.
 
+## Under free-threading (3.14t)
+
+`concurrency_native` is built with `FREE_THREADED` in its
+`nanobind_add_module` call. Without it, a free-threaded CPython switches the
+GIL back on when the module is imported and warns. Every other module in
+the course still lacks the flag, so on 3.14t each one turns the GIL back on.
+
+With the GIL gone, `gil_scoped_release` has nothing to release, and the
+measurement above flattens. Measured over five runs of the 200 ms test
+(a Python thread counting while `busy_wait_ms` runs):
+
+| interpreter | held | released | released / held |
+|---|---|---|---|
+| 3.14.4, GIL | 158k-242k | 7.1M-7.4M | 31-47 |
+| 3.14.11t, GIL off | 3.32M-3.38M | 3.30M-3.38M | 0.98-1.01 |
+| 3.14.11t, `PYTHON_GIL=1` | 93k-111k | 3.2M-3.4M | 31-35 |
+
+`test_concurrency.py` skips the 5x assertion when the GIL is off and
+asserts the ratio stays between 0.5 and 2 instead. Keep the
+`gil_scoped_release` in the code anyway: the same module still has to behave
+on a GIL build.
+
 ## ThreadSanitizer
 
 ```bash

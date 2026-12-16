@@ -308,6 +308,23 @@ Benefits:
 - **Backpressure**: when all workers are busy, `submit()` queues the task
 - **Clean shutdown**: `shutdown(wait=True)` waits for all pending saves
 
+### On a free-threaded interpreter
+
+The pool above is framed for I/O, because on a GIL build threads running
+Python code take turns. On a 3.14t interpreter with the GIL off, they run in
+parallel. Four `ThreadPoolExecutor` workers, each counting to 5 million in
+pure Python, against the same four tasks run serially (best of three, 20-core
+box):
+
+| interpreter | serial | pool of 4 | speedup |
+|---|---|---|---|
+| 3.14.4, GIL | 0.278 s | 0.273 s | 1.02x |
+| 3.14.11t, GIL off | 0.276 s | 0.087 s | 3.17x |
+
+The GIL stays off only if every extension imported declares support
+(`FREE_THREADED` in `nanobind_add_module`; see [L15](../ai-cpp-l15/)). One
+module that does not brings the GIL back for the whole process.
+
 ---
 
 ## 7. `torch.compile()`
