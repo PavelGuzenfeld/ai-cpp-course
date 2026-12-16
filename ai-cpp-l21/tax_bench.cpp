@@ -11,6 +11,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -243,12 +244,14 @@ namespace
         ::close(fd);
     }
 
-    TouchResult file_first_touch(std::string const &path, std::size_t bytes, std::string const &mode)
+    TouchResult file_first_touch(std::string const &path, std::size_t bytes, std::string const &mode,
+                                 double lead_ms)
     {
         bool const known = mode == "cold" || mode == "warm" || mode == "populate" ||
                            mode == "willneed" || mode == "readahead";
         if (!known)
             throw std::invalid_argument("mode must be cold, warm, populate, willneed or readahead");
+        if (lead_ms < 0) throw std::invalid_argument("lead_ms must be non-negative");
 
         write_file_and_drop_its_pages(path.c_str(), bytes);
         int const fd = ::open(path.c_str(), O_RDONLY);
@@ -270,6 +273,7 @@ namespace
         auto *p = static_cast<unsigned char *>(m);
         if (mode == "willneed") ::madvise(p, bytes, MADV_WILLNEED);
         double const warm = elapsed_ns(t0);
+        std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(lead_ms));
 
         std::size_t const resident = resident_pages(p, bytes);
         t0 = Clock::now();
@@ -295,7 +299,7 @@ NB_MODULE(tax_bench, m)
     m.def("socketpair_roundtrip_ns", &socketpair_roundtrip_ns, nb::arg("n") = 20000);
     m.def("anon_first_touch", &anon_first_touch, nb::arg("bytes"), nb::arg("mode"));
     m.def("file_first_touch", &file_first_touch,
-          nb::arg("path"), nb::arg("bytes"), nb::arg("mode"));
+          nb::arg("path"), nb::arg("bytes"), nb::arg("mode"), nb::arg("lead_ms") = 0.0);
     m.def("noop", &noop);
     m.def("noop_batch", &noop_batch, nb::arg("n"));
     m.def("work_per_call", &work_per_call, nb::arg("inner"));
