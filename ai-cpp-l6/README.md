@@ -126,8 +126,8 @@ and 64 KB; on the Orin it is between 64 KB and 128 KB, because the A78AE has a
 target, and nothing in the code changes to tell you.
 
 The sequential column is a warning about the benchmark, not a result. On the
-Orin it reads 3.35 ns at every size from 4 KB to 256 MB — six orders of
-magnitude, no step anywhere, including where the working set leaves L1, L2, L3
+Orin it reads 3.35 ns at every size from 4 KB to 256 MB — a 65,536x span
+(about 10^4.8), no step anywhere, including where the working set leaves L1, L2, L3
 and lands in DRAM. A memory measurement that does not move when the memory it
 touches changes is not measuring memory. Something else is setting the floor:
 at 1.98 GHz, 3.35 ns is about 6.6 cycles per access, which is the cost of the
@@ -444,7 +444,7 @@ python3 ai-cpp-l6/gpu_timer.py
    Is the distribution normal? What explains the p99 spikes?
 
 6. **Prove the sequential lane is loop-bound**: the sequential column above is
-   flat across six orders of magnitude. Add a second dependent operation per
+   flat across a 65,536x span of array size. Add a second dependent operation per
    access and re-run. If ns/access barely moves, you were measuring memory; if
    it rises roughly in step, you were measuring the loop. Which is it, and
    what does that say about quoting the sequential number as a memory latency?
