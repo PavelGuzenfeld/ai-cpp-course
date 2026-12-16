@@ -17,7 +17,7 @@ found in `tracker_engine`:
 |---|-----------|---------------------|---------------|
 | 1 | **FastKalmanFilter** | Repeated `np.eye` allocation and noise-matrix construction every predict step | Pre-allocated Eigen-style matrices; in-place updates |
 | 2 | **FastPreprocessor** | Three separate NumPy passes (cast, normalize, transpose) | Fused C++ kernel — single pass over the pixel data ([Lesson 7](../ai-cpp-l7/)) |
-| 3 | **FastHistoryBuffer** | `.copy()` on every `latest()` call | Circular buffer with zero-copy `numpy` views ([Lesson 4](../ai-cpp-l4/)) |
+| 3 | **FastHistoryBuffer** | `.copy()` on every `latest()` call | Circular buffer; `latest()` returns a fresh `numpy` copy ([Lesson 4](../ai-cpp-l4/)) |
 | 4 | **FastStateMachine** | `if/elif` string comparisons on every frame | `std::variant`-based state machine with compile-time dispatch ([Lesson 8](../ai-cpp-l8/)) |
 
 ## Requirements
