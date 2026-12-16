@@ -437,15 +437,15 @@ That looks wrong until you measure it under load.
 [`engine_contention_bench.sh`](engine_contention_bench.sh) runs a 1080p→480p
 resize on each engine while `n` neighbours keep the GPU busy. In the course
 Jetson image, run with `--runtime nvidia` so JetPack's `nvvidconv` is mounted.
-Orin NX 16GB Super, JP6.2, 40W, CUDA 12.6, 900 frames, median of 6 runs with the
-range beside it:
+Orin NX 16GB Super, JP6.2, 40W, CUDA 12.6, 900 frames, median with the range
+beside it (6 runs per row; 10 for three neighbours and 30 for six, from a later sweep):
 
 | GPU neighbours | VIC fps | GPU fps | winner |
 |---|---|---|---|
 | 0 (isolated) | 64.5 (64.4–64.7) | 90.9 (90.8–91.0) | GPU, by 41% |
 | 1 | 64.4 (64.3–64.5) | 85.7 (85.6–85.8) | GPU, by 33% |
-| 3 | 63.9 (63.8–64.1) | 66.9 (66.8–67.0) | GPU, by 5% |
-| 6 | 63.4 (63.3–63.4) | **66.5 (50.5–66.6)** | GPU, by 5%; VIC by 25% in 1 run of 6 |
+| 3 | 62.4 (62.0–63.8) | 60.3 (60.2–66.7) | VIC, by 3%; GPU by 7% in 4 runs of 10 |
+| 6 | 63.0 (57.5–63.4) | **66.1 (50.2–66.6)** | GPU, by 5%; VIC by 25% in 11 runs of 30 |
 
 The same sweep on an Orin AGX (JetPack 6.2, MAXN, 6 runs, same method, run in the Dockerfile's base image; its source ceiling is 130.6–131.5 fps), where the ranking does invert and does not wobble:
 
@@ -456,10 +456,23 @@ The same sweep on an Orin AGX (JetPack 6.2, MAXN, 6 runs, same method, run in th
 | 3 | 75.7 (75.6–75.8) | 66.6 (66.5–66.8) | VIC, by 14% |
 | 6 | 75.0 (74.9–75.0) | 65.8 (65.7–65.9) | VIC, by 14% |
 
-VIC moves 2% across the whole sweep. The GPU loses 27% at the median and 44% in
-the worst run. The lead shrinks from 41% to about 5% by three neighbours, and at
-six the ranking inverts in one run of six, so the crossover is at the edge of
-this sweep and not a stable result. What is stable is that **a benchmark of the stage in
+VIC moves 2% across the whole sweep. The GPU loses 27% at the median and 45% in
+the worst run. The NX's GPU result at three and six neighbours is not a single
+number but a few: at six, 18 of 30 runs landed at 65.2–66.6 fps, 11 at 50.2–50.5
+and one at 58.3, so VIC wins by about 25% in roughly a third of the runs. At
+three, 6 of 10 runs sat at 60.2–60.3 and 4 at 66.7, in two blocks: the first six
+runs, then the last four. The crossover is at the edge of this sweep, not a stable result.
+
+What did not explain it, over the 40 runs on the NX: power mode (40W throughout), CPU
+clock (1497.6 MHz on all cores, every sample), GPU clock (1173 MHz, every sample)
+and temperature (hottest zone 52–69 C against a 99 C throttle trip; the 50.5 mode
+turned up at 59 C and at 66 C, as did the 66.5 mode). Run order is no warm-up
+effect either: the 50.5 runs fall anywhere from run 3 to run 29 at six neighbours. The
+neighbours restart before every run, so a neighbour starting late is not excluded,
+and neither is other load on the board, which this sweep did not control: a
+container from another job was up when it finished. The cause is not isolated. The
+three plateaus (50.5, 60.2, 66.5) are discrete, not drift; why is not known.
+What is stable is that **a benchmark of the stage in
 isolation overstates the GPU's margin in production** — which is the same
 failure as [L7](../ai-cpp-l7/)'s default-stream result, seen from the other
 side: there the neighbour was the victim, here it is the cause.
