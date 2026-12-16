@@ -98,8 +98,9 @@ it is released.
 
 `concurrency_native` is built with `FREE_THREADED` in its
 `nanobind_add_module` call. Without it, a free-threaded CPython switches the
-GIL back on when the module is imported and warns. Every other module in
-the course still lacks the flag, so on 3.14t each one turns the GIL back on.
+GIL back on when the module is imported and warns. Most course modules now
+carry the flag too; the ones that do not still turn the GIL back on, see
+`tests/test_free_threaded_declarations.py` for the declared list.
 
 With the GIL gone, `gil_scoped_release` has nothing to release, and the
 measurement above flattens. Measured over five runs of the 200 ms test

@@ -24,7 +24,7 @@ if(ENABLE_SANITIZERS)
 endif()
 
 # --- Robustness module (NaN poisoning, log-sum-exp) ---
-nanobind_add_module(robustness_native NB_STATIC robustness_native.cpp)
+nanobind_add_module(robustness_native NB_STATIC FREE_THREADED robustness_native.cpp)
 set_target_properties(robustness_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS robustness_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)

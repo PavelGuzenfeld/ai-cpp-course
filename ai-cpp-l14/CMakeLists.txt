@@ -15,7 +15,7 @@ find_package(nanobind CONFIG REQUIRED HINTS /usr/local/nanobind/cmake)
 include_directories(SYSTEM /usr/local/nanobind/include)
 
 # --- Mock device module: what CI actually builds and tests ---
-nanobind_add_module(device_mock_native NB_STATIC device_mock_native.cpp)
+nanobind_add_module(device_mock_native NB_STATIC FREE_THREADED device_mock_native.cpp)
 set_target_properties(device_mock_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS device_mock_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
