@@ -2,18 +2,27 @@
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
 
+#include <nanobind/stl/string.h>
+
 #include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <ctime>
+#include <functional>
+#include <string>
 #include <thread>
 #include <tuple>
 #include <vector>
 
+#include <immintrin.h>
+#include <linux/futex.h>
 #include <pthread.h>
 #include <sched.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 namespace nb = nanobind;
 
@@ -83,6 +92,11 @@ namespace
         return mlockall(MCL_CURRENT | MCL_FUTURE) == 0 ? 0 : errno;
     }
 
+    void unlock_all_memory()
+    {
+        munlockall();
+    }
+
     std::uint64_t xorshift_chain(std::uint64_t x, std::size_t iters)
     {
         for (std::size_t i = 0; i < iters; ++i)
@@ -140,27 +154,38 @@ namespace
         return {.tv_sec = ns / 1'000'000'000, .tv_nsec = ns % 1'000'000'000};
     }
 
-    std::tuple<int, std::vector<double>> wakeup_lateness_ns(int cpu, std::int64_t period_ns, std::size_t samples,
-                                                            int fifo_priority, int hogs)
+    void spin_pinned_until(std::atomic<bool> const& stop, int cpu)
+    {
+        pin(pthread_self(), cpu);
+        std::uint64_t spin = 1;
+        while (!stop.load(std::memory_order_relaxed))
+        {
+            spin = xorshift_chain(spin, 64);
+        }
+        asm volatile("" : : "r"(spin) : "memory");
+    }
+
+    std::tuple<int, std::vector<double>, int> wakeup_lateness_ns(int cpu, std::int64_t period_ns, std::size_t samples,
+                                                                  int fifo_priority, int hogs, int timer_slack_ns,
+                                                                  int busy_cpu)
     {
         require_cpu_in_set_range(cpu);
+        if (busy_cpu != UNPINNED)
+        {
+            require_cpu_in_set_range(busy_cpu);
+        }
         std::atomic<bool> stop{false};
         std::vector<std::thread> hog_threads;
         for (int h = 0; h < hogs; ++h)
         {
-            hog_threads.emplace_back(
-                [&]
-                {
-                    pin(pthread_self(), cpu);
-                    std::uint64_t spin = 1;
-                    while (!stop.load(std::memory_order_relaxed))
-                    {
-                        spin = xorshift_chain(spin, 64);
-                    }
-                    asm volatile("" : : "r"(spin) : "memory");
-                });
+            hog_threads.emplace_back(spin_pinned_until, std::cref(stop), cpu);
+        }
+        if (busy_cpu != UNPINNED)
+        {
+            hog_threads.emplace_back(spin_pinned_until, std::cref(stop), busy_cpu);
         }
         int err = 0;
+        int slack_ns = 0;
         std::vector<double> lateness;
         lateness.reserve(samples);
         std::thread sleeper(
@@ -174,6 +199,8 @@ namespace
                 {
                     return;
                 }
+                prctl(PR_SET_TIMERSLACK, static_cast<unsigned long>(timer_slack_ns), 0, 0, 0);
+                slack_ns = prctl(PR_GET_TIMERSLACK, 0, 0, 0, 0);
                 timespec now{};
                 clock_gettime(CLOCK_MONOTONIC, &now);
                 std::int64_t deadline = to_ns(now);
@@ -192,7 +219,174 @@ namespace
         {
             t.join();
         }
-        return {err, std::move(lateness)};
+        return {err, std::move(lateness), slack_ns};
+    }
+
+    constexpr std::uint32_t PING_TURN = 0;
+    constexpr std::uint32_t PONG_TURN = 1;
+    constexpr std::size_t WARMUP_ROUND_TRIPS = 100;
+
+    std::int64_t elapsed_ns(Clock::time_point since)
+    {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - since).count();
+    }
+
+    void futex_call(std::atomic<std::uint32_t>& word, int op, std::uint32_t value)
+    {
+        syscall(SYS_futex, &word, op | FUTEX_PRIVATE_FLAG, value, nullptr, nullptr, 0);
+    }
+
+    void futex_hand_to(std::atomic<std::uint32_t>& word, std::uint32_t next)
+    {
+        word.store(next);
+        futex_call(word, FUTEX_WAKE, 1);
+    }
+
+    void futex_wait_for(std::atomic<std::uint32_t>& word, std::uint32_t mine)
+    {
+        while (word.load() != mine)
+        {
+            futex_call(word, FUTEX_WAIT, 1 - mine);
+        }
+    }
+
+    struct PinnedPair
+    {
+        std::thread ping;
+        std::thread pong;
+        std::atomic<bool> released{false};
+        std::atomic<bool> aborted{false};
+
+        int run(int cpu_ping, int cpu_pong)
+        {
+            int err = pin(ping.native_handle(), cpu_ping);
+            if (err == 0)
+            {
+                err = pin(pong.native_handle(), cpu_pong);
+            }
+            aborted = err != 0;
+            released = true;
+            released.notify_all();
+            ping.join();
+            pong.join();
+            return err;
+        }
+    };
+
+    std::tuple<int, std::vector<double>> switch_rtt_ns(std::string const& kind, int cpu, std::size_t samples)
+    {
+        require_cpu_in_set_range(cpu);
+        if (kind != "pipe" && kind != "futex")
+        {
+            throw nb::value_error("kind must be 'pipe' or 'futex'");
+        }
+        bool const over_pipe = kind == "pipe";
+        int to_pong[2];
+        int to_ping[2];
+        if (pipe(to_pong) != 0 || pipe(to_ping) != 0)
+        {
+            return {errno, {}};
+        }
+        std::atomic<std::uint32_t> turn{PING_TURN};
+        std::size_t const round_trips = samples + WARMUP_ROUND_TRIPS;
+        std::vector<double> rtt(samples);
+        PinnedPair pair;
+        pair.pong = std::thread(
+            [&]
+            {
+                pair.released.wait(false);
+                char token = 0;
+                for (std::size_t i = 0; i < round_trips && !pair.aborted; ++i)
+                {
+                    if (over_pipe)
+                    {
+                        (void)!read(to_pong[0], &token, 1);
+                        (void)!write(to_ping[1], &token, 1);
+                    }
+                    else
+                    {
+                        futex_wait_for(turn, PONG_TURN);
+                        futex_hand_to(turn, PING_TURN);
+                    }
+                }
+            });
+        pair.ping = std::thread(
+            [&]
+            {
+                pair.released.wait(false);
+                char token = 0;
+                for (std::size_t i = 0; i < round_trips && !pair.aborted; ++i)
+                {
+                    auto const t0 = Clock::now();
+                    if (over_pipe)
+                    {
+                        (void)!write(to_pong[1], &token, 1);
+                        (void)!read(to_ping[0], &token, 1);
+                    }
+                    else
+                    {
+                        futex_hand_to(turn, PONG_TURN);
+                        futex_wait_for(turn, PING_TURN);
+                    }
+                    if (i >= WARMUP_ROUND_TRIPS)
+                    {
+                        rtt[i - WARMUP_ROUND_TRIPS] = static_cast<double>(elapsed_ns(t0));
+                    }
+                }
+            });
+        int const err = pair.run(cpu, cpu);
+        for (int fd : {to_pong[0], to_pong[1], to_ping[0], to_ping[1]})
+        {
+            close(fd);
+        }
+        return {err, std::move(rtt)};
+    }
+
+    std::tuple<int, std::vector<double>> core_to_core_one_way_ns(int cpu_a, int cpu_b, std::size_t batches,
+                                                                  std::size_t round_trips)
+    {
+        require_cpu_in_set_range(cpu_a);
+        require_cpu_in_set_range(cpu_b);
+        alignas(64) std::atomic<std::uint32_t> turn{PING_TURN};
+        std::size_t const total = (batches + 1) * round_trips;
+        std::vector<double> one_way(batches);
+        PinnedPair pair;
+        pair.pong = std::thread(
+            [&]
+            {
+                pair.released.wait(false);
+                for (std::size_t i = 0; i < total && !pair.aborted; ++i)
+                {
+                    while (turn.load(std::memory_order_acquire) != PONG_TURN)
+                    {
+                        _mm_pause();
+                    }
+                    turn.store(PING_TURN, std::memory_order_release);
+                }
+            });
+        pair.ping = std::thread(
+            [&]
+            {
+                pair.released.wait(false);
+                for (std::size_t b = 0; b <= batches && !pair.aborted; ++b)
+                {
+                    auto const t0 = Clock::now();
+                    for (std::size_t i = 0; i < round_trips; ++i)
+                    {
+                        turn.store(PONG_TURN, std::memory_order_release);
+                        while (turn.load(std::memory_order_acquire) != PING_TURN)
+                        {
+                            _mm_pause();
+                        }
+                    }
+                    if (b > 0)
+                    {
+                        one_way[b - 1] = static_cast<double>(elapsed_ns(t0)) / (2.0 * static_cast<double>(round_trips));
+                    }
+                }
+            });
+        int const err = pair.run(cpu_a, cpu_b);
+        return {err, std::move(one_way)};
     }
 }
 
@@ -205,10 +399,19 @@ NB_MODULE(sched_native, m)
     m.def("fifo_thread", &fifo_thread, nb::arg("priority"), nb::call_guard<nb::gil_scoped_release>(),
           "Request SCHED_FIFO in a fresh thread; return (errno, policy, priority) it then holds.");
     m.def("lock_all_memory", &lock_all_memory, "mlockall(MCL_CURRENT | MCL_FUTURE); return errno, 0 on success.");
+    m.def("unlock_all_memory", &unlock_all_memory, "munlockall(); undoes lock_all_memory.");
     m.def("workload_ns", &workload_ns, nb::arg("cpu"), nb::arg("runs"), nb::arg("iters"), nb::arg("warmup_ms"),
           nb::call_guard<nb::gil_scoped_release>(),
           "Time a fixed register-only xorshift chain; return (errno, ns per run, cpu per run).");
     m.def("wakeup_lateness_ns", &wakeup_lateness_ns, nb::arg("cpu"), nb::arg("period_ns"), nb::arg("samples"),
-          nb::arg("fifo_priority"), nb::arg("hogs"), nb::call_guard<nb::gil_scoped_release>(),
-          "Periodic absolute-deadline sleep on one cpu, with SCHED_OTHER hogs pinned there; return (errno, ns late).");
+          nb::arg("fifo_priority"), nb::arg("hogs"), nb::arg("timer_slack_ns"),
+          nb::arg("busy_cpu"), nb::call_guard<nb::gil_scoped_release>(),
+          "Periodic absolute-deadline sleep on one cpu, SCHED_OTHER hogs pinned there, one more hog on busy_cpu; "
+          "timer_slack_ns 0 keeps the default; return (errno, ns late, slack the thread held).");
+    m.def("switch_rtt_ns", &switch_rtt_ns, nb::arg("kind"), nb::arg("cpu"), nb::arg("samples"),
+          nb::call_guard<nb::gil_scoped_release>(),
+          "Ping-pong between two threads pinned to one cpu over a 'pipe' or 'futex'; return (errno, round-trip ns).");
+    m.def("core_to_core_one_way_ns", &core_to_core_one_way_ns, nb::arg("cpu_a"), nb::arg("cpu_b"),
+          nb::arg("batches"), nb::arg("round_trips"), nb::call_guard<nb::gil_scoped_release>(),
+          "Cache-line ping-pong between two pinned spinning threads; return (errno, one-way ns per batch).");
 }
