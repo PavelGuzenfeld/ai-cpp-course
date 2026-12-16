@@ -38,14 +38,14 @@ function(set_perf_compile_options target)
 endfunction()
 
 # Latency timer module
-nanobind_add_module(latency_timer NB_STATIC latency_timer.cpp)
+nanobind_add_module(latency_timer NB_STATIC FREE_THREADED latency_timer.cpp)
 set_perf_compile_options(latency_timer)
 set_target_properties(latency_timer PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS latency_timer
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
 
 # Cache benchmark module
-nanobind_add_module(cache_benchmark NB_STATIC cache_benchmark.cpp)
+nanobind_add_module(cache_benchmark NB_STATIC FREE_THREADED cache_benchmark.cpp)
 set_perf_compile_options(cache_benchmark)
 set_target_properties(cache_benchmark PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS cache_benchmark

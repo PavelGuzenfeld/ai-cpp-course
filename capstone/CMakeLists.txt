@@ -23,9 +23,9 @@ find_package(nanobind CONFIG REQUIRED)
 # nanobind_add_module defaults to -Os for typical thin-wrapper bindings,
 # which silently overrides -O3 and was costing preprocess_native a real
 # 2x -- these two are hot loops, not glue code.
-nanobind_add_module(kalman_native NOMINSIZE src/kalman_native.cpp)
-nanobind_add_module(preprocess_native NOMINSIZE src/preprocess_native.cpp)
-nanobind_add_module(history_native src/history_native.cpp)
+nanobind_add_module(kalman_native NOMINSIZE FREE_THREADED src/kalman_native.cpp)
+nanobind_add_module(preprocess_native NOMINSIZE FREE_THREADED src/preprocess_native.cpp)
+nanobind_add_module(history_native FREE_THREADED src/history_native.cpp)
 nanobind_add_module(state_machine_native src/state_machine_native.cpp)
 
 install(TARGETS kalman_native preprocess_native history_native state_machine_native

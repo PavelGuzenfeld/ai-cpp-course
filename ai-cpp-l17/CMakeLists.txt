@@ -15,7 +15,7 @@ find_package(nanobind CONFIG REQUIRED HINTS /usr/local/nanobind/cmake)
 include_directories(SYSTEM /usr/local/nanobind/include)
 
 # --- Falsifier module: std::sort vs. insertion sort, timed ---
-nanobind_add_module(falsifier_native NB_STATIC falsifier_native.cpp)
+nanobind_add_module(falsifier_native NB_STATIC FREE_THREADED falsifier_native.cpp)
 set_target_properties(falsifier_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS falsifier_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
