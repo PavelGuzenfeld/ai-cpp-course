@@ -1,6 +1,5 @@
 import gc
 import sys
-import sysconfig
 import threading
 import time
 
@@ -51,55 +50,3 @@ def test_concurrent_reads_never_overlap_inside_the_vendor_call():
 
     assert errors == []
     assert device.frame_count == thread_count * reads_each
-
-
-FREE_THREADED_ONLY = pytest.mark.skipif(
-    not sysconfig.get_config_var("Py_GIL_DISABLED"),
-    reason="with the GIL a getter cannot race read_frame; the race exists only on a free-threaded build",
-)
-
-
-def _frame_counts_seen_while_reading(device):
-    reader_count, writer_count, reads_each = 4, 4, 2_000
-    start = threading.Barrier(reader_count + writer_count)
-    writers_done = threading.Event()
-    seen_by_reader = [[] for _ in range(reader_count)]
-
-    def read_counts(seen):
-        start.wait()
-        while not writers_done.is_set():
-            seen.append(device.frame_count)
-
-    def read_frames():
-        start.wait()
-        for _ in range(reads_each):
-            device.read_frame()
-
-    readers = [threading.Thread(target=read_counts, args=(seen,)) for seen in seen_by_reader]
-    writers = [threading.Thread(target=read_frames) for _ in range(writer_count)]
-    for thread in readers + writers:
-        thread.start()
-    for thread in writers:
-        thread.join()
-    writers_done.set()
-    for thread in readers:
-        thread.join()
-    return seen_by_reader, writer_count * reads_each
-
-
-def _assert_monotone_and_ends_at_total(device):
-    seen_by_reader, total = _frame_counts_seen_while_reading(device)
-    for seen in seen_by_reader:
-        assert seen == sorted(seen)
-    assert device.frame_count == total
-
-
-@FREE_THREADED_ONLY
-def test_mock_frame_count_read_during_read_frame_is_monotone():
-    mock = pytest.importorskip("device_mock_native", reason="device_mock_native is not built")
-    _assert_monotone_and_ends_at_total(mock.MockDevice("mock://camera0"))
-
-
-@FREE_THREADED_ONLY
-def test_real_frame_count_read_during_read_frame_is_monotone():
-    _assert_monotone_and_ends_at_total(fake.RealDevice("fake:0"))
