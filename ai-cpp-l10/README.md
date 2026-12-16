@@ -146,6 +146,12 @@ kalman:       0.047 ms/frame    2%
 postprocess:  0.003 ms/frame    0%
 ```
 
+For a call-stack view of the same run, `perf record -F 999 -g -- python -X perf
+tracker_pipeline.py` puts Python frames in the `perf` output (3.12+). `perf` is
+not installed in `ai-cpp-course:latest`, so that output is unmeasured here; see
+the profiling tools section in Lesson 6. `profiling.sampling` is stdlib from
+Python 3.15, not in the course image yet.
+
 **The profile has already answered the question, and the answer is
 `preprocess`.** Nothing below matters more than that column of percentages.
 Write it down before reading on, because the next three sections are going to
