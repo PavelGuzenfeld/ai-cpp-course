@@ -27,7 +27,7 @@ install(TARGETS compile_time_lut
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
 
 # --- State Machine module ---
-nanobind_add_module(state_machine NB_STATIC state_machine.cpp)
+nanobind_add_module(state_machine NB_STATIC FREE_THREADED state_machine.cpp)
 set_target_properties(state_machine PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS state_machine
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)

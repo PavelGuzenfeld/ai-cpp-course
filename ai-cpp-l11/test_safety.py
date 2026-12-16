@@ -3,6 +3,10 @@
 Tests std::span, std::optional, RAII, and smart pointer wrappers.
 """
 
+import sys
+import sysconfig
+import threading
+
 import pytest
 import safe_views
 import memory_safety_demo
@@ -197,6 +201,28 @@ class TestRAIIBuffer:
         del buf1
         assert memory_safety_demo.RAIIBuffer.active_count() == initial + 1
         del buf2
+        assert memory_safety_demo.RAIIBuffer.active_count() == initial
+
+    @pytest.mark.skipif(
+        not sysconfig.get_config_var("Py_GIL_DISABLED"),
+        reason="needs a free-threaded interpreter",
+    )
+    def test_active_count_returns_to_baseline_after_concurrent_create_and_drop(self):
+        assert not sys._is_gil_enabled()
+        initial = memory_safety_demo.RAIIBuffer.active_count()
+        thread_count = 8
+        start = threading.Barrier(thread_count)
+
+        def churn():
+            start.wait()
+            for _ in range(20_000):
+                memory_safety_demo.RAIIBuffer(1)
+
+        threads = [threading.Thread(target=churn) for _ in range(thread_count)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
         assert memory_safety_demo.RAIIBuffer.active_count() == initial
 
     def test_repr(self):

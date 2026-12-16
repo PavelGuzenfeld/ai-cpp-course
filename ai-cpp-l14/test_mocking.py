@@ -12,6 +12,7 @@ against the mock is a test of the mock, not of the code under it.
 
 import glob
 import sys
+import threading
 
 import pytest
 
@@ -145,6 +146,28 @@ class TestRealDevice:
         device = open_real()
         stamps = [device.read_frame().timestamp_ns for _ in range(5)]
         assert len(set(stamps)) == 5
+
+    def test_concurrent_reads_on_one_device_each_get_a_frame(self):
+        device = open_real()
+        thread_count = 4
+        start = threading.Barrier(thread_count)
+        errors = []
+
+        def read_some():
+            start.wait()
+            for _ in range(5):
+                try:
+                    device.read_frame()
+                except RuntimeError as error:
+                    errors.append(error)
+
+        threads = [threading.Thread(target=read_some) for _ in range(thread_count)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert errors == []
+        assert device.frame_count == thread_count * 5
 
 
 class TestTheRealModuleWithoutRealHardware:

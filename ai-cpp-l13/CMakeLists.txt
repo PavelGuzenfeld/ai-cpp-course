@@ -15,7 +15,7 @@ find_package(nanobind CONFIG REQUIRED HINTS /usr/local/nanobind/cmake)
 include_directories(SYSTEM /usr/local/nanobind/include)
 
 # --- Ownership module ---
-nanobind_add_module(ownership_native NB_STATIC ownership_native.cpp)
+nanobind_add_module(ownership_native NB_STATIC FREE_THREADED ownership_native.cpp)
 set_target_properties(ownership_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS ownership_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
