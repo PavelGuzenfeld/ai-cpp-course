@@ -80,7 +80,8 @@ portable alternative to picking an ISA by hand.
 `-ffast-math` buys nothing over `-O2` on a float reduction, because AVX2
 FMA-scheduled without associativity doesn't help a sequential sum. On the
 g++ 13 this lesson was written with it could come out slower; on g++ 16 it
-ties, 0.45 against 0.44 ns/iter on an i7-12700H. `polynomial_flags.cpp`
+is within 10% of `-O2`: pinned to a P-core (cpu 6), 7 runs, 0.43-0.45
+ns/iter against 0.47-0.50 for `-O2` on an i7-12700H. `polynomial_flags.cpp`
 in this lesson reproduces the effect.
 
 **`-march` is an ISA name, not a speed knob, and it does not travel.** Every
@@ -151,9 +152,10 @@ their kernels are called from other translation units. Pass it at compile
 g++ -O2 -flto -std=c++23 polynomial_flags.cpp -o poly_lto
 ```
 
-Measured in `ai-cpp-course:latest` (GCC 16), 7 runs of `polynomial_flags.cpp`:
-0.43 ns/iter with and without `-flto`. That file is one translation unit, so
-there is nothing to inline across; the cross-file gain is unmeasured here.
+Measured in `ai-cpp-course:latest` (GCC 16), 7 runs of `polynomial_flags.cpp`
+pinned to a P-core (cpu 6): 0.43-0.46 ns/iter with `-flto`, 0.47-0.50 without.
+That file is one translation unit, so there is nothing to inline across and the
+cause of the gap is not isolated; the cross-file gain is unmeasured here.
 
 ### A.7 PGO — instrument, run, rebuild
 
