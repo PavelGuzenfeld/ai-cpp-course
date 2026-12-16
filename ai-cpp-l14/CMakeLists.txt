@@ -26,8 +26,20 @@ install(TARGETS device_mock_native
 #     tests skip instead of stubbing. ---
 nanobind_add_module(device_real_native NB_STATIC FREE_THREADED
     device_real_native.cpp real_device_v4l2.cpp)
+target_compile_definitions(device_real_native PRIVATE DEVICE_NATIVE_MODULE=device_real_native)
 set_target_properties(device_real_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS device_real_native
+    DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
+
+# --- The same RealDevice binding over a fake vendor library whose read blocks
+#     for a chosen time and fails on overlapping calls: the no-camera seam for
+#     the read_frame locking tests. Own NB_DOMAIN so its DeviceBuffer does not
+#     collide with the real module's. ---
+nanobind_add_module(device_fake_native NB_STATIC FREE_THREADED NB_DOMAIN fake_device
+    device_real_native.cpp fake_device.cpp)
+target_compile_definitions(device_fake_native PRIVATE DEVICE_NATIVE_MODULE=device_fake_native)
+set_target_properties(device_fake_native PROPERTIES PREFIX "" SUFFIX ".so")
+install(TARGETS device_fake_native
     DESTINATION lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages)
 
 # --- Real-header layout check: compiled only, never linked. Proves
