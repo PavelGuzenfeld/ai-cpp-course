@@ -142,7 +142,13 @@ class TestMlockall:
         assert "--ulimit memlock=-1" in result.stderr
 
 
+def no_p_core_in_cpuset():
+    types = real_hybrid_topology()
+    return types is not None and not set(types["P"]) & set(os.sched_getaffinity(0))
+
+
 class TestBenchmarksLabelEveryRow:
+    @pytest.mark.skipif(no_p_core_in_cpuset(), reason="no P-core in this cpuset")
     def test_core_comparison_names_the_core_type_of_every_row(self):
         result = lab("cores", "--runs", "5", "--repeats", "1", "--iters", "1000", "--warmup-ms", "0")
         assert result.returncode == 0, result.stderr
