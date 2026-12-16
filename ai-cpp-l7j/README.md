@@ -38,16 +38,18 @@ There is no bus to cross. A pointer allocated with `cudaMallocManaged` is direct
 
 ### Jetson Hardware Comparison
 
-| Feature | Jetson Nano | Xavier NX | Orin NX | Orin AGX |
-|---------|-------------|-----------|---------|----------|
-| GPU | 128-core Maxwell | 384-core Volta | 1024-core Ampere | 2048-core Ampere |
-| CPU | 4x A57 | 6x Carmel | 8x A78AE | 12x A78AE |
-| Memory | 4 GB LPDDR4 | 8 GB LPDDR4x | 8-16 GB LPDDR5 | 32-64 GB LPDDR5 |
-| Memory BW | 25.6 GB/s | 51.2 GB/s | 102 GB/s | 205 GB/s |
-| AI Perf | 472 GFLOPS | 21 TOPS | 100 TOPS | 275 TOPS |
-| TDP | 5-10W | 10-20W | 10-25W (10-40W Super, JetPack 6.2) | 15-60W |
-| DLA | No | 2x NVDLA 1.0 | 2x NVDLA 2.0 | 2x NVDLA 2.0 |
-| JetPack | 4.x (CUDA 10) | 5.x (CUDA 11) | 6.x (CUDA 12) | 6.x (CUDA 12) |
+| Feature | Jetson Nano | Xavier NX | Orin NX | Orin AGX | Orin Nano Super (datasheet only) | AGX Thor (datasheet only) |
+|---------|-------------|-----------|---------|----------|----------------------------------|---------------------------|
+| GPU | 128-core Maxwell | 384-core Volta | 1024-core Ampere | 2048-core Ampere | 1024-core Ampere | 2560-core Blackwell |
+| CPU | 4x A57 | 6x Carmel | 8x A78AE | 12x A78AE | 6x A78AE | 14x Neoverse-V3AE |
+| Memory | 4 GB LPDDR4 | 8 GB LPDDR4x | 8-16 GB LPDDR5 | 32-64 GB LPDDR5 | 8 GB LPDDR5 | 128 GB LPDDR5X |
+| Memory BW | 25.6 GB/s | 51.2 GB/s | 102 GB/s | 205 GB/s | 102 GB/s | 273 GB/s |
+| AI Perf | 472 GFLOPS | 21 TOPS | 100 TOPS | 275 TOPS | 67 INT8 TOPS | 2070 FP4 sparse TFLOPS (not comparable to the TOPS columns) |
+| TDP | 5-10W | 10-20W | 10-25W (10-40W Super, JetPack 6.2) | 15-60W | 7-25W | 40-130W |
+| DLA | No | 2x NVDLA 1.0 | 2x NVDLA 2.0 | 2x NVDLA 2.0 | unverified | No |
+| JetPack | 4.x (CUDA 10) | 5.x (CUDA 11) | 6.x (CUDA 12) | 6.x (CUDA 12) | n/a | n/a |
+
+The Orin Nano Super and AGX Thor columns are NVIDIA datasheet figures only, not measured here ([Orin Nano Super](https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-orin/nano-super-developer-kit/), [AGX Thor](https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-thor/)). "unverified" and "n/a" mean the page fetched did not state the value.
 
 The Nano's 128 Maxwell cores are too few for complex custom CUDA kernels. Xavier NX's 384 Volta cores are enough for real preprocessing and inference workloads. Orin's 1024-2048 Ampere cores with DLA engines are production-grade.
 
@@ -274,6 +276,8 @@ These optimizations are either unique to Jetson or have significantly different 
 ### DLA (Deep Learning Accelerator) Offload
 
 Orin and Xavier have dedicated DLA engines that run INT8 and FP16 inference at a fraction of the GPU's power draw. DLA frees the GPU for other work (custom CUDA kernels, preprocessing) while inference runs in parallel on dedicated hardware.
+
+AGX Thor has no DLA ([TensorRT: Work with DLA](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-dla.html): "NVIDIA Jetson AGX Thor, which has no DLA"). None of the DLA offload steps below apply to it; run inference on the GPU.
 
 ```python
 import tensorrt as trt
