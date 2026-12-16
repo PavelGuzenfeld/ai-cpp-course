@@ -42,6 +42,17 @@ run_test() {
     echo ""
 }
 
+l12_tidy_lane() (
+    local tidy
+    tidy="$(command -v clang-tidy-23 || command -v clang-tidy)" || return 1
+    cd "$PROJECT_ROOT/ai-cpp-l12"
+    if "$tidy" dirty_code.cpp -- -std=c++23 > /dev/null 2>&1; then
+        echo "dirty_code.cpp passed clang-tidy"
+        return 1
+    fi
+    "$tidy" clean_code.cpp -- -std=c++23
+)
+
 # ---- Phase 1: Python-only tests (no build required) ----
 run_test "L5 Python Optimization" \
     "pytest $PROJECT_ROOT/ai-cpp-l5/ -v"
@@ -77,6 +88,15 @@ run_test "L8 Compile-Time Concepts" \
 run_test "L7J GPU on Jetson" \
     "PYTHONPATH=$PROJECT_ROOT/ai-cpp-l7j:\${PYTHONPATH:-} pytest $PROJECT_ROOT/ai-cpp-l7j/ -v"
 
+run_test "L1 Portable SIMD" \
+    "pytest $PROJECT_ROOT/ai-cpp-l1/ -v"
+
+run_test "L9 Packaging" \
+    "pip3 install -q $PROJECT_ROOT/ai-cpp-l9 && pytest $PROJECT_ROOT/ai-cpp-l9/ -v"
+
+run_test "L10 Optimization Rounds" \
+    "pytest $PROJECT_ROOT/ai-cpp-l10/ -v"
+
 run_test "L11 Memory Safety" \
     "PYTHONPATH=$PROJECT_ROOT/ai-cpp-l11:\${PYTHONPATH:-} pytest $PROJECT_ROOT/ai-cpp-l11/ -v"
 
@@ -103,6 +123,9 @@ run_test "L18 Golden Oracles and Sanitizers" \
 
 run_test "L21 Machine Model: the tax table" \
     "pytest $PROJECT_ROOT/ai-cpp-l21/ -v"
+
+run_test "L12 clang-tidy rejects dirty_code, accepts clean_code" \
+    "l12_tidy_lane"
 
 # L19's default (static) build is SUPPOSED to fail this test -- that failure
 # is the lesson. See ai-cpp-l19/README.md.
