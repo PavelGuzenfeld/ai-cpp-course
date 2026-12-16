@@ -35,7 +35,7 @@ compile_and_run "-O3 -ffast-math -march=native"           -O3 -ffast-math -march
 
 echo
 echo "Expected on Haswell+ with GCC 16:"
-echo "  - Middle build ties -O2 (it was SLOWER on GCC 13/14)"
+echo "  - Middle build ties -O2 (also on GCC 13, pinned or not)"
 echo "  - Third build 0.44 -> 0.02 ns/iter on an i7-12700H (AVX2 reduction unlocked)"
 echo "  - -march=native varies; sometimes unstable due to thermal throttle"
 echo

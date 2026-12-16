@@ -8,10 +8,9 @@
 // $ARCH is -march=x86-64-v3 on x86-64 and -march=armv8.2-a+simd on aarch64;
 // run_benchmarks.sh picks it from uname -m.
 //
-// The middle build is no faster than the baseline, and on GCC 13/14 was often
-// *slower*, because the AVX2/FMA scheduler without associative-math permission
-// can't vectorise the reduction.  The third build unlocks it: 0.44 -> 0.02
-// ns/iter on GCC 16 (i7-12700H).
+// The middle build is no faster than the baseline on GCC 13 and 16, because
+// without associative-math permission the compiler can't vectorise the reduction.
+// The third build unlocks it: 0.44 -> 0.02 ns/iter on GCC 16 (i7-12700H).
 
 #include <chrono>
 #include <cstdio>
