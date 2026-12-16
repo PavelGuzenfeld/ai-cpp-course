@@ -11,7 +11,7 @@ On Jetson, that rule does not apply. There is no PCIe bus. CPU and GPU share the
 | Minimize PCIe transfers | No PCIe -- transfers are free |
 | Explicit `cudaMalloc` + pinned memory beats unified | Unified memory matches or beats explicit |
 | Memory bandwidth is abundant (~298-314 GB/s device copy on an RTX 3060 Laptop, measured) | Memory bandwidth is scarce (205 GB/s on Orin, shared) |
-| Power budget is large (typical desktop-class GPU, not measured here) | Power is constrained (15-60W) |
+| Power budget is large (typical desktop-class GPU, not measured here) | Power is constrained (15-50W on Orin AGX 64GB) |
 | Optimize for throughput | Optimize for throughput per watt |
 
 This lesson revisits the same tracker_engine anti-patterns from [L7](../ai-cpp-l7/) and shows which fixes still apply, which do not, and what new optimization strategies matter on Jetson.
@@ -46,7 +46,7 @@ There is no bus to cross. A pointer allocated with `cudaMallocManaged` is direct
 | Memory | 4 GB LPDDR4 | 8 GB LPDDR4x | 8-16 GB LPDDR5 | 32-64 GB LPDDR5 | 8 GB LPDDR5 | 128 GB LPDDR5X |
 | Memory BW | 25.6 GB/s | 51.2 GB/s | 102 GB/s | 205 GB/s | 102 GB/s | 273 GB/s |
 | AI Perf | 472 GFLOPS | 21 TOPS | 100 TOPS | 275 TOPS | 67 INT8 TOPS | 2070 FP4 sparse TFLOPS (not comparable to the TOPS columns) |
-| TDP | 5-10W | 10-20W | 10-25W (10-40W Super, JetPack 6.2) | 15-60W | 7-25W | 40-130W |
+| TDP | 5-10W | 10-20W | 10-25W (10-40W Super, JetPack 6.2) | 15-50W (64GB module) | 7-25W | 40-130W |
 | DLA | No | 2x NVDLA 1.0 | 2x NVDLA 2.0 | 2x NVDLA 2.0 | unverified | No |
 | JetPack | 4.x (CUDA 10) | 5.x (CUDA 11) | 6.x (CUDA 12) | 6.x (CUDA 12) | n/a | n/a |
 
@@ -211,7 +211,7 @@ table can support, and measure your own working set before adopting the rule.
 
 ## Power and Thermal Management
 
-A desktop-class GPU typically has a much higher power limit and can sustain it (not measured here). Jetson Orin tops out at 60W in its highest power mode and can be configured as low as 15W. This changes benchmarking methodology and optimization priorities.
+A desktop-class GPU typically has a much higher power limit and can sustain it (not measured here). Jetson AGX Orin 64GB tops out at a 50W power budget in its highest budgeted mode (MAXN has no stated budget) and can be configured as low as 15W. This changes benchmarking methodology and optimization priorities.
 
 ### nvpmodel: Power Mode Control
 
@@ -221,7 +221,7 @@ Jetson supports multiple power modes that trade performance for power consumptio
 # List available power modes
 sudo nvpmodel --query
 
-# Set to maximum performance (Orin AGX: 60W, all 12 CPU cores, full GPU clocks)
+# Set to maximum performance (Orin AGX MAXN: no stated power budget, all 12 CPU cores, full GPU clocks)
 sudo nvpmodel -m 0
 
 # Set to power-efficient mode (Orin AGX: 15W, fewer cores, lower clocks)
@@ -238,7 +238,7 @@ On Orin AGX, the power modes are roughly:
 
 | Mode | TDP | CPU Cores | GPU Clocks | Use Case |
 |------|-----|-----------|------------|----------|
-| MAXN (0) | 60W | 12 | Max | Benchmarking, AC-powered |
+| MAXN (0) | no stated budget | 12 | Max | Benchmarking, AC-powered |
 | 50W (1) | 50W | 12 | Reduced | Continuous operation |
 | 30W (2) | 30W | 8 | Reduced | Battery, light thermal load |
 | 15W (3) | 15W | 4 | Minimum | Low-power standby |
@@ -265,7 +265,7 @@ GPU 1300MHz EMC 3199MHz TEMP CPU@48.5C GPU@47.2C SOC@46.8C POM_5V_GPU 8234mW
 
 ### Benchmarking at Different Power Levels
 
-Always benchmark at the power level you will deploy at. A kernel that meets your frame budget at 60W may miss it at 15W:
+Always benchmark at the power level you will deploy at. A kernel that meets your frame budget at 50W may miss it at 15W:
 
 ```bash
 # Benchmark at deployment power level
@@ -714,7 +714,7 @@ tegrastats --interval 1000     # Monitor in real time
 - Each engine gates on buffer layout: OFA needs block-linear, PVA needs pitch-linear, and a layout mismatch means unavailable rather than slow
 - Pick the engine by what else is running: a 1080p resize is 41% faster on the GPU in isolation and 5% faster than VIC once six neighbours are loading the GPU (25% slower in one run of six), so the isolated benchmark overstates the GPU margin
 - Check whether a vendor element is already zero-copy before writing a wrapper for it -- two such wrappers were cancelled on the measurement
-- Always benchmark at your deployment power mode -- burst performance at 60W does not predict steady-state behavior at 15W
+- Always benchmark at your deployment power mode -- burst performance at MAXN does not predict steady-state behavior at 15W
 - CUDA IPC remains useful on Jetson for process isolation, even though the performance benefit over copy-through-CPU is minimal
 
 ## Lesson Files
