@@ -87,20 +87,32 @@ class TestPrefaultRowsAreProduced:
     EXPECTED_LABELS = {
         f"anon 64 KiB {mode}" for mode in ("cold", "populate", "touch", "willneed")
     } | {
-        f"file 64 KiB {mode}" for mode in ("cold", "warm", "populate", "willneed", "readahead")
+        f"file 64 KiB {mode}" for mode in ("cold", "warm", "populate")
+    } | {
+        f"file 64 KiB {mode} lead {lead} ms"
+        for mode in ("willneed", "readahead")
+        for lead in (0, 1)
     }
 
-    def test_harness_emits_one_row_per_anon_and_file_mode(self, tmp_path):
-        rows = prefault_rows(sizes=(SMALL,), repeats=1, directory=tmp_path)
+    def test_harness_emits_one_row_per_anon_and_file_mode_and_lead_time(self, tmp_path):
+        rows = prefault_rows(sizes=(SMALL,), repeats=1, directory=tmp_path, lead_times_ms=(0, 1))
         assert {row.label for row in rows} == self.EXPECTED_LABELS
 
     def test_every_row_touched_exactly_the_requested_bytes(self, tmp_path):
-        rows = prefault_rows(sizes=(SMALL,), repeats=1, directory=tmp_path)
+        rows = prefault_rows(sizes=(SMALL,), repeats=1, directory=tmp_path, lead_times_ms=(0, 1))
         assert {row.touched_bytes for row in rows} == {SMALL}
 
     def test_repeats_give_a_min_and_a_max_per_row(self, tmp_path):
-        rows = prefault_rows(sizes=(SMALL,), repeats=3, directory=tmp_path)
+        rows = prefault_rows(sizes=(SMALL,), repeats=3, directory=tmp_path, lead_times_ms=(0, 1))
         assert all(row.touch_ns_min <= row.touch_ns_max for row in rows)
+
+    def test_negative_lead_time_is_rejected(self, tmp_path):
+        with pytest.raises(ValueError):
+            prefault_rows(sizes=(SMALL,), repeats=1, directory=tmp_path, lead_times_ms=(-1,))
+
+    def test_unknown_file_mode_is_rejected(self, tmp_path):
+        with pytest.raises(ValueError):
+            prefault_rows(sizes=(SMALL,), repeats=1, directory=tmp_path, file_modes=("mlock",))
 
 
 class TestAnonymousWarmUpPaths:
@@ -136,3 +148,12 @@ class TestFileWarmUpPaths:
     def test_unknown_mode_is_rejected(self, tmp_path):
         with pytest.raises(ValueError):
             tax_bench.file_first_touch(str(tmp_path / "f"), SMALL, "mlock")
+
+    @pytest.mark.parametrize("mode", ["willneed", "readahead"])
+    def test_hint_followed_by_a_long_lead_leaves_every_page_resident(self, tmp_path, mode):
+        _, _, _, resident = tax_bench.file_first_touch(str(tmp_path / "f"), SMALL, mode, 500)
+        assert resident == SMALL // PAGE
+
+    def test_negative_lead_is_rejected(self, tmp_path):
+        with pytest.raises(ValueError):
+            tax_bench.file_first_touch(str(tmp_path / "f"), SMALL, "willneed", -1)

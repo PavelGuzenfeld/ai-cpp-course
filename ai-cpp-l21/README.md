@@ -188,8 +188,30 @@ for the cold rows; nothing system-wide is dropped):
 | 64 MiB | cold page cache | 0.012–0.015 | 29.219–40.986 | 1783.4 |
 | 64 MiB | already resident | 0.007–0.009 | 0.700–0.771 | 42.7 |
 | 64 MiB | `MAP_POPULATE` | 27.547–47.927 | 0.173–0.209 | 10.6 |
-| 64 MiB | `MADV_WILLNEED`, touched at once | 0.052–0.067 | 27.529–37.392 | 1680.2 |
-| 64 MiB | `readahead(2)`, touched at once | 0.052–0.073 | 26.077–33.270 | 1591.6 |
+
+Lead time: the same file, hint first, then sleep, then touch. Same 5 repeats
+and min–max. "Resident" is `mincore` just before the touch, of 16384 pages.
+Kernel 7.0, g++ 16.0.1, Python 3.14.4, governor `powersave`, intel_pstate
+`active`, turbo on, EPP `balance_performance`, on CPU 4 (P-core). The file is
+created fresh on overlayfs (docker's root filesystem, host disk behind it)
+in a scratch directory that is removed afterwards.
+
+| Region | Mode | Warm-up (ms) | Hot-path touch (ms) | Touch ns/page | Resident |
+|---|---|---|---|---|---|
+| 64 MiB | `MADV_WILLNEED`, lead 0 ms | 0.046–0.060 | 31.314–36.037 | 1911.2 | 0 |
+| 64 MiB | `MADV_WILLNEED`, lead 1 ms | 0.055–0.077 | 28.679–32.692 | 1750.4 | 32 |
+| 64 MiB | `MADV_WILLNEED`, lead 5 ms | 0.056–0.072 | 28.403–35.018 | 1733.6 | 32 |
+| 64 MiB | `MADV_WILLNEED`, lead 20 ms | 0.051–0.065 | 30.103–40.834 | 1837.3 | 32 |
+| 64 MiB | `MADV_WILLNEED`, lead 50 ms | 0.052–0.068 | 32.551–39.193 | 1986.7 | 32 |
+| 64 MiB | `MADV_WILLNEED`, lead 100 ms | 0.047–0.068 | 38.673–43.550 | 2360.4 | 32 |
+| 64 MiB | `MADV_WILLNEED`, lead 250 ms | 0.045–0.055 | 38.387–46.335 | 2342.9 | 32 |
+| 64 MiB | `readahead(2)`, lead 0 ms | 0.048–0.058 | 25.998–29.140 | 1586.8 | 0 |
+| 64 MiB | `readahead(2)`, lead 1 ms | 0.053–0.059 | 26.833–35.910 | 1637.7 | 32 |
+| 64 MiB | `readahead(2)`, lead 5 ms | 0.052–0.116 | 29.932–59.700 | 1826.9 | 32 |
+| 64 MiB | `readahead(2)`, lead 20 ms | 0.125–0.171 | 56.166–67.744 | 3428.1 | 32 |
+| 64 MiB | `readahead(2)`, lead 50 ms | 0.088–0.149 | 48.744–55.759 | 2975.1 | 32 |
+| 64 MiB | `readahead(2)`, lead 100 ms | 0.074–0.148 | 62.575–168.898 | 3819.3 | 32 |
+| 64 MiB | `readahead(2)`, lead 250 ms | 0.136–0.149 | 122.407–149.054 | 7471.1 | 32 |
 
 Read it:
 
@@ -206,11 +228,13 @@ cold 10–21 µs.
   29 ms), and the warm-up that gets it there, `MAP_POPULATE`, costs what the
   cold touch cost: 27.5–47.9 ms. It buys moving the disk wait out of the hot
   path and nothing else.
-- **`MADV_WILLNEED` and `readahead` return in 0.05 ms and start the read
-  asynchronously.** Touched immediately, the pages are not there yet
-  (`mincore` 0 of 16384) and the touch waits on the disk as before. They help
-  only with lead time between the call and the touch. That variant is not
-  measured here.
+- **`MADV_WILLNEED` and `readahead` return in 0.05 ms, and no lead time up to
+  250 ms made the touch cheap on this 64 MiB file.** `mincore` shows 32 of
+  16384 pages (128 KiB) resident after any lead from 1 ms up, and the touch
+  never drops below 26 ms, the cold cost, and reaches 169 ms for
+  `readahead` (100 ms lead). Why the hint stops at 128 KiB and why the touch gets
+  slower with a long sleep is not measured here (CPU idle frequency during the
+  sleep is one candidate). Do not count on either hint to pre-fault a large file.
 
 **The cost, tied to L2's rule.** [L2](../ai-cpp-l2/README.md#when-cache-warming-actually-pays)
 says warm only when the warm-up is amortised outside the hot path and

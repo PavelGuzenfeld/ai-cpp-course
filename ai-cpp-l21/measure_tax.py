@@ -84,11 +84,18 @@ def _row(label, samples):
     )
 
 
-def prefault_rows(sizes=(64 * 1024, 64 * 1024 * 1024), repeats=3, directory=None):
+HINT_MODES = ("willneed", "readahead")
+LEAD_TIMES_MS = (0, 1, 5, 20, 50, 100, 250)
+
+
+def prefault_rows(sizes=(64 * 1024, 64 * 1024 * 1024), repeats=3, directory=None,
+                  lead_times_ms=LEAD_TIMES_MS, file_modes=FILE_MODES):
     """First touch of a fresh region per size, one row per warm-up mode.
 
     File rows write the file and drop only its own pages with
-    POSIX_FADV_DONTNEED; no system cache is dropped.
+    POSIX_FADV_DONTNEED; no system cache is dropped. The willneed and
+    readahead modes get one row per lead time: the sleep between the hint and
+    the touch.
     """
     rows = []
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
@@ -97,20 +104,24 @@ def prefault_rows(sizes=(64 * 1024, 64 * 1024 * 1024), repeats=3, directory=None
             for mode in ANON_MODES:
                 samples = [tb.anon_first_touch(nbytes, mode) for _ in range(repeats)]
                 rows.append(_row(f"anon {_size_label(nbytes)} {mode}", samples))
-            for mode in FILE_MODES:
-                samples = [tb.file_first_touch(path, nbytes, mode) for _ in range(repeats)]
-                rows.append(_row(f"file {_size_label(nbytes)} {mode}", samples))
+            for mode in file_modes:
+                leads = lead_times_ms if mode in HINT_MODES else (0,)
+                for lead in leads:
+                    samples = [tb.file_first_touch(path, nbytes, mode, lead)
+                               for _ in range(repeats)]
+                    suffix = f" lead {lead} ms" if mode in HINT_MODES else ""
+                    rows.append(_row(f"file {_size_label(nbytes)} {mode}{suffix}", samples))
     return rows
 
 
 def print_prefault_table(rows):
-    print(f"{'first touch':<24} {'warm-up ms':>17} {'touch ms':>17} "
+    print(f"{'first touch':<34} {'warm-up ms':>17} {'touch ms':>17} "
           f"{'ns/page':>9} {'resident':>10}")
-    print("-" * 81)
+    print("-" * 91)
     for r in rows:
         warm = f"{r.warm_ns_min / 1e6:.3f}-{r.warm_ns_max / 1e6:.3f}"
         touch = f"{r.touch_ns_min / 1e6:.3f}-{r.touch_ns_max / 1e6:.3f}"
-        print(f"{r.label:<24} {warm:>17} {touch:>17} "
+        print(f"{r.label:<34} {warm:>17} {touch:>17} "
               f"{r.touch_ns_min / r.pages:>9.1f} {r.resident_pages:>5}/{r.pages:<4}")
 
 
