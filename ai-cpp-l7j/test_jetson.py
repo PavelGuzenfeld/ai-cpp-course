@@ -193,12 +193,38 @@ class TestContainerDetection:
         assert module.detect_jetson() is None
 
 
-def test_course_jetpack_version_is_the_l4t_release(monkeypatch, tmp_path):
+def _course_with_release(monkeypatch, tmp_path, release_line):
     course = _load_detectors()[1]
     release_path = tmp_path / "nv_tegra_release"
-    release_path.write_text(NV_TEGRA_RELEASE)
+    release_path.write_text(release_line + "\n")
     monkeypatch.setattr(course, "TEGRA_RELEASE_PATH", release_path)
-    assert course._get_jetpack_version() == "R36.4.3"
+    monkeypatch.setattr(course, "DEVICE_TREE_MODEL_PATH", tmp_path / "absent")
+    return course
+
+
+@pytest.mark.parametrize(
+    ("release_line", "l4t", "jetpack"),
+    [
+        ("# R36 (release), REVISION: 4.3, GCID: 1", "R36.4.3", "6.2"),
+        ("# R36 (release), REVISION: 4.0, GCID: 1", "R36.4.0", "6.1"),
+        ("# R35 (release), REVISION: 6.4, GCID: 1", "R35.6.4", "5.1.6"),
+        ("# R35 (release), REVISION: 6.2, GCID: 1", "R35.6.2", "5.1.5"),
+    ],
+    ids=["orin-jp62", "jp61-boundary", "jp516", "jp515-second-l4t"],
+)
+def test_course_reports_jetpack_and_l4t_release_separately(
+    monkeypatch, tmp_path, release_line, l4t, jetpack
+):
+    course = _course_with_release(monkeypatch, tmp_path, release_line)
+    info = course.detect_jetson()
+    assert (info["l4t_release"], info["jetpack_version"]) == (l4t, jetpack)
+
+
+def test_course_l4t_release_missing_from_table_reports_unknown_jetpack(monkeypatch, tmp_path):
+    course = _course_with_release(monkeypatch, tmp_path, "# R99 (release), REVISION: 1.0, GCID: 1")
+    monkeypatch.setattr(course.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=""))
+    info = course.detect_jetson()
+    assert (info["l4t_release"], info["jetpack_version"]) == ("R99.1.0", "unknown")
 
 
 # ---------------------------------------------------------------------------
