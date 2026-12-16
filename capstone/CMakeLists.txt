@@ -26,7 +26,7 @@ find_package(nanobind CONFIG REQUIRED)
 nanobind_add_module(kalman_native NOMINSIZE FREE_THREADED src/kalman_native.cpp)
 nanobind_add_module(preprocess_native NOMINSIZE FREE_THREADED src/preprocess_native.cpp)
 nanobind_add_module(history_native FREE_THREADED src/history_native.cpp)
-nanobind_add_module(state_machine_native src/state_machine_native.cpp)
+nanobind_add_module(state_machine_native FREE_THREADED src/state_machine_native.cpp)
 
 install(TARGETS kalman_native preprocess_native history_native state_machine_native
     LIBRARY DESTINATION fast_tracker_utils)

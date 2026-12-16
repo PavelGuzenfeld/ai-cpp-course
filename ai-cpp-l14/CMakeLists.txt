@@ -24,7 +24,7 @@ install(TARGETS device_mock_native
 #     installed everywhere Linux headers exist -- it is opening /dev/video*
 #     that fails without a camera, not building, which is what lets the
 #     tests skip instead of stubbing. ---
-nanobind_add_module(device_real_native NB_STATIC
+nanobind_add_module(device_real_native NB_STATIC FREE_THREADED
     device_real_native.cpp real_device_v4l2.cpp)
 set_target_properties(device_real_native PROPERTIES PREFIX "" SUFFIX ".so")
 install(TARGETS device_real_native

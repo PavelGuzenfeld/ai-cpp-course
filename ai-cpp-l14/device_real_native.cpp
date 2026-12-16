@@ -58,6 +58,6 @@ NB_MODULE(device_real_native, m)
 
     nb::class_<RealDevice>(m, "RealDevice")
         .def(nb::init<std::string>(), nb::arg("path"))
-        .def("read_frame", &RealDevice::read_frame)
+        .def("read_frame", &RealDevice::read_frame, nb::lock_self())
         .def_prop_ro("frame_count", &RealDevice::frame_count);
 }

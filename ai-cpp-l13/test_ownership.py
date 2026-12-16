@@ -9,6 +9,10 @@ Tests:
 """
 
 import sys
+import sysconfig
+import threading
+
+import pytest
 
 sys.path.insert(0, ".")
 
@@ -92,3 +96,33 @@ class TestFreeStandingHandles:
 
         wrap_borrowed_correctly(h)  # does not own -> no destroy on drop
         assert live_count() == 1
+
+
+@pytest.mark.skipif(
+    not sysconfig.get_config_var("Py_GIL_DISABLED"),
+    reason="needs a free-threaded interpreter",
+)
+class TestTheHandleRegistryWithoutTheGil:
+    def test_concurrent_creates_and_destroys_keep_every_handle_accounted_for(self):
+        assert not sys._is_gil_enabled()
+        reset_for_test()
+        thread_count = 8
+        rounds = 5_000
+        start = threading.Barrier(thread_count)
+        kept = [[] for _ in range(thread_count)]
+
+        def churn(ids):
+            start.wait()
+            for _ in range(rounds):
+                OwnedHandle()
+                ids.append(create_handle())
+
+        threads = [threading.Thread(target=churn, args=(ids,)) for ids in kept]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        all_ids = [h for ids in kept for h in ids]
+        assert len(set(all_ids)) == thread_count * rounds
+        assert live_count() == thread_count * rounds
+        assert double_destroy_count() == 0
