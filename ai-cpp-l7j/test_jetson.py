@@ -15,6 +15,7 @@ import importlib.util
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -156,6 +157,32 @@ class TestContainerDetection:
         module = self._patch(monkeypatch, tmp_path, module_index)
         assert module.detect_jetson() is None
 
+    @pytest.mark.parametrize(
+        ("sm_count", "major", "minor", "expected"),
+        [
+            (8, 8, 7, 1024),
+            (16, 8, 7, 2048),
+            (6, 7, 2, 384),
+            (8, 7, 2, 512),
+            (2, 6, 2, 256),
+            (1, 5, 3, 128),
+            (8, 9, 9, "unknown"),
+        ],
+        ids=["orin-nx", "agx-orin", "xavier-nx", "agx-xavier", "tx2", "nano", "unlisted-capability"],
+    )
+    def test_cuda_cores_come_from_sm_count_and_capability_not_name(
+        self, monkeypatch, tmp_path, module_index, sm_count, major, minor, expected
+    ):
+        module = self._patch(monkeypatch, tmp_path, module_index, release=NV_TEGRA_RELEASE)
+        props = SimpleNamespace(multi_processor_count=sm_count, major=major, minor=minor)
+        fake_cuda = SimpleNamespace(
+            get_device_name=lambda index: "Orin",
+            get_device_properties=lambda index: props,
+        )
+        monkeypatch.setattr(module, "torch", SimpleNamespace(cuda=fake_cuda))
+        monkeypatch.setattr(module, "HAS_CUDA", True)
+        assert module.detect_jetson()["cuda_cores"] == expected
+
     def test_non_jetson_device_tree_is_not_a_jetson_even_with_tegra_release(
         self, monkeypatch, tmp_path, module_index
     ):
@@ -164,6 +191,14 @@ class TestContainerDetection:
             model="Raspberry Pi 4 Model B", release=NV_TEGRA_RELEASE,
         )
         assert module.detect_jetson() is None
+
+
+def test_course_jetpack_version_is_the_l4t_release(monkeypatch, tmp_path):
+    course = _load_detectors()[1]
+    release_path = tmp_path / "nv_tegra_release"
+    release_path.write_text(NV_TEGRA_RELEASE)
+    monkeypatch.setattr(course, "TEGRA_RELEASE_PATH", release_path)
+    assert course._get_jetpack_version() == "R36.4.3"
 
 
 # ---------------------------------------------------------------------------
