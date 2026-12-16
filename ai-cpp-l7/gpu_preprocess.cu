@@ -212,4 +212,6 @@ NB_MODULE(MODULE_NAME, m) {
 
     m.def("cuda_available", &cuda_available,
           "Returns True if a CUDA-capable GPU is available.");
+
+    m.attr("backend") = "cuda";
 }
