@@ -437,6 +437,7 @@ That looks wrong until you measure it under load.
 [`engine_contention_bench.sh`](engine_contention_bench.sh) runs a 1080p→480p
 resize on each engine while `n` neighbours keep the GPU busy. In the course
 Jetson image, run with `--runtime nvidia` so JetPack's `nvvidconv` is mounted.
+Build the neighbour first with `nvcc -O2 gpu_load.cu -o /tmp/gpu_load`.
 Orin NX 16GB Super, JP6.2, 40W, CUDA 12.6, 900 frames, median with the range
 beside it (6 runs per row; 10 for three neighbours and 30 for six, from a later sweep):
 
