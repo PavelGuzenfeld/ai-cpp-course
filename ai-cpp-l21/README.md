@@ -94,6 +94,31 @@ Measured, median of 5 runs, ns per crossing, x86 on the P-cores
 
 The Orin column is the median of 5 runs in the course Jetson image (g++ 14.3, Python 3.10.12; the x86 column is g++ 16, Python 3.14, so the nanobind rows also carry the interpreter difference); the nanobind per-item range is 47.9–48.5 ns.
 
+The same probes on an Orin AGX, JetPack 6.2, MAXN, pinned with `taskset -c 2`,
+5 runs of `measure_tax.py`, median of the 5 run values with min–max, ns per
+crossing. Load average 0.00 on the board before the session and 0.30 at the
+first run; it was 0.69 after the fifth, which is the runs themselves. Governor
+`schedutil`, 1.96 GHz on the pinned core when read after the runs; thermal
+state was not read. This build is g++ 11.4 `-O3 -std=c++2b` and nanobind 3.1.0
+with Python 3.10.12, compiled directly rather than through `CMakeLists.txt`,
+so the nanobind rows carry the compiler and interpreter difference. The ratio
+is against the x86-64 column above.
+
+| Crossing | Orin AGX (JP6.2, MAXN) | min–max | ratio to x86-64 |
+|---|---|---|---|
+| syscall floor (`getpid`) | 196.39 | 196.20–196.48 | 1.8× |
+| `clock_gettime`, vDSO | 42.34 | 42.33–44.88 | 3.4× |
+| `clock_gettime`, forced syscall | 257.98 | 257.22–258.92 | 1.9× |
+| `malloc`+`free`, 64 B | 16.42 | 16.40–16.44 | 4.0× |
+| `malloc`+`free`+fault, 1 MiB | 546.01 | 542.02–547.83 | 0.87× |
+| mutex lock+unlock, uncontended | 8.68 | 8.68–8.69 | 3.3× |
+| pipe round trip, 1 B | 902.33 | 900.33–917.08 | 1.4× |
+| socketpair round trip, 1 B | 1752.99 | 1748.76–1817.17 | 1.9× |
+| **nanobind call, one per item** | **36.46** | 36.36–36.69 | 2.3× |
+| **nanobind call, one per batch** | **0.5208** | 0.5197–0.5216 | 1.8× |
+
+On the AGX the batched call removes 98.6% of the per-item cost.
+
 `measure_tax.py` prints two decimals, so a 2.4 against a 2.6 ns mutex shows.
 One run on an Intel hybrid x86 laptop, i7-12700H class, load average about 1.5,
 not pinned (a format check, not a replacement for the medians above):
@@ -116,7 +141,7 @@ nanobind call, one per batch             0.3016
 
 Read four things out of that table.
 
-**The taxes are 2–5× higher on the Jetson than on the laptop, and they are
+**The taxes are 2–5× higher on the Orin NX than on the laptop (1.4–4× on the AGX, except the page-fault row), and they are
 higher by more than the clock ratio.** A design that crosses boundaries
 frequently does not port; it degrades by a factor you cannot recover by
 optimising the work between crossings.
