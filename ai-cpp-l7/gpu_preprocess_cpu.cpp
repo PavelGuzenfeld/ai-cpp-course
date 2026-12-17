@@ -4,7 +4,7 @@
  * Same interface as gpu_preprocess.cu but uses std::transform on CPU.
  * Used for:
  *   1. Correctness validation (compare GPU output against this)
- *   2. The "before" benchmark (this is what tracker_engine effectively does)
+ *   2. The "before" benchmark (this is what my_pipeline effectively does)
  *   3. Fallback when CUDA is not available
  */
 
@@ -24,7 +24,7 @@ namespace nb = nanobind;
  * CPU fused preprocess: uint8 HWC → float32 CHW + normalize.
  *
  * Uses std::transform for the element-wise conversion, mimicking what
- * tracker_engine does with numpy but in C++ for a fair comparison.
+ * my_pipeline does with numpy but in C++ for a fair comparison.
  */
 nb::ndarray<nb::numpy, float> fused_preprocess(
     nb::ndarray<nb::numpy, const uint8_t, nb::ndim<3>> input,
@@ -65,7 +65,7 @@ nb::ndarray<nb::numpy, float> fused_preprocess(
 }
 
 /**
- * CPU numpy-style preprocess (mimics tracker_engine's TRT_Preprocessor.process).
+ * CPU numpy-style preprocess (mimics my_pipeline's TRT_Preprocessor.process).
  *
  * This is the "naive" approach for benchmarking — same three-step process:
  *   1. Cast to float32
@@ -141,7 +141,7 @@ NB_MODULE(MODULE_NAME, m) {
 
     m.def("numpy_style_preprocess", &numpy_style_preprocess,
           nb::arg("input"), nb::arg("mean"), nb::arg("std"),
-          "Three-step CPU preprocess mimicking tracker_engine's approach.");
+          "Three-step CPU preprocess mimicking my_pipeline's approach.");
 
     m.def("cuda_available", &cuda_available,
           "Always returns False for CPU reference build.");

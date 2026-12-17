@@ -2,7 +2,7 @@
 Lesson 5: Thread pools vs. thread-per-task
 
 Two approaches to saving images from a tracking loop:
-  - save_images_threads(): spawns Thread() per image (tracker_engine style)
+  - save_images_threads(): spawns Thread() per image (my_pipeline style)
   - save_images_pool(): uses ThreadPoolExecutor with bounded concurrency
 
 Uses simulated image saves (sleep) so no filesystem or OpenCV dependency.
@@ -24,7 +24,7 @@ def _simulate_save(path: str, data: bytes, delay: float = 0.01) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. Thread-per-task (tracker_engine pattern)
+# 1. Thread-per-task (my_pipeline pattern)
 # ---------------------------------------------------------------------------
 
 def save_images_threads(
@@ -56,7 +56,7 @@ def save_images_threads(
         t.start()
         threads.append(t)
 
-    # Join all threads (tracker_engine often doesn't do this)
+    # Join all threads (my_pipeline often doesn't do this)
     for t in threads:
         t.join()
 

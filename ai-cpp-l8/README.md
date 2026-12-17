@@ -7,7 +7,7 @@ C++ flips this: the compiler knows types, sizes, and constraints at compile time
 shows how to exploit that knowledge for zero-overhead abstractions that catch bugs before
 your code ever runs.
 
-The tracker_engine codebase is riddled
+The my_pipeline codebase is riddled
 with patterns that pay runtime costs for things the compiler could resolve statically:
 - State machines using string comparison (`state in ['lost', 'search']`)
 - Mode selection via string arguments (`crop_and_resize(..., mode='bilinear')`)
@@ -150,7 +150,7 @@ approximation or iterative method for compile-time evaluation.
 
 ## `std::variant` + `std::visit` vs String-Based State Machines
 
-### The tracker_engine Pattern (Runtime Strings)
+### The my_pipeline Pattern (Runtime Strings)
 
 ```python
 class Tracker:
@@ -215,7 +215,7 @@ Benefits:
 
 ## `if constexpr`: Zero-Cost Branching
 
-### Runtime String Comparison (tracker_engine)
+### Runtime String Comparison (my_pipeline)
 
 ```python
 def crop_and_resize(img, bbox, size, mode='bilinear'):

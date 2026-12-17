@@ -21,7 +21,7 @@ pytest ai-cpp-l18/test_integration_validation.py -v
 
 ## Golden Oracles
 
-`tracker_engine`'s hand-written kernels are checked against a reference
+`my_pipeline`'s hand-written kernels are checked against a reference
 implementation that is *not the code under test* — that is the entire point.
 Two flavours appear in production: a well-known CV library as the oracle for
 a hand-written kernel, and an fp32 CPU runtime as the oracle for fp16

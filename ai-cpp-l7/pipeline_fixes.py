@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Concrete tracker_engine GPU Anti-Pattern Fixes — Practical addition to Lesson 7.
+Concrete my_pipeline GPU Anti-Pattern Fixes — Practical addition to Lesson 7.
 
 Shows specific before/after code for five common anti-patterns found in
-tracker_engine, with timing comparisons where possible.
+my_pipeline, with timing comparisons where possible.
 
 Run:
-    python tracker_engine_fixes.py
+    python pipeline_fixes.py
 """
 
 import sys
@@ -312,7 +312,7 @@ with torch.inference_mode():
 # ---------------------------------------------------------------------------
 
 def main():
-    print("tracker_engine GPU Anti-Pattern Fixes")
+    print("my_pipeline GPU Anti-Pattern Fixes")
     print()
     if HAS_TORCH:
         print(f"  PyTorch: {torch.__version__}")

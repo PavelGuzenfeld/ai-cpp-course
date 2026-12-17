@@ -5,7 +5,7 @@ Simulates a tracking pipeline to demonstrate the performance impact of
 CPU<->GPU data bouncing. Uses PyTorch operations as a proxy (no actual
 model needed).
 
-The "wrong way" mimics tracker_engine's current approach:
+The "wrong way" mimics my_pipeline's current approach:
     numpy preprocess -> to GPU -> inference -> to CPU -> postprocess -> to GPU
 
 The "right way" keeps data on the GPU:
@@ -57,11 +57,11 @@ class MockTracker(nn.Module):
         return self.head(self.backbone(x))
 
 
-# ─── The Wrong Way (tracker_engine pattern) ───────────────────────────────────
+# ─── The Wrong Way (my_pipeline pattern) ───────────────────────────────────
 
 def wrong_way_pipeline(model, frames, device):
     """
-    Mimics tracker_engine's approach:
+    Mimics my_pipeline's approach:
     1. Preprocess on CPU with numpy
     2. Transfer to GPU
     3. Run inference
@@ -227,7 +227,7 @@ def main():
             torch.cuda.synchronize()
 
         # Wrong way
-        print("\nRunning WRONG WAY (tracker_engine pattern)...")
+        print("\nRunning WRONG WAY (my_pipeline pattern)...")
         t0 = time.perf_counter()
         wrong_results = wrong_way_pipeline(model, frames, device)
         if device.type == 'cuda':

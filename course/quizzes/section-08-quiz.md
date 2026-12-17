@@ -63,7 +63,7 @@
 
 **Answer: b)** Template tags like `SanitizedKey<FrameCountTag>` and `SanitizedKey<DurationTag>` are different types even though they wrap the same underlying data. Passing a `FrameCount` where a `Duration` is expected is a compile error, catching unit-mismatch bugs that stringly-typed APIs cannot.
 
-## Q8: In the tracker_engine pattern `crop_and_resize(img, bbox, size, mode='bilinear')`, what is the performance cost of the string-based mode parameter?
+## Q8: In the my_pipeline pattern `crop_and_resize(img, bbox, size, mode='bilinear')`, what is the performance cost of the string-based mode parameter?
 
 - a) No cost -- string comparison is free
 - b) Each call pays for string hashing and equality comparison, even though the mode is typically fixed for the lifetime of the application

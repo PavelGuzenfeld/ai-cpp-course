@@ -4,7 +4,7 @@
 
 ### Slides
 - Slide 1: The development workflow problem -- Every lesson so far: build with CMake/colcon, set PYTHONPATH, source setup.bash, hope for the best. This works in development. It falls apart in production.
-- Slide 2: tracker_engine's deployment nightmare -- 6 manual steps: git clone, bash install.sh, colcon build, source setup.bash, export PYTHONPATH, export LD_LIBRARY_PATH. Every developer repeats this. Every deployment script replicates it.
+- Slide 2: my_pipeline's deployment nightmare -- 6 manual steps: git clone, bash install.sh, colcon build, source setup.bash, export PYTHONPATH, export LD_LIBRARY_PATH. Every developer repeats this. Every deployment script replicates it.
 - Slide 3: What packaging gives you -- `pip install tracker-utils` then `from tracker_utils import BBox`. No PYTHONPATH. No source setup.bash. The C++ extension compiles automatically and ends up in the right location.
 - Slide 4: What breaks without packaging -- Missing PYTHONPATH (ModuleNotFoundError), wrong Python version (segfault), missing shared libraries (OSError), no version tracking ("works on my machine"), no dependency declaration.
 - Slide 5: Jetson packaging note -- On Jetson, proper packaging is even more critical. JetPack versions change frequently, and manual LD_LIBRARY_PATH manipulation across CUDA/cuDNN/TensorRT versions is fragile. A properly packaged wheel encapsulates all compiled extensions and their dependencies.

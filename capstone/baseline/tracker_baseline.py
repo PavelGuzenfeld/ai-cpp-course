@@ -2,7 +2,7 @@
 Pure-Python mini tracker — functional but deliberately slow.
 
 This module contains four components that mirror real bottlenecks found in
-tracker_engine.  Each one works correctly but leaves significant performance
+my_pipeline.  Each one works correctly but leaves significant performance
 on the table.  Your job in the capstone is to replace each component with a
 fast C++ equivalent while keeping the same interface.
 

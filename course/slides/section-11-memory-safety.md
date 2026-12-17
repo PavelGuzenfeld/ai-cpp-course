@@ -3,7 +3,7 @@
 ## Video 11.1: Why Memory Safety Matters (~8 min)
 
 ### Slides
-- Slide 1: The Python safety net -- In tracker_engine, you never think about memory. Python handles allocation, deallocation, null checks, bounds checking. No segfaults, no double-frees, no buffer overflows. The cost is performance.
+- Slide 1: The Python safety net -- In my_pipeline, you never think about memory. Python handles allocation, deallocation, null checks, bounds checking. No segfaults, no double-frees, no buffer overflows. The cost is performance.
 - Slide 2: Raw C++ is dangerous -- A single out-of-bounds write can corrupt memory silently, crash hours later, or appear to work in testing and explode in production. This lesson shows how modern C++ eliminates these bugs at compile time.
 - Slide 3: The key insight -- Safety and performance are not opposites. The safest C++ patterns are often the fastest because they give the compiler more information to optimize. Zero-overhead safety is achievable.
 - Slide 4: What we cover -- std::span (safe views), std::optional (no null pointers), RAII (automatic cleanup), smart pointers (clear ownership), ASAN/UBSAN (runtime bug detection), std::array (stack allocation).

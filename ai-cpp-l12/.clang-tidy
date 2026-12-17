@@ -1,5 +1,5 @@
 ---
-# Drop-in clang-tidy config for tracker-engine-style projects.
+# Drop-in clang-tidy config for my-pipeline-style projects.
 # Enables the performance-* and modernize-* checks that catch the bugs from
 # earlier lessons; turns them into build errors via WarningsAsErrors.
 

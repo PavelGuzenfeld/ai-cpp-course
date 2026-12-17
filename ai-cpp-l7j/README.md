@@ -14,7 +14,7 @@ On Jetson, that rule does not apply. There is no PCIe bus. CPU and GPU share the
 | Power budget is large (typical desktop-class GPU, not measured here) | Power is constrained (15-50W on Orin AGX 64GB) |
 | Optimize for throughput | Optimize for throughput per watt |
 
-This lesson revisits the same tracker_engine anti-patterns from [L7](../ai-cpp-l7/) and shows which fixes still apply, which do not, and what new optimization strategies matter on Jetson.
+This lesson revisits the same my_pipeline anti-patterns from [L7](../ai-cpp-l7/) and shows which fixes still apply, which do not, and what new optimization strategies matter on Jetson.
 
 ## Jetson Unified Memory Architecture
 
@@ -56,7 +56,7 @@ The Nano's 128 Maxwell cores are too few for complex custom CUDA kernels. Xavier
 
 ## Revisiting L7 Anti-patterns on Jetson
 
-The [L7 lesson](../ai-cpp-l7/) identifies four tracker_engine anti-patterns. Here is how each one behaves differently on Jetson.
+The [L7 lesson](../ai-cpp-l7/) identifies four my_pipeline anti-patterns. Here is how each one behaves differently on Jetson.
 
 ### Anti-pattern 1: `.cpu()` Calls in `prepare_boxes()`
 

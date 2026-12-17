@@ -2,7 +2,7 @@
 
 Before reaching for C++, squeeze every drop of performance from Python itself.
 This lesson covers the highest-impact optimizations, all demonstrated with
-patterns taken from **tracker_engine**.
+patterns taken from **my_pipeline**.
 
 ## Build and Run
 
@@ -47,7 +47,7 @@ keep data where the CPU can reach it fast.
 Every regular Python object carries a `__dict__` (a hash table). For small
 objects created by the millions, this wastes 100+ bytes each.
 
-### Before (tracker_engine style)
+### Before (my_pipeline style)
 
 ```python
 class BoundingBox:
@@ -142,7 +142,7 @@ Same memory savings, less boilerplate. The `slots=True` parameter auto-generates
 
 ### The Problem
 
-tracker_engine's `HistoryNP.latest()` always calls `.copy()`:
+my_pipeline's `HistoryNP.latest()` always calls `.copy()`:
 
 ```python
 def latest(self, n=5):
@@ -189,7 +189,7 @@ frame). Return a copy when the caller stores it across frames.
 
 ### The Problem
 
-tracker_engine's `VelocityTracker.is_target_moving()` creates 7+ temporary
+my_pipeline's `VelocityTracker.is_target_moving()` creates 7+ temporary
 arrays every call:
 
 ```python
@@ -237,7 +237,7 @@ slice pre-allocated arrays to fit the current data size.
 
 ### The Problem
 
-tracker_engine converts tensors through multiple formats:
+my_pipeline converts tensors through multiple formats:
 
 ```python
 shift = full_shift.clone().cpu().numpy().tolist()
@@ -273,7 +273,7 @@ view = memoryview(data)[100:200]  # zero-copy slice
 
 ### The Problem
 
-tracker_engine spawns a new `Thread()` for every image save:
+my_pipeline spawns a new `Thread()` for every image save:
 
 ```python
 def save_log_image(self, image, path):
@@ -330,7 +330,7 @@ module that does not brings the GIL back for the whole process.
 
 ### The Problem
 
-tracker_engine has `torch.compile()` commented out:
+my_pipeline has `torch.compile()` commented out:
 
 ```python
 # @torch.compile()

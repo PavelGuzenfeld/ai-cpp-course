@@ -2,7 +2,7 @@
 Lesson 5: Pre-allocated buffers
 
 Two implementations of a velocity tracker:
-  - VelocityTrackerSlow: allocates 7+ temp arrays every call (tracker_engine)
+  - VelocityTrackerSlow: allocates 7+ temp arrays every call (my_pipeline)
   - VelocityTrackerFast: pre-allocates all buffers in __init__, reuses them
 
 Both compute the same result: an EMA-weighted velocity from a position history,
@@ -15,7 +15,7 @@ import numpy as np
 
 
 class VelocityTrackerSlow:
-    """tracker_engine style: creates temporary arrays on every call.
+    """my_pipeline style: creates temporary arrays on every call.
 
     Each call to is_target_moving() allocates ~7 numpy arrays.
     At 30 fps this is 210+ allocations/second just for velocity estimation.

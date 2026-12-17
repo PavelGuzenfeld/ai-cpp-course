@@ -23,9 +23,9 @@ for smaller, faster bindings.
 3. **Faster compile**: Less template bloat means faster iteration.
 4. **Better move semantics**: First-class support for move-only types.
 
-## Motivation: tracker_engine Bottlenecks
+## Motivation: my_pipeline Bottlenecks
 
-The tracker_engine codebase has
+The my_pipeline codebase has
 several hot-path bottlenecks that nanobind can eliminate:
 
 ### 1. BoundingBox — Death by @property

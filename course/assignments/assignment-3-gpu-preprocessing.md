@@ -7,7 +7,7 @@ pipeline, and benchmark it on both desktop GPU and Jetson (if available).
 
 ## Background
 
-Lesson 7 showed how tracker_engine wastes time bouncing data between CPU and GPU.
+Lesson 7 showed how my_pipeline wastes time bouncing data between CPU and GPU.
 The preprocessing pipeline (cast + normalize + transpose) is a prime target for
 a fused CUDA kernel. This assignment has you build it end-to-end.
 

@@ -2,7 +2,7 @@
 Lesson 5: Numpy views vs. copies
 
 Two implementations of a circular history buffer:
-  - HistoryCopy: returns .copy() on latest()  (tracker_engine style)
+  - HistoryCopy: returns .copy() on latest()  (my_pipeline style)
   - HistoryView: returns a view (slice) on latest()
 
 Demonstrates np.shares_memory() and when views are unsafe.
@@ -14,7 +14,7 @@ import numpy as np
 
 
 class HistoryCopy:
-    """Circular buffer that always returns copies (tracker_engine pattern).
+    """Circular buffer that always returns copies (my_pipeline pattern).
 
     Every call to latest() allocates a new numpy array, even when the caller
     only needs to read the data for one frame.

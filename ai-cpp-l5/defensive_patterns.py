@@ -1,13 +1,13 @@
 """
-Defensive coding patterns from tracker_engine anti-patterns.
+Defensive coding patterns from my_pipeline anti-patterns.
 
-tracker_engine contains several Python anti-patterns that cause subtle bugs
+my_pipeline contains several Python anti-patterns that cause subtle bugs
 or make the code harder to maintain. This module demonstrates each pattern
 with a "before" (buggy/fragile) and "after" (correct) version, plus unit
 tests that prove the difference.
 
 Patterns covered:
-  1. Optional vs hasattr — tracker_engine uses hasattr(self, 'velocity_tracker')
+  1. Optional vs hasattr — my_pipeline uses hasattr(self, 'velocity_tracker')
   2. Mutable default argument — score_bboxes() modifies input list in-place
   3. Enum vs string state — string-based state comparisons are typo-prone
   4. clamp_dims bug — kalman_filter.py overwrites w,h with wrong index
@@ -37,7 +37,7 @@ except ImportError:
 class TrackerBefore:
     """Anti-pattern: uses hasattr to check for optional component.
 
-    tracker_engine does this:
+    my_pipeline does this:
         if hasattr(self, 'velocity_tracker'):
             self.velocity_tracker.update(pos)
 
@@ -94,7 +94,7 @@ class _VelocityTracker:
 def add_item_before(item: str, items: list[str] = []) -> list[str]:
     """Anti-pattern: mutable default argument.
 
-    tracker_engine's score_bboxes() has a similar pattern where a list
+    my_pipeline's score_bboxes() has a similar pattern where a list
     parameter defaults to []. The default list is shared across all calls,
     so items accumulate unexpectedly.
     """
@@ -135,7 +135,7 @@ class TrackerState(Enum):
 def process_state_before(state: str) -> str:
     """Anti-pattern: string-based state comparison.
 
-    tracker_engine uses: if state == "tracking": ...
+    my_pipeline uses: if state == "tracking": ...
     A typo like "trackng" silently falls through.
     """
     if state == "tracking":
@@ -172,7 +172,7 @@ def process_state_after(state: TrackerState) -> str:
 CLAMP_DIM_MIN = 1e-4
 
 def clamp_dims_before(mean: "np.ndarray") -> "np.ndarray":
-    """Bug from tracker_engine's kalman_filter.py (line 258-262).
+    """Bug from my_pipeline's kalman_filter.py (line 258-262).
 
     The original code:
         mean[..., 2:4] = np.clip(mean[..., 5], a_min=CLAMP_DIM_MIN, a_max=None)
@@ -359,7 +359,7 @@ def demo():
     """Print demonstrations of each anti-pattern and its fix."""
 
     print("=" * 70)
-    print("  Defensive Coding Patterns from tracker_engine")
+    print("  Defensive Coding Patterns from my_pipeline")
     print("=" * 70)
 
     # --- Pattern 1 ---

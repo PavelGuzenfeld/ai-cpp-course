@@ -6,7 +6,7 @@
 - Slide 1: Real optimization is not about knowing techniques -- It is about knowing WHAT to optimize and WHEN to stop. Every previous lesson taught a technique in isolation. This lesson ties them together into a repeatable workflow.
 - Slide 2: The optimization loop diagram -- Profile -> Identify hotspot -> Choose technique -> Implement fix -> Measure improvement -> Repeat. The critical discipline: never skip the measurement step.
 - Slide 3: Measurement methodology -- Use `perf_counter_ns`, not `time.time()`. Warmup before measuring (cold caches, lazy imports). Report median, not mean (GC pauses distort averages). Measure the same workload before and after.
-- Slide 4: tracker_engine's five performance problems -- Repeated `np.eye(12)` in predict(), `.clone().cpu().numpy().tolist()` chain, per-frame cv2.resize + copyMakeBorder, redundant `.to(device)`, `torch.no_grad` instead of `inference_mode`. All correct code, all leaving performance on the table.
+- Slide 4: my_pipeline's five performance problems -- Repeated `np.eye(12)` in predict(), `.clone().cpu().numpy().tolist()` chain, per-frame cv2.resize + copyMakeBorder, redundant `.to(device)`, `torch.no_grad` instead of `inference_mode`. All correct code, all leaving performance on the table.
 - Slide 5: Jetson note -- On Jetson, thermal throttling adds noise to benchmarks. Monitor junction temperature with `tegrastats` during profiling. Run benchmarks with active cooling or let the device cool between runs for consistent results.
 
 ### Key Takeaway

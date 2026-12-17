@@ -1,7 +1,7 @@
 /**
  * Fused CUDA preprocessing kernel.
  *
- * Replaces the tracker_engine TRT_Preprocessor.process() pattern of:
+ * Replaces the my_pipeline TRT_Preprocessor.process() pattern of:
  *   image.astype(float32) → normalize → transpose HWC→CHW → copy to GPU
  *
  * This single kernel takes uint8 HWC input on GPU and produces float32 CHW

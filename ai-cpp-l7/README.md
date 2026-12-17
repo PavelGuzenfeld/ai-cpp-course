@@ -17,9 +17,9 @@ Measured with `benchmark_gpu.py` (Benchmark 5) on an RTX 3060 Laptop GPU, PCIe 4
 
 Every time you call `.cpu()`, `.numpy()`, or `torch.from_numpy().to(device)`, you're paying the PCIe tax. For a real-time tracker running at 30+ FPS, this kills your frame budget.
 
-## tracker_engine: A Case Study in What Not to Do
+## my_pipeline: A Case Study in What Not to Do
 
-tracker_engine is a Python codebase built on [TensorRT](https://developer.nvidia.com/tensorrt). It works. It's also leaving 5-10x performance on the table because of constant CPU↔GPU data bouncing.
+my_pipeline is a Python codebase built on [TensorRT](https://developer.nvidia.com/tensorrt). It works. It's also leaving 5-10x performance on the table because of constant CPU↔GPU data bouncing.
 
 ### Anti-pattern 1: `prepare_boxes()` — CPU-side NMS
 
@@ -181,7 +181,7 @@ pinned_tensor = torch.empty(shape, pin_memory=True)
 gpu_tensor.copy_(pinned_tensor, non_blocking=True)  # Async!
 ```
 
-### Pre-allocated pool (what tracker_engine should do):
+### Pre-allocated pool (what my_pipeline should do):
 
 Instead of allocating per-frame, create a pool of pinned buffers at startup:
 
@@ -293,10 +293,10 @@ question to ask is not "is it fast" but "what does it set that I do not own".
 
 ## Solution 4: Batch Inference
 
-tracker_engine's `track_restoration` validates candidate detections one at a time:
+my_pipeline's `track_restoration` validates candidate detections one at a time:
 
 ```python
-# tracker_engine: one-by-one (bad)
+# my_pipeline: one-by-one (bad)
 for candidate in candidates:
     score = model.validate(candidate)  # One GPU inference per candidate
 ```
@@ -501,7 +501,7 @@ python3 ai-cpp-l7/gpu_pipeline_demo.py
 | [batch_inference_demo.py](batch_inference_demo.py) | Batched GPU inference demonstration |
 | [cuda_streams_demo.py](cuda_streams_demo.py) | CUDA streams overlap demonstration |
 | [gpu_pipeline_demo.py](gpu_pipeline_demo.py) | Wrong vs right GPU pipeline comparison |
-| [tracker_engine_fixes.py](tracker_engine_fixes.py) | Tracker engine GPU anti-pattern fixes |
+| [pipeline_fixes.py](pipeline_fixes.py) | Pipeline GPU anti-pattern fixes |
 | [benchmark_gpu.py](benchmark_gpu.py) | CPU vs GPU performance comparison |
 | [benchmark_cuda_ipc.py](benchmark_cuda_ipc.py) | IPC vs CPU-mediated transfer benchmark |
 | [stream_contention_probe.cu](stream_contention_probe.cu) | Two components sharing a device; what a neighbour's stream choice costs (host `nvcc`, not in the CMake build) |

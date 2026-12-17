@@ -39,7 +39,7 @@ Real-world examples of Python code with measurable performance bottlenecks.
 | [L21](ai-cpp-l21/) | Speed-of-Light Budgeting | Machine model, `method:` lines, the tax table, FFI crossing cost; then compute/memory/tax floors, budgets as a fraction of SOL, the measured/SOL ratio |
 | [L22](ai-cpp-l22/) | CPU Affinity, Hybrid Cores and Real-Time Scheduling | `sched_setaffinity`, pinning a `std::thread`, P-core vs E-core, `SCHED_FIFO`, `mlockall`; `isolcpus`, `nohz_full`, `PREEMPT_RT` explained |
 | [L23](ai-cpp-l23/) | Same Hardware, New Toolchain | Pin, repeat, change one variable, bisect; a regression vs a changed measurement; what the kernel leaves unattributed |
-| [**Capstone**](capstone/) | **Build a Fast Tracker** | **Reimplement tracker_engine bottlenecks, package as pip library** |
+| [**Capstone**](capstone/) | **Build a Fast Tracker** | **Reimplement my_pipeline bottlenecks, package as pip library** |
 
 ## Course Progression — the core path
 

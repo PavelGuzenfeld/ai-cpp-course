@@ -2,7 +2,7 @@
 Lesson 5: Integration tests -- simulate a full tracking loop.
 
 Verifies that "fast" (optimized) versions produce identical results to "slow"
-(tracker_engine-style) versions, while using less memory.
+(my_pipeline-style) versions, while using less memory.
 """
 
 from __future__ import annotations
