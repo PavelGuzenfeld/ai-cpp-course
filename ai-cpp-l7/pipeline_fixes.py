@@ -6,7 +6,7 @@ Shows specific before/after code for five common anti-patterns found in
 my_pipeline, with timing comparisons where possible.
 
 Run:
-    python my_pipeline_fixes.py
+    python pipeline_fixes.py
 """
 
 import sys

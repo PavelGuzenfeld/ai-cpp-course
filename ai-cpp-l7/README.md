@@ -501,7 +501,7 @@ python3 ai-cpp-l7/gpu_pipeline_demo.py
 | [batch_inference_demo.py](batch_inference_demo.py) | Batched GPU inference demonstration |
 | [cuda_streams_demo.py](cuda_streams_demo.py) | CUDA streams overlap demonstration |
 | [gpu_pipeline_demo.py](gpu_pipeline_demo.py) | Wrong vs right GPU pipeline comparison |
-| [my_pipeline_fixes.py](my_pipeline_fixes.py) | Pipeline GPU anti-pattern fixes |
+| [pipeline_fixes.py](pipeline_fixes.py) | Pipeline GPU anti-pattern fixes |
 | [benchmark_gpu.py](benchmark_gpu.py) | CPU vs GPU performance comparison |
 | [benchmark_cuda_ipc.py](benchmark_cuda_ipc.py) | IPC vs CPU-mediated transfer benchmark |
 | [stream_contention_probe.cu](stream_contention_probe.cu) | Two components sharing a device; what a neighbour's stream choice costs (host `nvcc`, not in the CMake build) |
