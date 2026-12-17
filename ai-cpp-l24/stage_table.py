@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Turn stage-alone timing logs into the lesson's stage-by-engine table.
-
-A log is blocks of `@@ stage=S engine=E repeat=N` followed by tool output: a trtexec
-summary, a `STAGE_MS median=` line, or `NOT_RUN reason=`. Repeats whose spread exceeds
-UNSTABLE_SPREAD of their median are labelled unstable.
-"""
+"""Log blocks: `@@ stage=S engine=E repeat=N`, then a trtexec summary, `STAGE_MS median=` or
+`NOT_RUN reason=`. Repeats spread beyond UNSTABLE_SPREAD of their median are unstable."""
 
 import re
 import statistics
