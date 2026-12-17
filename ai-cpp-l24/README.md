@@ -19,6 +19,8 @@ table says nothing about contention. That is the next step of the lesson.
 | [arm_bench.sh](arm_bench.sh) | Runs on the board: fetches the clip, runs one arm in one mode 3 times, writes one log |
 | [arm_table.py](arm_table.py) | Parses that log into the arm table. Needs no board |
 | [test_arm_table.py](test_arm_table.py) | Slice test: fixture arm logs in, table out, driver run against a fake arm, no timing thresholds |
+| [arms/a/run](arms/a/run) | Arm A, stock PyTorch FP32 in three processes, see [Arm A](#arm-a-stock-pytorch-fp32) |
+| [test_arm_a.py](test_arm_a.py) | Slice test: arm A entry with a fake capture, fake models and a fake clock, no board |
 
 ```bash
 pytest ai-cpp-l24/ -v
@@ -172,3 +174,41 @@ drops pipeline=<P1|P2|P3> count=<int>
 
 The driver wraps each repeat in the log as `@@ arm=<name> mode=<mode> repeat=<n> measured_s=<s>`
 (the real window length, not `MEASURE_S`), appends the arm output and `cpu_cores=<float>`.
+
+## Arm A: stock PyTorch FP32
+
+`arms/a/run` is the out-of-the-box baseline and is not tuned. It starts three processes and each one opens the clip
+itself with `cv2.VideoCapture` (software decode), resizes and converts colour in OpenCV, and runs on its own:
+
+- P1: Ultralytics YOLOv8s, FP32 on the GPU, 640x640 input, Ultralytics' own NMS at its predict defaults (0.25 confidence, 0.7 IoU).
+  The weights are Ultralytics' and AGPL-3.0, like everything else from that package.
+- P2: torchvision ResNet50 (`IMAGENET1K_V2` weights), FP32 on the GPU, 224x224 input, softmax on the GPU.
+- P3: pyramidal Lucas-Kanade on the CPU, `cv2.calcOpticalFlowPyrLK` with a 15x15 window, 4 levels, 1000 grid points on a 1080p grey frame.
+  OpenCV runs it with its default thread pool.
+
+No TensorRT, no pinned memory, no shared bus: host copies are pageable and every process decodes its own frames.
+The three processes load, wait for each other, warm up for `WARMUP_S`, then meet at a barrier that creates `window_start`.
+They measure for `MEASURE_S` and meet again at a barrier that creates `window_end`.
+The clip is looped if the window outlasts it. Any process that fails makes the arm exit non-zero.
+
+Needs `YOLO_WEIGHTS` (a `yolov8s.pt`) and `RESNET_WEIGHTS` (a torchvision ResNet50 state dict, `resnet50-11ad3fa6.pth`)
+in the environment. Neither is committed and the arm never downloads. It needs a CUDA build of PyTorch (on a Jetson, a JetPack 6
+wheel), torchvision, `ultralytics` and OpenCV with FFmpeg. Set `YOLO_CONFIG_DIR` somewhere writable you own,
+since Ultralytics writes a settings file there.
+
+How stock behaviour maps to the interface:
+
+- Capacity: each process reads, decodes and processes as fast as it can with no pacing. Nothing queues, so nothing is dropped and `drops` is 0.
+- Real-time: each process takes frame `k` of the window to be due at `k/30` s. When it is late it grabs the overdue frames without
+  decoding them (`grab` without `retrieve`) and counts each as a drop. When it is early it sleeps. A stock process has no queue to
+  drop the oldest frame from; skipping the overdue frames is the same policy.
+- Latency: from the moment the process has the decoded frame (after `retrieve`) to its result: resize, colour convert,
+  host-to-device copy, model, and result back on the host for P1 and P2, the flow for P3. Decode is not in it.
+- `frames_in`: the per-process counts of frames read and processed, summed over the three processes. Each source frame is decoded
+  once per process, so this is up to three times the clip frames, and `bytes_copied` per frame in the table is bytes per
+  pipeline frame, not per source frame. Skipped frames are not counted.
+- `bytes_copied`: summed over the processes from a counter in the code (`CopyCounter`), reset when the window starts. It counts the uint8
+  frame tensors copied to the GPU for P1 and P2, and the NMS detections (P1) and softmax scores (P2) copied back. P3 has no tensors and counts 0.
+  It does not count decode or OpenCV buffers in host memory, copies inside CUDA, cuDNN or Ultralytics, the one-off model load, or device-to-device copies.
+
+Test it with `pytest ai-cpp-l24/test_arm_a.py`: a fake capture, fake models and a fake clock drive the entry point in both modes.
