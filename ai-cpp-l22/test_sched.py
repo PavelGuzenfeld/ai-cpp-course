@@ -216,7 +216,29 @@ class TestCoreToCore:
         assert {"P-core, P-core", "P-core, E-core", "E-core, E-core"} <= kinds
 
 
+class TestEveryEcorePair:
+    @pytest.mark.skipif(real_hybrid_topology() is None, reason="not a hybrid P/E part: no /sys/devices/cpu_atom")
+    def test_all_e_pairs_measures_each_distinct_pair_of_allowed_e_cores_once(self):
+        e_cpus = [c for c in real_hybrid_topology()["E"] if c in os.sched_getaffinity(0)]
+        result = lab("core2core", "--batches", "2", "--round-trips", "10", "--repeats", "1", "--all-e-pairs")
+        assert result.returncode == 0, result.stderr
+        pairs = [row.split("|")[2].strip() for row in table_rows(result.stdout) if "E-core, E-core" in row]
+        assert len(pairs) == len(set(pairs)) == len(e_cpus) * (len(e_cpus) - 1) // 2
+
+
 class TestWakeupConditions:
+    def test_run_queue_wait_inside_late_samples_is_reported_for_every_config(self):
+        cpu = max(os.sched_getaffinity(0))
+        result = lab("wakeup", "--cpu", str(cpu), "--samples", "5", "--repeats", "1", "--hogs", "1")
+        assert result.returncode == 0, result.stderr
+        assert "run-queue wait" in result.stdout
+
+    def test_an_unpinned_timed_thread_is_named_in_every_row(self):
+        result = lab("wakeup", "--unpinned", "--samples", "5", "--repeats", "1")
+        assert result.returncode == 0, result.stderr
+        rows = table_rows(result.stdout)
+        assert rows and all(", unpinned |" in row for row in rows)
+
     def test_the_timer_slack_the_thread_held_is_reported_and_follows_the_request(self):
         cpu = max(os.sched_getaffinity(0))
         result = lab("wakeup", "--cpu", str(cpu), "--samples", "5", "--repeats", "1", "--hogs", "1",
