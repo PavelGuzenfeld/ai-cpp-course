@@ -209,6 +209,88 @@ few bytes to move. The crossover and the numbers are in
 the row above as "unified wins at this size", which is what a single-size
 table can support, and measure your own working set before adopting the rule.
 
+## Memory-Type Sweep
+
+[`memtype_sweep.cu`](memtype_sweep.cu) measures the same memory on both machines with the standard CUDA runtime only. Build with `nvcc -O2 -o memtype_sweep memtype_sweep.cu` and run `./memtype_sweep`. It prints one whitespace-separated row per measurement, the first word naming the group: `rate`, `async`, `roundtrip`, `read`. Run it 7 times and take medians; the cells below are median (min-max) of 7 runs, each run averaging 20 to 200 iterations per cell after warm-up.
+
+Machines: Orin AGX, JetPack 6.2, MAXN, CUDA 12.6 (`integrated=1`, `pageableMemoryAccess=0`), idle (load 0.0 before, 0.8 after the 7 runs, which is the runs themselves). Intel hybrid x86 laptop with RTX 3060 Laptop GPU, PCIe, CUDA 13.2 (`integrated=0`, `pageableMemoryAccess=1`), load about 0.4 before and 1.2 after. Sizes are bytes with K = 1024.
+
+### 1. Who gets the better `cudaMemcpy` rate: pinned or pageable
+
+Blocking `cudaMemcpy`, GB/s, host buffer touched before timing.
+
+| Size | AGX H2D pageable | AGX H2D pinned | AGX D2H pageable | AGX D2H pinned |
+|---|---|---|---|---|
+| 16 KB | 2.85 (2.78-2.94) | 0.97 (0.95-0.98) | 0.89 (0.89-0.90) | 1.10 (1.09-1.11) |
+| 256 KB | 10.09 (10.01-10.37) | 12.29 (12.26-12.37) | 4.35 (4.30-4.42) | 12.33 (12.24-12.37) |
+| 1 MB | 12.97 (12.91-13.10) | 24.89 (24.32-25.15) | 5.33 (5.29-5.36) | 24.48 (22.45-24.92) |
+| 4 MB | 11.59 (11.57-11.65) | 28.74 (28.53-28.81) | 6.83 (6.80-6.91) | 28.03 (27.39-28.29) |
+| 64 MB | 8.60 (8.58-8.62) | 32.98 (32.96-33.00) | 8.06 (8.03-8.11) | 32.68 (32.64-32.74) |
+
+| Size | Laptop H2D pageable | Laptop H2D pinned | Laptop D2H pageable | Laptop D2H pinned |
+|---|---|---|---|---|
+| 16 KB | 4.31 (4.23-4.49) | 2.19 (2.17-2.25) | 1.02 (0.99-1.03) | 3.29 (3.19-3.36) |
+| 256 KB | 16.47 (15.89-16.93) | 10.75 (10.66-10.80) | 3.83 (3.80-3.93) | 11.35 (11.18-11.40) |
+| 1 MB | 16.94 (16.69-17.60) | 12.19 (12.14-12.21) | 3.97 (3.89-4.04) | 12.73 (12.68-12.76) |
+| 4 MB | 12.21 (12.15-12.54) | 11.39 (11.01-11.55) | 6.77 (6.64-6.81) | 10.86 (10.54-11.03) |
+| 64 MB | 10.09 (9.96-10.30) | 11.56 (11.29-11.70) | 9.34 (9.21-9.40) | 11.04 (10.76-11.20) |
+
+On the AGX pinned is 3.8x pageable at 64 MB (H2D) and about 4x in D2H from 1 MB up, on a board with no PCIe: the gap is not the bus. On the laptop the link caps pinned near 11-12 GB/s and pageable H2D is as fast or faster than pinned up to about 4 MB (a small pageable copy probably finishes from a driver staging buffer, which was not observed), then converges. Below 64 KB neither is a bandwidth number, it is call latency.
+
+### 2. Who moves the bytes: `cudaMemcpyAsync` H2D
+
+`returns` is how long the call takes to return, `total` is until the copy is done, `cpu` is thread CPU time over the whole call plus a sleeping wait (an event created with `cudaEventBlockingSync`), all in microseconds.
+
+| Size | Host | AGX returns | AGX total | AGX cpu | Laptop returns | Laptop total | Laptop cpu |
+|---|---|---|---|---|---|---|---|
+| 16 KB | pageable | 5.1 (4.9-5.2) | 15.8 (15.2-16.4) | 16.3 (15.7-16.9) | 2.3 (2.2-2.4) | 10.8 (9.7-17.5) | 5.9 (5.4-6.3) |
+| 16 KB | pinned | 3.8 (3.8-3.9) | 14.8 (14.4-15.9) | 15.3 (14.9-16.4) | 1.6 (1.6-1.8) | 10.3 (8.9-15.2) | 5.1 (4.8-5.2) |
+| 4 MB | pageable | 370 (364-390) | 421 (414-441) | 421 (414-441) | 271 (264-283) | 463 (458-507) | 277 (270-298) |
+| 4 MB | pinned | 4.7 (4.6-4.8) | 148 (147-148) | 73.1 (72.3-73.3) | 11.6 (9.7-14.5) | 470 (443-553) | 41.8 (35.3-52.6) |
+| 64 MB | pageable | 7742 (7719-7762) | 7797 (7772-7818) | 7784 (7764-7805) | 6578 (6471-6669) | 6932 (6738-7063) | 6585 (6484-6700) |
+| 64 MB | pinned | 4.9 (4.8-5.1) | 2035 (2033-2038) | 73.5 (73.4-74.1) | 21.5 (7.7-24.0) | 6870 (6047-6976) | 79.2 (38.9-93.8) |
+
+Pinned returns in 3 to 22 us at every size and the thread's CPU time stays near 75 us on the AGX while the copy takes 2 ms: a copy engine moves the bytes. Pageable "async" is not async at 4 MB and up: the call returns after about 90% of the copy time on the AGX and the CPU is busy for the whole transfer, so the CPU is moving the bytes (through an internal staging buffer, which is inferred from this timing, not observed). At 16 KB the two are within a few microseconds of each other.
+
+### 3. Managed against an explicit round trip, across sizes
+
+One iteration: the CPU touches one float per 1024, the GPU scales the whole buffer, the CPU reads one float back. Managed is `cudaMallocManaged`. Explicit is a pinned host buffer, a `cudaMalloc` buffer and a blocking `cudaMemcpy` each way. Microseconds per iteration.
+
+| Size | AGX managed | AGX explicit | AGX managed / explicit | Laptop managed | Laptop explicit | Laptop managed / explicit |
+|---|---|---|---|---|---|---|
+| 16 KB | 33.8 (33.4-33.9) | 38.9 (38.7-39.5) | 0.87 | 70.4 (66.8-73.3) | 21.8 (19.8-22.1) | 3.2 |
+| 64 KB | 41.3 (40.9-45.6) | 36.5 (36.3-37.2) | 1.13 | 70.2 (67.8-71.7) | 27.6 (25.7-27.8) | 2.5 |
+| 256 KB | 50.0 (49.5-50.1) | 51.0 (50.6-51.3) | 0.98 | 227 (175-312) | 57.9 (56.9-58.9) | 3.9 |
+| 1 MB | 72.3 (72.2-72.6) | 113 (113-114) | 0.64 | 4516 (3775-4562) | 182 (181-184) | 24.8 |
+| 4 MB | 151 (149-152) | 656 (650-663) | 0.23 | 16897 (15355-17398) | 789 (774-799) | 21.4 |
+| 16 MB | 839 (838-843) | 1639 (1635-1642) | 0.51 | 72123 (65274-73052) | 3130 (3103-3181) | 23.0 |
+| 64 MB | 2048 (2044-2057) | 5504 (5498-5515) | 0.37 | 298783 (277982-300467) | 12571 (12329-12768) | 23.8 |
+
+On the AGX managed wins from 1 MB up and the two are within 13% below that, with the sign flipping between rows, so the crossover sits between 64 KB and 1 MB and is not sharp. That agrees in shape with [L17](../ai-cpp-l17/verdict_unified_memory.md), which reported an Orin NX where explicit won at 16 KB and 256 KB (reported on an Orin NX 16GB, JetPack 6.2; not measured in this repo). The AGX 16 MB cell is not smooth against its neighbours (ratio 0.51 between 0.23 and 0.37) and one earlier single run gave 479 us there; the cause was not found, so read that row as rough. On the laptop explicit wins at every size by 2.5x to 25x, because managed pages fault across PCIe (the laptop reports `pageableMemoryAccess=1`, so even a plain `malloc` can be migrated).
+
+### 4. One 64 MB buffer, five allocation kinds
+
+A kernel sums the buffer with 16-byte loads (`gpu first` is the first launch, `gpu steady` the median of the later 100 launches, GB/s). `cpu` is one thread summing it, GB/s. Pinned is `cudaHostAlloc` with `cudaHostAllocMapped`, registered is `malloc` plus `cudaHostRegister` with `cudaHostRegisterMapped`, both read through the device pointer, so these two rows are zero-copy reads of host memory. The device kind has no CPU view.
+
+| Kind | AGX gpu first | AGX gpu steady | AGX cpu | Laptop gpu first | Laptop gpu steady | Laptop cpu |
+|---|---|---|---|---|---|---|
+| pageable (`malloc`) | n/a (`pageableMemoryAccess=0`) | n/a | 3.91 (3.76-3.91) | 1.22 (1.18-1.24) | 311.5 (311.2-312.1) | 22.9 (22.6-23.8) |
+| pinned | 88.7 (87.2-89.1) | 167.3 (167.0-167.6) | 3.91 (3.91-3.91) | 12.7 (12.5-12.8) | 12.79 (12.79-12.80) | 23.6 (22.5-23.7) |
+| registered | 90.8 (89.4-91.9) | 163.3 (160.9-163.4) | 3.91 (3.91-3.91) | 11.3 (10.9-11.7) | 11.64 (11.24-11.68) | 22.6 (22.3-22.8) |
+| managed | 59.8 (59.6-60.1) | 57.6 (52.1-62.0) | 3.91 (3.91-3.91) | 7.10 (6.64-7.13) | 312.4 (311.5-312.6) | 24.8 (23.6-25.2) |
+| device (`cudaMalloc`) | 49.3 (48.4-50.3) | 66.9 (52.0-67.0) | n/a | 172.9 (172.0-175.1) | 312.5 (312.2-312.7) | n/a |
+
+On the AGX the GPU read the zero-copy host buffers at 163-167 GB/s, 2.5x faster than the `cudaMalloc` buffer (52-67 GB/s). That is the opposite of the desktop rule and I do not have an explanation for it; it is one kernel and one access pattern, and the 205 GB/s datasheet figure was not reached by any kind. The laptop shows the PCIe cost: zero-copy reads run at link speed (12 GB/s), and managed and pageable memory only reach full speed after the first launch has migrated the pages to the GPU (the first launch is 7 and 1.2 GB/s).
+
+### What was not measured
+
+- Orin NX and every other Jetson: not run. This section's numbers are one AGX and one laptop.
+- Zero-copy writes and zero-copy copies: only reads through mapped host memory were measured.
+- The driver staging buffer behind pageable copies is inferred from the CPU-busy column, not observed.
+- The CPU column is one thread, summing floats with 8 accumulators: a single-core read rate, not the memory ceiling.
+- One access pattern and one kernel for the read table; the round trip touches one float per 1024 on the CPU, so a CPU pass over every element moves the managed crossover (see L17).
+- Power mode, clocks and thermal state were not changed or sampled on either machine.
+
 ## Power and Thermal Management
 
 A desktop-class GPU typically has a much higher power limit and can sustain it (not measured here). Jetson AGX Orin 64GB tops out at a 50W power budget in its highest budgeted mode (MAXN has no stated budget) and can be configured as low as 15W. This changes benchmarking methodology and optimization priorities.
@@ -736,6 +818,8 @@ tegrastats --interval 1000     # Monitor in real time
 | [README.md](README.md) | This lesson (Jetson GPU programming) |
 | [engine_contention_bench.sh](engine_contention_bench.sh) | VIC vs GPU for one resize, swept against GPU load |
 | [gpu_load.cu](gpu_load.cu) | The neighbour that loads the GPU for that sweep (host `nvcc`) |
+| [memtype_sweep.cu](memtype_sweep.cu) | Pinned vs pageable copies, who moves the bytes, managed vs explicit round trip, five allocation kinds (host `nvcc`) |
+| [test_memtype_sweep.py](test_memtype_sweep.py) | Checks the sweep source and README; builds and runs it only with `nvcc` and a GPU |
 | [../ai-cpp-l7/cuda_basics.cu](../ai-cpp-l7/cuda_basics.cu) | CUDA fundamentals: grid-stride, unified vs explicit memory |
 | [../ai-cpp-l7/gpu_preprocess.cu](../ai-cpp-l7/gpu_preprocess.cu) | Fused CUDA preprocessing kernel |
 | [../ai-cpp-l7/gpu_preprocess_cpu.cpp](../ai-cpp-l7/gpu_preprocess_cpu.cpp) | CPU reference preprocessing implementation |
