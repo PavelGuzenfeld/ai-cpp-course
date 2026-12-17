@@ -56,6 +56,7 @@ python3 sched_lab.py wakeup     # about 25 s
 python3 sched_lab.py wakeup --mlockall  # about 50 s
 python3 sched_lab.py switch     # about 10 s
 python3 sched_lab.py core2core  # about 5 s
+python3 sched_lab.py handoff    # about 25 s
 pytest -v -rs .
 ```
 
@@ -410,9 +411,8 @@ deep-idle exit from the rest. We cannot change idle states, the tick, or the
 governor from a container, so a deep-idle cause is not excluded for those
 remaining samples. Isolating further needs a host where `isolcpus`, `nohz` or
 `idle=poll` may be set. That is a Part 4 kind of change and was not made.
-Spin against futex waiting was not measured here: `wakeup` times a timer
-wake-up, not a thread-to-thread wake. `SCHED_FIFO` on an unpinned thread was
-not measured either.
+`wakeup` times a timer wake-up, not a thread-to-thread wake; that is the
+`handoff` probe below. `SCHED_FIFO` on an unpinned thread was not measured.
 
 ### Context-switch latency
 
@@ -476,6 +476,86 @@ and agrees. Not measured: why the same-L2 pair is the slower one.
 Siblings share the L1, so they are the closest pair. Two P-cores or a P-core
 and an E-core cost about 1.6-1.7× that. Two E-cores in the same L2 group cost
 the most, about 1.8× the different-P-cores pair.
+
+### Thread-to-thread wake: spin against futex
+
+Two threads. The waiter arms itself, then either spins on an atomic word
+(`_mm_pause` loop) or blocks in `FUTEX_WAIT` on it. The waker sees the waiter
+armed, busy-waits 200 µs so a futex waiter is really asleep, reads
+`steady_clock`, stores the new value (and, for futex, calls `FUTEX_WAKE`). The
+waiter reads `steady_clock` as soon as the spin sees the value or `FUTEX_WAIT`
+returns. One-way latency is the second stamp minus the first. It includes the
+`FUTEX_WAKE` syscall, the scheduler's wake-up of the waiter and a wake from
+idle if the waiter's core had gone idle; it includes no handoff back, and the
+clock read at each end is inside it. The waker is always pinned, to a different
+core from the waiter's (cpu 5 for the P-core rows, cpu 15 for the E-core rows;
+cpu 15 and cpu 16 are in different L2 groups). The waiter is pinned to cpu 6
+or cpu 16, or left on any cpu.
+
+```
+$ python3 sched_lab.py handoff --repeats 5     # about 25 s
+$ python3 sched_lab.py handoff --wait futex
+```
+
+Two batches in a row, each five repeats of 2000 handoffs after 100 warm-up
+ones, so ten repeats per condition; ranges are min-max over the ten. Load
+average 0.74 at the start of the first batch and 0.82 at the start of the
+second (1.10 and 1.48 when they ended; our own spinning threads raise it, and
+we rested 45 s between them). Three more batches were started at 2.09, 1.38 and
+2.90 with a browser and a desktop indexer busy; they are not in the table.
+
+| Waiter | Core | p50 µs | p99 µs | max µs |
+|---|---|---|---|---|
+| spin, pinned cpu 6 | P-core | 0.14-0.16 | 0.22-0.49 | 0.77-114.84 |
+| futex, pinned cpu 6 | P-core | 1.57-3.27 | 27.31-568.68 | 244.18-3578.39 |
+| spin, unpinned | P-core waker | 0.11-0.15 | 0.21-0.30 | 0.43-119.44 |
+| futex, unpinned | P-core waker | 2.24-3.00 | 41.28-73.33 | 76.25-177.27 |
+| spin, pinned cpu 16 | E-core | 0.12-0.15 | 0.29-1.15 | 2.04-15.98 |
+| futex, pinned cpu 16 | E-core | 2.70-3.44 | 17.99-556.45 | 106.38-3579.48 |
+| spin, unpinned | E-core waker | 0.12-0.15 | 0.22-0.55 | 0.55-123.08 |
+| futex, unpinned | E-core waker | 2.13-3.55 | 42.73-518.05 | 76.73-3590.51 |
+
+An unpinned waiter does not stay on the waker's core type. The cpu it woke on,
+in the two batches (the E-core waker rows differ a lot between them):
+
+| Waiter | Woke on a P-core | Woke on an E-core |
+|---|---|---|
+| spin, P-core waker | 99-100% | 0-1% |
+| futex, P-core waker | 19-23% | 77-81% |
+| spin, E-core waker | 10-89% | 11-90% |
+| futex, E-core waker | 20-44% | 56-80% |
+
+What it shows:
+
+- **Spinning woke the waiter in 0.11-0.16 µs at the median, futex in 1.6-3.6
+  µs,** about 10-30 times more, in all eight conditions and all ten repeats.
+  The two ranges do not touch in any pair of rows.
+- **The futex tail is much wider.** The pinned futex p99 was 18-569 µs and the
+  max 0.1-3.6 ms. The spin p99 stayed under 1.2 µs. The spin max reached 115-123
+  µs in three rows, once in a while, so a spinning waiter is not tail-free
+  either.
+- **Pinned P-core against pinned E-core did not rank.** The medians overlap
+  for spin (0.14-0.16 against 0.12-0.15 µs) and for futex (1.6-3.3 against
+  2.7-3.4 µs).
+- **Pinned against unpinned did not rank either.** The medians overlap in every
+  pair, and the unpinned futex p99 range on the P-core (41-73 µs) sits inside
+  the pinned one (27-569 µs).
+- **The unpinned futex waiter mostly woke on an E-core even with the waker on
+  a P-core.** We did not measure why, so the unpinned rows mix core types and
+  are not a P-core or E-core result.
+
+The spin waiter burns its core the whole time it waits; the futex waiter
+sleeps. That is the other side of this trade and it is not timed here.
+
+Not measured: `SCHED_FIFO` waiters or wakers, isolated cores or `nohz_full`,
+other kernels or CPUs, `std::condition_variable` or `std::atomic::wait`
+(`FUTEX_WAIT` is called directly), the waker's gap other than 200 µs, a waiter
+that is not asleep when the waker fires, and power or idle-state control (which
+we cannot set from a container; a futex waiter's core may have been in an
+idle state). The three batches that ran under higher load gave the same
+spin-against-futex ordering of the medians, but the tails moved (pinned
+P-core futex p99 up to 802 µs), so treat the tail ranges as a baseline that
+drifts.
 
 ## Part 4: Isolation — not measured here
 
@@ -577,8 +657,8 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
 
 | File | Description |
 |------|-------------|
-| [sched_native.cpp](sched_native.cpp) | Pinning by native handle, `SCHED_FIFO`, `mlockall`, the timed workload, the wake-up probe, the context-switch and core-to-core ping-pongs |
-| [sched_lab.py](sched_lab.py) | The CLI: `topology`, `pin`, `fifo`, `mlock`, `cores`, `wakeup`, `switch`, `core2core` |
+| [sched_native.cpp](sched_native.cpp) | Pinning by native handle, `SCHED_FIFO`, `mlockall`, the timed workload, the wake-up probe, the context-switch and core-to-core ping-pongs, the spin and futex handoff |
+| [sched_lab.py](sched_lab.py) | The CLI: `topology`, `pin`, `fifo`, `mlock`, `cores`, `wakeup`, `switch`, `core2core`, `handoff` |
 | [cpu_topology.py](cpu_topology.py) | P/E split and power state from sysfs, read-only |
 | [CMakeLists.txt](CMakeLists.txt) | Build configuration (`NOMINSIZE` so `-O3` is not overridden) |
 | [test_sched.py](test_sched.py) | Through the CLI: where a pinned thread ran, both sides of `SCHED_FIFO` and `mlockall`, sysfs parsing, the labels of every measured row |
@@ -620,9 +700,9 @@ between them costs.
 
 **3. Wake a thread: condition variable or spin on a flag?** The expected
 shape: a spin on a shared flag hands off faster than a condition variable
-wake, and the waiting core burns 100% while it waits. The lab has no
-subcommand for this; `wakeup` measures how late a timer wake lands, not
-how fast one thread wakes another. It needs a new probe and its own ticket.
+wake, and the waiting core burns 100% while it waits. `handoff --wait spin` and
+`--wait futex` time it (Part 3), with a futex wait, not a condition variable;
+run both and compare p50 and p99 on your machine.
 
 **Where to look.** The `core type` column of `cores` for where the unpinned
 runs went. `p99` and `max` for the tail, not only p50. `ps -L -o tid,psr,comm`
