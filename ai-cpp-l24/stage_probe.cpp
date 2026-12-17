@@ -1,0 +1,199 @@
+#include <vpi/Array.h>
+#include <vpi/Image.h>
+#include <vpi/Pyramid.h>
+#include <vpi/Status.h>
+#include <vpi/Stream.h>
+#include <vpi/algo/ConvertImageFormat.h>
+#include <vpi/algo/GaussianPyramid.h>
+#include <vpi/algo/OpticalFlowPyrLK.h>
+#include <vpi/algo/Rescale.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr int kSrcWidth = 1920;
+constexpr int kSrcHeight = 1080;
+constexpr int kDstSize = 640;
+constexpr int kPyramidLevels = 4;
+constexpr int kGridColumns = 40;
+constexpr int kGridRows = 25;
+constexpr int kShiftPixels = 2;
+constexpr int kWarmup = 30;
+constexpr int kIterations = 300;
+
+void check(VPIStatus status, const char* what)
+{
+    if (status == VPI_SUCCESS) {
+        return;
+    }
+    char message[VPI_MAX_STATUS_MESSAGE_LENGTH];
+    vpiGetLastStatusMessage(message, sizeof(message));
+    throw std::runtime_error(std::string(what) + ": " + vpiStatusGetName(status) + " " + message);
+}
+
+uint64_t backend_flag(const std::string& name)
+{
+    if (name == "cpu") return VPI_BACKEND_CPU;
+    if (name == "cuda") return VPI_BACKEND_CUDA;
+    if (name == "vic") return VPI_BACKEND_VIC;
+    throw std::runtime_error("unknown backend " + name);
+}
+
+double median_ms(const std::function<void()>& one_frame)
+{
+    for (int i = 0; i < kWarmup; ++i) one_frame();
+    std::vector<double> samples;
+    for (int i = 0; i < kIterations; ++i) {
+        const auto start = std::chrono::steady_clock::now();
+        one_frame();
+        const std::chrono::duration<double, std::milli> elapsed =
+            std::chrono::steady_clock::now() - start;
+        samples.push_back(elapsed.count());
+    }
+    std::nth_element(samples.begin(), samples.begin() + samples.size() / 2, samples.end());
+    return samples[samples.size() / 2];
+}
+
+double resize_convert(uint64_t backend)
+{
+    VPIStream stream = nullptr;
+    VPIImage source = nullptr, resized = nullptr, rgb = nullptr;
+    check(vpiStreamCreate(backend, &stream), "stream");
+    check(vpiImageCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_NV12_ER, backend, &source), "source");
+    check(vpiImageCreate(kDstSize, kDstSize, VPI_IMAGE_FORMAT_NV12_ER, backend, &resized), "resized");
+    check(vpiImageCreate(kDstSize, kDstSize, VPI_IMAGE_FORMAT_RGBA8, backend, &rgb), "rgb");
+    const auto one_frame = [&] {
+        check(vpiSubmitRescale(stream, backend, source, resized, VPI_INTERP_LINEAR,
+                               VPI_BORDER_CLAMP, 0),
+              "rescale");
+        check(vpiSubmitConvertImageFormat(stream, backend, resized, rgb, nullptr), "convert");
+        check(vpiStreamSync(stream), "sync");
+    };
+    const double result = median_ms(one_frame);
+    vpiImageDestroy(rgb);
+    vpiImageDestroy(resized);
+    vpiImageDestroy(source);
+    vpiStreamDestroy(stream);
+    return result;
+}
+
+void fill_texture(VPIImage image, int shift)
+{
+    VPIImageData data;
+    check(vpiImageLockData(image, VPI_LOCK_WRITE, VPI_IMAGE_BUFFER_HOST_PITCH_LINEAR, &data),
+          "lock image");
+    auto* plane = static_cast<uint8_t*>(data.buffer.pitch.planes[0].data);
+    const int pitch = data.buffer.pitch.planes[0].pitchBytes;
+    for (int y = 0; y < kSrcHeight; ++y) {
+        for (int x = 0; x < kSrcWidth; ++x) {
+            const int u = x - shift;
+            plane[y * pitch + x] =
+                static_cast<uint8_t>(((u / 4) * 131 + (y / 4) * 17) ^ ((u / 16) * (y / 16)));
+        }
+    }
+    check(vpiImageUnlock(image), "unlock image");
+}
+
+void fill_grid(VPIArray points, int shift)
+{
+    VPIArrayData data;
+    check(vpiArrayLockData(points, VPI_LOCK_WRITE, VPI_ARRAY_BUFFER_HOST_AOS, &data), "lock points");
+    auto* keypoints = static_cast<VPIKeypointF32*>(data.buffer.aos.data);
+    for (int row = 0; row < kGridRows; ++row) {
+        for (int column = 0; column < kGridColumns; ++column) {
+            keypoints[row * kGridColumns + column] = {
+                static_cast<float>(64 + column * 44 + shift),
+                static_cast<float>(64 + row * 40),
+            };
+        }
+    }
+    *data.buffer.aos.sizePointer = kGridRows * kGridColumns;
+    check(vpiArrayUnlock(points), "unlock points");
+}
+
+double optical_flow(uint64_t backend)
+{
+    constexpr int kPoints = kGridRows * kGridColumns;
+    VPIStream stream = nullptr;
+    VPIImage previous = nullptr, current = nullptr;
+    VPIPyramid previous_pyramid = nullptr, current_pyramid = nullptr;
+    VPIArray previous_points = nullptr, current_points = nullptr, status = nullptr;
+    VPIPayload payload = nullptr;
+    VPIOpticalFlowPyrLKParams params;
+    check(vpiStreamCreate(backend, &stream), "stream");
+    check(vpiImageCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8, backend | VPI_BACKEND_CPU, &previous), "previous");
+    check(vpiImageCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8, backend | VPI_BACKEND_CPU, &current), "current");
+    check(vpiPyramidCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8, kPyramidLevels, 0.5f, backend,
+                           &previous_pyramid),
+          "previous pyramid");
+    check(vpiPyramidCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8, kPyramidLevels, 0.5f, backend,
+                           &current_pyramid),
+          "current pyramid");
+    check(vpiArrayCreate(kPoints, VPI_ARRAY_TYPE_KEYPOINT_F32, 0, &previous_points), "points");
+    check(vpiArrayCreate(kPoints, VPI_ARRAY_TYPE_KEYPOINT_F32, 0, &current_points), "points");
+    check(vpiArrayCreate(kPoints, VPI_ARRAY_TYPE_U8, 0, &status), "status");
+    check(vpiCreateOpticalFlowPyrLK(backend, kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8,
+                                    kPyramidLevels, 0.5f, &payload),
+          "payload");
+    check(vpiInitOpticalFlowPyrLKParams(backend, &params), "params");
+    fill_texture(previous, 0);
+    fill_texture(current, kShiftPixels);
+    fill_grid(previous_points, 0);
+    const auto one_frame = [&] {
+        check(vpiSubmitGaussianPyramidGenerator(stream, backend, previous, previous_pyramid,
+                                                VPI_BORDER_CLAMP),
+              "pyramid");
+        check(vpiSubmitGaussianPyramidGenerator(stream, backend, current, current_pyramid,
+                                                VPI_BORDER_CLAMP),
+              "pyramid");
+        check(vpiSubmitOpticalFlowPyrLK(stream, backend, payload, previous_pyramid, current_pyramid,
+                                        previous_points, current_points, status, &params),
+              "lk");
+        check(vpiStreamSync(stream), "sync");
+    };
+    const double result = median_ms(one_frame);
+    vpiPayloadDestroy(payload);
+    vpiArrayDestroy(status);
+    vpiArrayDestroy(current_points);
+    vpiArrayDestroy(previous_points);
+    vpiPyramidDestroy(current_pyramid);
+    vpiPyramidDestroy(previous_pyramid);
+    vpiImageDestroy(current);
+    vpiImageDestroy(previous);
+    vpiStreamDestroy(stream);
+    return result;
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc != 3) {
+        std::fprintf(stderr, "usage: stage_probe resize_cvt|p3_flow cpu|cuda|vic\n");
+        return 2;
+    }
+    const std::string stage = argv[1];
+    try {
+        const uint64_t backend = backend_flag(argv[2]);
+        if (stage != "resize_cvt" && stage != "p3_flow") {
+            throw std::runtime_error("unknown stage " + stage);
+        }
+        const double ms = stage == "resize_cvt" ? resize_convert(backend)
+                                                : optical_flow(backend);
+        std::printf("STAGE_MS median=%.6f\n", ms);
+    } catch (const std::exception& error) {
+        std::string reason = error.what();
+        std::replace(reason.begin(), reason.end(), '\n', ' ');
+        std::printf("NOT_RUN reason=%s\n", reason.c_str());
+    }
+    return 0;
+}

@@ -1,0 +1,90 @@
+"""Lesson 24 stage table through its CLI. Fixture logs only: no board, no timing thresholds."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+LESSON = Path(__file__).resolve().parent
+TOOL = LESSON / "stage_table.py"
+
+
+def trtexec_block(median_ms):
+    return (
+        "[I] GPU Compute Time: min = 1.00 ms, max = 9.00 ms, mean = 2.00 ms, "
+        f"median = {median_ms} ms, percentile(99%) = 8.00 ms\n"
+        "[I] Throughput: 100 qps\n"
+    )
+
+
+def stage_ms(median_ms):
+    return f"STAGE_MS median={median_ms}\n"
+
+
+def block(stage, engine, repeat, body):
+    return f"@@ stage={stage} engine={engine} repeat={repeat}\n{body}"
+
+
+def three(stage, engine, body_for, medians):
+    return [block(stage, engine, i + 1, body_for(m)) for i, m in enumerate(medians)]
+
+
+def run_tool(tmp_path, *blocks):
+    log = tmp_path / "run.log"
+    log.write_text("".join(blocks))
+    return subprocess.run([sys.executable, str(TOOL), str(log)], capture_output=True, text=True)
+
+
+def rows_for(tmp_path, *blocks):
+    result = run_tool(tmp_path, *blocks)
+    assert result.returncode == 0, result.stderr
+    rows = {}
+    for line in result.stdout.splitlines():
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if line.startswith("|") and cells[0] not in ("Stage",) and not set(cells[0]) <= {"-"}:
+            rows[(cells[0], cells[1])] = cells[2:]
+    return rows
+
+
+def test_trtexec_repeats_become_median_and_range_row(tmp_path):
+    rows = rows_for(tmp_path, *three("resnet50", "GPU", trtexec_block, [2.0, 2.5, 3.0]))
+    assert rows[("resnet50", "GPU")][:3] == ["2.500", "2.000-3.000", "3"]
+
+
+def test_stage_probe_lines_are_parsed_like_trtexec_lines(tmp_path):
+    rows = rows_for(tmp_path, *three("resize_cvt", "CPU", stage_ms, [4.0, 4.0, 4.0]))
+    assert rows[("resize_cvt", "CPU")][0] == "4.000"
+
+
+def test_not_run_engine_is_listed_with_its_reason_not_omitted(tmp_path):
+    rows = rows_for(
+        tmp_path,
+        block("yolov8", "DLA", 1, "NOT_RUN reason=detect head has unsupported layers\n"),
+    )
+    cells = rows[("yolov8", "DLA")]
+    assert cells[0] == "not run"
+    assert "detect head has unsupported layers" in cells[-1]
+
+
+def test_disagreeing_repeats_are_labelled_unstable(tmp_path):
+    rows = rows_for(
+        tmp_path,
+        *three("p3_flow", "CPU", stage_ms, [10.0, 10.0, 20.0]),
+        *three("p3_flow", "GPU", stage_ms, [1.00, 1.01, 1.02]),
+    )
+    assert rows[("p3_flow", "CPU")][-1].startswith("unstable")
+    assert rows[("p3_flow", "GPU")][-1].startswith("stable")
+
+
+def test_fastest_engine_per_stage_is_named(tmp_path):
+    result = run_tool(
+        tmp_path,
+        *three("resnet50", "GPU", trtexec_block, [2.0, 2.0, 2.0]),
+        *three("resnet50", "DLA", trtexec_block, [6.0, 6.0, 6.0]),
+    )
+    assert "fastest alone: resnet50 -> GPU" in result.stdout
+
+
+def test_unparseable_block_fails_loudly(tmp_path):
+    result = run_tool(tmp_path, block("yolov8", "GPU", 1, "garbage\n"))
+    assert result.returncode != 0
+    assert "yolov8" in result.stderr
