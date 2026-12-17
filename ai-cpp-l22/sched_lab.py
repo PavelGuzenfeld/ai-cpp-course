@@ -101,15 +101,15 @@ def print_table(header, rows):
         print("| " + " | ".join(row) + " |")
 
 
-def range_text(values):
-    return f"{min(values):.1f}-{max(values):.1f}"
+def range_text(values, digits=1):
+    return f"{min(values):.{digits}f}-{max(values):.{digits}f}"
 
 
-def print_summary(results):
+def print_summary(results, digits=1):
     print()
     rows = []
     for label, (cpu_text, type_text, stats) in results.items():
-        rows.append([label, cpu_text, type_text] + [range_text([s[i] for s in stats]) for i in range(3)])
+        rows.append([label, cpu_text, type_text] + [range_text([s[i] for s in stats], digits) for i in range(3)])
     print_table(["config", "cpu", "core type", "p50 µs range", "p99 µs range", "max µs range"], rows)
 
 
@@ -303,6 +303,65 @@ def cmd_core2core(args):
                  for label, (cpu_text, type_text, stats) in results.items()])
 
 
+def handoff_placements(types):
+    allowed = sorted(os.sched_getaffinity(0))
+    kinds = [kind for kind in ("P", "E") if any(c in allowed for c in types[kind])] if types else [None]
+    placements = []
+    for kind in kinds:
+        pool = [c for c in (types[kind] if types else allowed) if c in allowed]
+        waiter = default_cpu(types, kind) if kind else allowed[-1]
+        apart = [c for c in pool if c != waiter and c not in thread_siblings(waiter)]
+        if apart:
+            placements.append((f"{kind}-core" if kind else "cpu", waiter, apart[len(apart) // 2]))
+    return placements
+
+
+def cmd_handoff(args):
+    types = core_types()
+    placements = handoff_placements(types)
+    if not placements:
+        fail("need two cpus on different cores in this process's affinity mask")
+    waits = [args.wait] if args.wait else ["spin", "futex"]
+    print_context()
+    print(f"waker thread and waiter thread; the waker stamps the clock just before it stores the flag (futex: and calls "
+          f"FUTEX_WAKE), the waiter stamps it just after it sees the flag or returns from FUTEX_WAIT; "
+          f"{args.samples} handoffs per repeat, {args.repeats} repeats, waker waits {sn.ARM_SETTLE_US} µs after the waiter is armed")
+    ran_on = {}
+
+    def measure(wait, waiter, waker, label):
+        try:
+            err, latency, cpus = sn.handoff_latency_ns(wait, waiter, waker, args.samples)
+        except ValueError as e:
+            fail(f"{wait} waiter on cpu {waiter} refused: {e}")
+        if err:
+            fail(f"{wait} waiter on cpu {waiter}, waker on cpu {waker} failed: {os.strerror(err)}")
+        if waiter == sn.UNPINNED:
+            tally = ran_on.setdefault(label, {})
+            for c in cpus:
+                tally[core_label(c, types)] = tally.get(core_label(c, types), 0) + 1
+        return p50_p99_max_us(latency)
+
+    configs = []
+    for kind, waiter, waker in placements:
+        for pinned in (True, False):
+            for wait in waits:
+                label = f"{wait}, {'pinned' if pinned else 'unpinned'}, {kind}"
+                waiter_cpu = waiter if pinned else sn.UNPINNED
+                cpus = f"{waiter if pinned else 'any'},{waker}"
+                core_types_text = f"{core_label(waiter, types) if pinned else 'any'}, {core_label(waker, types)}"
+                configs.append((label, cpus, core_types_text, (wait, waiter_cpu, waker, label)))
+    rows, results = run_repeats(args.repeats, configs, measure, digits=2)
+    print("one-way thread-to-thread wake latency (columns: waiter cpu, waker cpu):")
+    print_table(["config", "waiter,waker cpus", "core types", "repeat", "p50 µs", "p99 µs", "max µs"], rows)
+    print_summary(results, digits=2)
+    if ran_on:
+        print()
+        print("where the unpinned waiter woke:")
+        print_table(["config", "waiter woke on"],
+                    [[label, ", ".join(f"{k} {100 * n / sum(t.values()):.0f}%" for k, n in sorted(t.items()))]
+                     for label, t in ran_on.items()])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(required=True)
@@ -345,6 +404,11 @@ def main():
     core2core.add_argument("--repeats", type=int, default=3)
     core2core.add_argument("--all-e-pairs", action="store_true", help="every distinct pair of E-cores instead of one")
     core2core.set_defaults(run=cmd_core2core)
+    handoff = sub.add_parser("handoff", help="thread-to-thread wake latency, waiter spinning or blocked on a futex")
+    handoff.add_argument("--wait", choices=["spin", "futex"], help="one wait mode only; default measures both")
+    handoff.add_argument("--samples", type=int, default=2000)
+    handoff.add_argument("--repeats", type=int, default=3)
+    handoff.set_defaults(run=cmd_handoff)
     args = parser.parse_args()
     args.run(args)
 
