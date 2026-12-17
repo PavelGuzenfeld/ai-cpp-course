@@ -155,7 +155,7 @@ def test_a_pipeline_that_fails_makes_the_arm_exit_non_zero(tmp_path):
 
         return run
 
-    backend =arm_a.Backend(lambda path: FakeCapture(), build_pipeline, clock, clock.sleep)
+    backend = arm_a.Backend(lambda path: FakeCapture(), build_pipeline, clock, clock.sleep)
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     code = arm_a.main(["capacity", "clip.mp4", "0", "1", str(out_dir)], backend, io.StringIO())
