@@ -404,8 +404,38 @@ What it shows:
   measure which tasks ran on cpu 6, so that is a reading, not a result.
 
 What it does not settle: which task held cpu 6, and why it held it for 0.5-3 ms.
-The remaining 8-47% of the late samples' lateness is not run-queue wait
-(interrupts, timer programming, or idle exit). The `cpuidle` counters of cpu 6
+
+#### Which task held the cpu: not identified here
+
+Not identified. What was tried on the Intel hybrid x86 laptop, i7-12700H class:
+
+- **Scheduler trace.** `perf_event_paranoid` is 4, so unprivileged `perf sched`
+  is off. A container with `--cap-add=PERFMON` and a read-only mount of
+  `/sys/kernel/tracing` can read tracefs, but the image has no `perf`, the
+  `sched` events are disabled (`events/sched/sched_switch/enable` is 0) and
+  enabling them changes host-wide tracing state, which we do not do from a
+  container.
+- **A poll with no privilege.** `wakeup --holders` runs a sampler thread on
+  another cpu, away from the timed cpu's core. While the idle `SCHED_OTHER`
+  row runs it scans `/proc/*/task/*/stat` over and over and counts, per task
+  name, the polls in which a thread of another process was runnable (`R`) with
+  its last cpu equal to the timed cpu. It needs `docker run --pid=host` to see
+  host tasks; inside the default container it only sees the container's own.
+  One scan takes milliseconds and the holders are 0.5-3 ms, so it misses
+  short holders and has no timestamp to line a task up with a late sample. A
+  task it lists was runnable on that cpu at some poll: that is a candidate, not
+  a cause.
+- **No run was made.** The laptop's 1-minute load average stayed at 4-6 for
+  twenty minutes (a game engine at about 140% of a cpu, browser and
+  desktop processes), above the 1.0 we measure under, so `--holders` has not
+  been run on an idle machine and the table above gets no new row.
+
+Still open: which task. A host that allows `perf sched record`, or enabling
+`sched:sched_switch` and `sched:sched_wakeup` in tracefs, filtered to the timed
+cpu, answers it with timestamps. Also still open, and not touched by the
+above: the remaining 8-47% of the late samples' lateness is not run-queue wait
+(interrupts, timer programming, or idle exit); `irq:*` and `timer:*` trace
+events on the same host would separate those. The `cpuidle` counters of cpu 6
 cover whole runs of four configurations, not one row, so they cannot tell
 deep-idle exit from the rest. We cannot change idle states, the tick, or the
 governor from a container, so a deep-idle cause is not excluded for those
