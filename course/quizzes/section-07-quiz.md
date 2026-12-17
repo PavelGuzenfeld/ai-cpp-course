@@ -70,4 +70,4 @@
 - c) Running a neural network on a 640x480 image
 - d) Computing element-wise operations on a 10-million-element tensor
 
-**Answer: b)** GPU kernel launch overhead is 5-10 microseconds. For 50 integers, the CPU can complete the sort in less time than it takes to launch a GPU kernel. Small data sizes cannot generate enough parallel work to offset the launch overhead.
+**Answer: b)** GPU kernel launch overhead is a few microseconds (about 4-5 microseconds per tiny PyTorch op, measured on an RTX 3060 Laptop GPU). For 50 integers, the CPU can complete the sort in less time than it takes to launch a GPU kernel. Small data sizes cannot generate enough parallel work to offset the launch overhead.
