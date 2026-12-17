@@ -53,7 +53,7 @@
 ### Slides
 - Slide 1: Problem -- cross-process GPU sharing via CPU costs 2 PCIe round-trips (~1ms for 4MB).
 - Slide 2: CUDA IPC -- `cudaIpcGetMemHandle` / `cudaIpcOpenMemHandle`. Zero copies, ~10us setup.
-- Slide 3: Benchmarks -- 4MB: IPC 0.05ms vs pinned D2H+H2D 0.77ms (about 15x). 64MB: 0.05ms vs 31.45ms.
+- Slide 3: Benchmarks -- 4MB: IPC 0.05ms vs pinned D2H+H2D 0.77ms (about 15x). 64MB: 0.05ms vs pinned 12.0ms (pageable 29.3ms). D2H+H2D round trip, Intel hybrid x86 laptop with RTX 3060 Laptop GPU, PCIe 4.0 x8.
 - Slide 4: IPC event synchronization for correctness.
 
 ### Live Demo
