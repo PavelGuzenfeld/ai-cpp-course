@@ -94,6 +94,26 @@ Measured, median of 5 runs, ns per crossing, x86 on the P-cores
 
 The Orin column is the median of 5 runs in the course Jetson image (g++ 14.3, Python 3.10.12; the x86 column is g++ 16, Python 3.14, so the nanobind rows also carry the interpreter difference); the nanobind per-item range is 47.9–48.5 ns.
 
+`measure_tax.py` prints two decimals, so a 2.4 against a 2.6 ns mutex shows.
+One run on an Intel hybrid x86 laptop, i7-12700H class, load average about 1.5,
+not pinned (a format check, not a replacement for the medians above):
+
+```
+crossing                                     ns
+------------------------------------------------
+syscall floor (getpid)                   108.26
+clock_gettime, vDSO                       12.43
+clock_gettime, forced syscall            134.25
+malloc+free, 64 B                          4.06
+malloc+free+fault, 1 MiB                 649.04
+mutex lock+unlock, uncontended             2.74
+pipe round trip, 1 B                     635.92
+socketpair round trip, 1 B               957.31
+nanobind call, one per item               16.08
+nanobind call, one per batch             0.3016
+(empty Python loop, per iter)              6.23
+```
+
 Read four things out of that table.
 
 **The taxes are 2–5× higher on the Jetson than on the laptop, and they are
