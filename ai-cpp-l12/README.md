@@ -78,11 +78,13 @@ portable alternative to picking an ISA by hand.
 
 **A gotcha worth measuring yourself:** `-march=x86-64-v3` *without*
 `-ffast-math` buys nothing over `-O2` on a float reduction, because AVX2
-FMA-scheduled without associativity doesn't help a sequential sum. On the
-g++ 13 this lesson was written with it could come out slower; on g++ 16 it
-is within 10% of `-O2`: pinned to a P-core (cpu 6), 7 runs, 0.43-0.45
-ns/iter against 0.47-0.50 for `-O2` on an i7-12700H. `polynomial_flags.cpp`
-in this lesson reproduces the effect.
+FMA-scheduled without associativity doesn't help a sequential sum. An older
+claim here said it came out slower on g++ 13. It did not reproduce on an
+Intel hybrid x86 laptop, i7-12700H class. Pinned to a P-core (cpu 6), 5 runs,
+g++ 13 and g++ 16 both read median 0.44 ns/iter (range 0.43-0.44) for `-O3
+-march=x86-64-v3` and for `-O2`. Unpinned, `-O3 -march=x86-64-v3` read median
+0.44 (0.44-0.45) and `-O2` 0.44-0.47. Measure on your machine, pin the core,
+name the compiler. `polynomial_flags.cpp` in this lesson reproduces it.
 
 **`-march` is an ISA name, not a speed knob, and it does not travel.** Every
 value in the table above is x86-only. Hand `x86-64-v3` to an aarch64 compiler
@@ -262,8 +264,8 @@ jobs:
    `polynomial_flags.cpp` three ways — `-O2`, `-O3` plus your architecture's
    baseline, and that again with `-ffast-math` — picking the `-march` value
    from `uname -m`. Check whether the middle build regresses on your CPU and
-   compiler: it did on x86-64 with g++ 13, and does *not* with g++ 16 or on
-   an Orin NX, where it merely matches `-O2`. Document the crossover point,
+   compiler: on the i7-12700H class laptop it matches `-O2` with g++ 13 and
+   g++ 16, as it does on an Orin NX. Document the crossover point,
    and the architecture and compiler you measured it on.
 2. **clang-tidy fixes.** Run clang-tidy on `dirty_code.cpp`, list every
    warning, fix them one by one until the build passes. Compare your fix to
