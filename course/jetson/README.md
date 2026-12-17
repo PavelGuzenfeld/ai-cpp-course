@@ -226,8 +226,9 @@ environment.
 
 Measured with a fused preprocessing kernel (640x480 RGB, uint8 to float32
 CHW, normalized). Times are kernel execution only, excluding any transfer.
+The power mode these reference numbers were measured in was not recorded.
 
-| Metric | Desktop RTX 3060 Laptop (PCIe 4.0 x8) | Jetson Orin AGX (MAXN) | Jetson Xavier NX (20W) |
+| Metric | Desktop RTX 3060 Laptop (PCIe 4.0 x8) | Jetson Orin AGX | Jetson Xavier NX (20W) |
 |--------|----------------------------------------|-----------------------|------------------------|
 | Fused preprocess kernel | not measured | 0.12 ms | 0.35 ms |
 | Explicit alloc + transfer | 3.146 ms (16 MB per array, 3 arrays) | 0.14 ms (*) | 0.38 ms (*) |
