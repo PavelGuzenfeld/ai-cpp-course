@@ -39,11 +39,12 @@ Real-world examples of Python code with measurable performance bottlenecks.
 | [L21](ai-cpp-l21/) | Speed-of-Light Budgeting | Machine model, `method:` lines, the tax table, FFI crossing cost; then compute/memory/tax floors, budgets as a fraction of SOL, the measured/SOL ratio |
 | [L22](ai-cpp-l22/) | CPU Affinity, Hybrid Cores and Real-Time Scheduling | `sched_setaffinity`, pinning a `std::thread`, P-core vs E-core, `SCHED_FIFO`, `mlockall`; `isolcpus`, `nohz_full`, `PREEMPT_RT` explained |
 | [L23](ai-cpp-l23/) | Same Hardware, New Toolchain | Pin, repeat, change one variable, bisect; a regression vs a changed measurement; what the kernel leaves unattributed |
+| [L24](ai-cpp-l24/) | Stage-by-Engine Placement on the Orin AGX | FP16 TensorRT engines on GPU and DLA, VPI resize and convert on CPU/GPU/VIC, stage-alone timing, median and range over repeats |
 | [**Capstone**](capstone/) | **Build a Fast Tracker** | **Reimplement my_pipeline bottlenecks, package as pip library** |
 
 ## Course Progression — the core path
 
-The dependency spine, not the whole course. L12–L23 are self-contained and hang
+The dependency spine, not the whole course. L12–L24 are self-contained and hang
 off it wherever the table above says they do; take them in any order once you
 have L4 and L6.
 

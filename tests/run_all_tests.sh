@@ -130,6 +130,9 @@ run_test "L22 Affinity, Hybrid Cores and Real-Time Scheduling" \
 run_test "L23 Same Hardware, New Toolchain" \
     "pytest $PROJECT_ROOT/ai-cpp-l23/ -v -rs"
 
+run_test "L24 Stage-by-Engine Placement" \
+    "pytest $PROJECT_ROOT/ai-cpp-l24/ -v -rs"
+
 run_test "L12 clang-tidy rejects dirty_code, accepts clean_code" \
     "l12_tidy_lane"
 
