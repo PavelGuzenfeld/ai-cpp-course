@@ -88,3 +88,48 @@ def test_unparseable_block_fails_loudly(tmp_path):
     result = run_tool(tmp_path, block("yolov8", "GPU", 1, "garbage\n"))
     assert result.returncode != 0
     assert "yolov8" in result.stderr
+
+
+def test_pva_row_parses_like_the_cpu_and_gpu_rows_of_the_same_stage(tmp_path):
+    rows = rows_for(
+        tmp_path,
+        *three("p3_flow", "GPU", stage_ms, [1.0, 1.0, 1.0]),
+        *three("p3_flow", "PVA", stage_ms, [3.0, 3.5, 4.0]),
+    )
+    assert rows[("p3_flow", "PVA")][:3] == ["3.500", "3.000-4.000", "3"]
+    assert rows[("p3_flow", "GPU")][:3] == ["1.000", "1.000-1.000", "3"]
+
+
+def test_dense_flow_is_never_ranked_against_sparse_lk(tmp_path):
+    result = run_tool(
+        tmp_path,
+        *three("p3_flow", "GPU", stage_ms, [1.0, 1.0, 1.0]),
+        *three("p3_flow", "PVA", stage_ms, [3.0, 3.0, 3.0]),
+        *three("p3_flow_dense", "OFA", stage_ms, [0.2, 0.2, 0.2]),
+    )
+    assert "fastest alone: p3_flow -> GPU" in result.stdout
+    assert "p3_flow -> OFA" not in result.stdout
+
+
+def test_dense_flow_row_and_ranking_line_say_it_is_a_different_algorithm(tmp_path):
+    result = run_tool(tmp_path, *three("p3_flow_dense", "OFA", stage_ms, [0.2, 0.2, 0.2]))
+    ofa_row = next(line for line in result.stdout.splitlines() if line.startswith("| p3_flow_dense"))
+    ranking = next(line for line in result.stdout.splitlines() if line.startswith("fastest alone"))
+    assert "different algorithm" in ofa_row
+    assert "different algorithm" in ranking
+
+
+def test_refused_dense_flow_engine_keeps_its_reason_and_the_different_algorithm_label(tmp_path):
+    rows = rows_for(
+        tmp_path,
+        block("p3_flow_dense", "OFA", 1, "NOT_RUN reason=backend not available\n"),
+    )
+    cells = rows[("p3_flow_dense", "OFA")]
+    assert cells[0] == "not run"
+    assert "backend not available" in cells[-1]
+    assert "different algorithm" in cells[-1]
+
+
+def test_sparse_lk_rows_carry_no_different_algorithm_label(tmp_path):
+    rows = rows_for(tmp_path, *three("p3_flow", "PVA", stage_ms, [3.0, 3.0, 3.0]))
+    assert "different algorithm" not in rows[("p3_flow", "PVA")][-1]

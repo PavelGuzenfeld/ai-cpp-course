@@ -2,8 +2,6 @@
 set -eu
 
 : "${WORK:?WORK must name a scratch directory}"
-: "${YOLO_ONNX:?YOLO_ONNX must name the YOLOv8 ONNX file}"
-: "${RESNET_ONNX:?RESNET_ONNX must name the ResNet50 ONNX file}"
 HERE=$(cd "$(dirname "$0")" && pwd)
 TRTEXEC=${TRTEXEC:-/usr/src/tensorrt/bin/trtexec}
 VPI_ROOT=${VPI_ROOT:-/opt/nvidia/vpi3}
@@ -12,6 +10,15 @@ ITERATIONS=${ITERATIONS:-500}
 MAX_LOAD=${MAX_LOAD:-1.0}
 QUIET_WAIT_S=${QUIET_WAIT_S:-900}
 LOG=${LOG:-$WORK/stage.log}
+STAGES=${STAGES:-all}
+
+selected() {
+    [ "$STAGES" = all ] && return 0
+    case " $STAGES " in
+        *" $1:$2 "*) return 0 ;;
+    esac
+    return 1
+}
 
 require_quiet() {
     local deadline=$((SECONDS + QUIET_WAIT_S)) load
@@ -40,6 +47,7 @@ build_probe() {
 emit() {
     local stage=$1 engine=$2 repeat=$3
     shift 3
+    selected "$stage" "$engine" || return 0
     printf '@@ stage=%s engine=%s repeat=%s\n' "$stage" "$engine" "$repeat" >>"$LOG"
     require_quiet
     if ! "$@" >"$WORK/last.out" 2>&1; then
@@ -55,6 +63,8 @@ engine_label() {
         cpu) echo CPU ;;
         cuda) echo GPU ;;
         vic) echo VIC ;;
+        pva) echo PVA ;;
+        ofa) echo OFA ;;
     esac
 }
 
@@ -76,9 +86,13 @@ require_quiet
 : >"$LOG"
 record_environment
 build_probe
-build_engine yolov8_gpu "$YOLO_ONNX"
-build_engine resnet50_gpu "$RESNET_ONNX" --shapes=data:1x3x224x224
-build_engine resnet50_dla "$RESNET_ONNX" --shapes=data:1x3x224x224 --useDLACore=0 --allowGPUFallback || true
+if [ "$STAGES" = all ]; then
+    : "${YOLO_ONNX:?YOLO_ONNX must name the YOLOv8 ONNX file}"
+    : "${RESNET_ONNX:?RESNET_ONNX must name the ResNet50 ONNX file}"
+    build_engine yolov8_gpu "$YOLO_ONNX"
+    build_engine resnet50_gpu "$RESNET_ONNX" --shapes=data:1x3x224x224
+    build_engine resnet50_dla "$RESNET_ONNX" --shapes=data:1x3x224x224 --useDLACore=0 --allowGPUFallback || true
+fi
 
 for repeat in $(seq 1 "$REPEATS"); do
     for backend in cpu cuda vic; do
@@ -87,7 +101,8 @@ for repeat in $(seq 1 "$REPEATS"); do
     emit yolov8 GPU "$repeat" trt_time yolov8_gpu
     emit resnet50 GPU "$repeat" trt_time resnet50_gpu
     emit resnet50 DLA "$repeat" trt_time resnet50_dla --useDLACore=0
-    for backend in cpu cuda; do
+    for backend in cpu cuda pva; do
         emit p3_flow "$(engine_label "$backend")" "$repeat" "$WORK/stage_probe" p3_flow "$backend"
     done
+    emit p3_flow_dense OFA "$repeat" "$WORK/stage_probe" p3_flow_dense ofa
 done
