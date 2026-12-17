@@ -216,6 +216,42 @@ class TestCoreToCore:
         assert {"P-core, P-core", "P-core, E-core", "E-core, E-core"} <= kinds
 
 
+class TestThreadToThreadHandoff:
+    @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
+    @pytest.mark.parametrize("wait", ["spin", "futex"])
+    def test_each_wait_mode_gives_rows_with_ordered_nonnegative_percentiles(self, wait):
+        result = lab("handoff", "--wait", wait, "--samples", "20", "--repeats", "1")
+        assert result.returncode == 0, result.stderr
+        rows = [row for row in table_rows(result.stdout) if row.startswith(f"| {wait},")]
+        assert rows
+        for row in rows:
+            p50, p99, worst = (float(v) for v in row.split("|")[-4:-1])
+            assert 0 <= p50 <= p99 <= worst
+
+    @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
+    def test_without_a_wait_option_both_modes_run_and_only_unpinned_rows_say_any(self):
+        result = lab("handoff", "--samples", "20", "--repeats", "1")
+        assert result.returncode == 0, result.stderr
+        rows = table_rows(result.stdout)
+        assert any(row.startswith("| spin,") for row in rows) and any(row.startswith("| futex,") for row in rows)
+        assert any(", unpinned," in row and "| any," in row for row in rows)
+        assert any(", pinned," in row and "| any," not in row for row in rows)
+
+    @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
+    def test_pinned_waiter_and_waker_are_on_different_cpus(self):
+        result = lab("handoff", "--samples", "20", "--repeats", "1")
+        pinned = [row for row in table_rows(result.stdout) if ", pinned," in row]
+        assert pinned
+        for row in pinned:
+            waiter, waker = (c.strip() for c in row.split("|")[2].split(","))
+            assert waiter != waker
+
+    def test_an_unknown_wait_mode_is_refused_naming_the_choices(self):
+        result = lab("handoff", "--wait", "sleep")
+        assert result.returncode != 0
+        assert "spin" in result.stderr and "futex" in result.stderr
+
+
 class TestEveryEcorePair:
     @pytest.mark.skipif(real_hybrid_topology() is None, reason="not a hybrid P/E part: no /sys/devices/cpu_atom")
     def test_all_e_pairs_measures_each_distinct_pair_of_allowed_e_cores_once(self):
