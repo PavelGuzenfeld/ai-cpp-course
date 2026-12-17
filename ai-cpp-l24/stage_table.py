@@ -8,6 +8,7 @@ import sys
 from collections import defaultdict
 
 UNSTABLE_SPREAD = 0.10
+DIFFERENT_ALGORITHM = {"p3_flow_dense": "dense flow, different algorithm from p3_flow"}
 HEADER = re.compile(r"^@@ stage=(\S+) engine=(\S+) repeat=(\d+)$")
 TRTEXEC_MEDIAN = re.compile(r"GPU Compute Time:.*\bmedian = ([0-9.]+) ms")
 PROBE_MEDIAN = re.compile(r"^STAGE_MS median=([0-9.]+)$")
@@ -55,15 +56,20 @@ def read_runs(paths):
     return medians, reasons
 
 
+def algorithm_note(stage):
+    return f" [{DIFFERENT_ALGORITHM[stage]}]" if stage in DIFFERENT_ALGORITHM else ""
+
+
 def row(stage, engine, values, reason):
+    note = algorithm_note(stage)
     if reason is not None:
-        return f"| {stage} | {engine} | not run | - | 0 | {reason} |"
+        return f"| {stage} | {engine} | not run | - | 0 | {reason}{note} |"
     median = statistics.median(values)
     spread = (max(values) - min(values)) / median
     status = "stable" if spread <= UNSTABLE_SPREAD else "unstable"
     return (
         f"| {stage} | {engine} | {median:.3f} | {min(values):.3f}-{max(values):.3f} "
-        f"| {len(values)} | {status} (spread {spread:.0%} of median) |"
+        f"| {len(values)} | {status} (spread {spread:.0%} of median){note} |"
     )
 
 
@@ -83,7 +89,10 @@ def render(medians, reasons):
     for (stage, engine), values in medians.items():
         lines.append(row(stage, engine, values, reasons.get((stage, engine))))
     lines.append("")
-    lines += [f"fastest alone: {s} -> {e}" for s, e in fastest_by_stage(medians).items()]
+    lines += [
+        f"fastest alone: {s} -> {e}{algorithm_note(s)}"
+        for s, e in fastest_by_stage(medians).items()
+    ]
     return "\n".join(lines)
 
 
