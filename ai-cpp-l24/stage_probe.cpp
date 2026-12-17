@@ -5,6 +5,7 @@
 #include <vpi/Stream.h>
 #include <vpi/algo/ConvertImageFormat.h>
 #include <vpi/algo/GaussianPyramid.h>
+#include <vpi/algo/OpticalFlowDense.h>
 #include <vpi/algo/OpticalFlowPyrLK.h>
 #include <vpi/algo/Rescale.h>
 
@@ -29,6 +30,7 @@ constexpr int kGridRows = 25;
 constexpr int kShiftPixels = 2;
 constexpr int kWarmup = 30;
 constexpr int kIterations = 300;
+constexpr int32_t kDenseGridSize = 4;
 
 void check(VPIStatus status, const char* what)
 {
@@ -45,6 +47,8 @@ uint64_t backend_flag(const std::string& name)
     if (name == "cpu") return VPI_BACKEND_CPU;
     if (name == "cuda") return VPI_BACKEND_CUDA;
     if (name == "vic") return VPI_BACKEND_VIC;
+    if (name == "pva") return VPI_BACKEND_PVA;
+    if (name == "ofa") return VPI_BACKEND_OFA;
     throw std::runtime_error("unknown backend " + name);
 }
 
@@ -173,22 +177,52 @@ double optical_flow(uint64_t backend)
     return result;
 }
 
+double optical_flow_dense(uint64_t backend)
+{
+    constexpr int kVectorColumns = (kSrcWidth + kDenseGridSize - 1) / kDenseGridSize;
+    constexpr int kVectorRows = (kSrcHeight + kDenseGridSize - 1) / kDenseGridSize;
+    const uint64_t image_backends = backend | VPI_BACKEND_CPU;
+    VPIStream stream = nullptr;
+    VPIImage previous = nullptr, current = nullptr, vectors = nullptr;
+    VPIPayload payload = nullptr;
+    const int32_t grid_size = kDenseGridSize;
+    check(vpiStreamCreate(backend, &stream), "stream");
+    check(vpiImageCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_NV12_ER_BL, image_backends, &previous), "previous");
+    check(vpiImageCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_NV12_ER_BL, image_backends, &current), "current");
+    check(vpiImageCreate(kVectorColumns, kVectorRows, VPI_IMAGE_FORMAT_2S16_BL, backend, &vectors), "vectors");
+    check(vpiCreateOpticalFlowDense(backend, kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_NV12_ER_BL,
+                                    &grid_size, 1, VPI_OPTICAL_FLOW_QUALITY_MEDIUM, &payload),
+          "payload");
+    const auto one_frame = [&] {
+        check(vpiSubmitOpticalFlowDense(stream, backend, payload, previous, current, vectors), "dense flow");
+        check(vpiStreamSync(stream), "sync");
+    };
+    const double result = median_ms(one_frame);
+    vpiPayloadDestroy(payload);
+    vpiImageDestroy(vectors);
+    vpiImageDestroy(current);
+    vpiImageDestroy(previous);
+    vpiStreamDestroy(stream);
+    return result;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
 {
     if (argc != 3) {
-        std::fprintf(stderr, "usage: stage_probe resize_cvt|p3_flow cpu|cuda|vic\n");
+        std::fprintf(stderr, "usage: stage_probe resize_cvt|p3_flow|p3_flow_dense cpu|cuda|vic|pva|ofa\n");
         return 2;
     }
     const std::string stage = argv[1];
     try {
         const uint64_t backend = backend_flag(argv[2]);
-        if (stage != "resize_cvt" && stage != "p3_flow") {
+        if (stage != "resize_cvt" && stage != "p3_flow" && stage != "p3_flow_dense") {
             throw std::runtime_error("unknown stage " + stage);
         }
-        const double ms = stage == "resize_cvt" ? resize_convert(backend)
-                                                : optical_flow(backend);
+        const double ms = stage == "resize_cvt"  ? resize_convert(backend)
+                          : stage == "p3_flow" ? optical_flow(backend)
+                                               : optical_flow_dense(backend);
         std::printf("STAGE_MS median=%.6f\n", ms);
     } catch (const std::exception& error) {
         std::string reason = error.what();
