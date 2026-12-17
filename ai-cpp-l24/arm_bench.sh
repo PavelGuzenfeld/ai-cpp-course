@@ -12,7 +12,10 @@ REPEATS=${REPEATS:-3}
 MAX_LOAD=${MAX_LOAD:-1.0}
 QUIET_WAIT_S=${QUIET_WAIT_S:-900}
 CLIP_URL=${CLIP_URL:-https://upload.wikimedia.org/wikipedia/commons/d/d2/DiagonalCrosswalkYongeDundas.webm}
-FFMPEG_IMAGE=${FFMPEG_IMAGE:-jrottenberg/ffmpeg:6.1-alpine}
+FFMPEG_IMAGE=${FFMPEG_IMAGE:-jrottenberg/ffmpeg@sha256:4641478865a2387bb1d180dd9263e7226dab887c0789e02fa077fe919ef543df}
+PROC_STAT=${PROC_STAT:-/proc/stat}
+CLK_TCK=${CLK_TCK:-$(getconf CLK_TCK)}
+WINDOW_WAIT_S=${WINDOW_WAIT_S:-300}
 CLIP=${CLIP:-$WORK/clip.mp4}
 LOG=${LOG:-$WORK/arm.log}
 
@@ -44,32 +47,66 @@ fetch_clip() {
 }
 
 busy_jiffies() {
-    awk '/^cpu / { print $2 + $3 + $4 + $7 + $8 + $9 }' /proc/stat
+    awk '/^cpu / { print $2 + $3 + $4 + $7 + $8 + $9 }' "$PROC_STAT"
 }
 
-cpu_cores() {
-    awk -v before="$1" -v after="$2" -v hz="$(getconf CLK_TCK)" -v s="$MEASURE_S" \
-        'BEGIN { printf "%.2f", (after - before) / hz / s }'
+wait_for_file() {
+    local file=$1 pid=$2 deadline=$((SECONDS + WINDOW_WAIT_S))
+    while [ ! -e "$file" ]; do
+        kill -0 "$pid" 2>/dev/null || return 1
+        [ "$SECONDS" -lt "$deadline" ] || return 1
+        sleep 0.05
+    done
+}
+
+mtime() {
+    stat -c %.9Y "$1"
+}
+
+not_run() {
+    printf '@@ arm=%s mode=%s repeat=%s measured_s=%s\nNOT_RUN reason=%s\n' \
+        "$ARM" "$MODE" "$1" "$MEASURE_S" "$2" >>"$LOG"
+}
+
+abandon() {
+    kill "$1" 2>/dev/null || true
+    wait "$1" 2>/dev/null || true
+    not_run "$2" "$3"
 }
 
 run_repeat() {
-    local repeat=$1 out=$WORK/arm.$1 before after
+    local repeat=$1 out=$WORK/arm.$1 before after elapsed
     mkdir -p "$out"
-    printf '@@ arm=%s mode=%s repeat=%s measured_s=%s\n' "$ARM" "$MODE" "$repeat" "$MEASURE_S" >>"$LOG"
     require_quiet
     "$ARMS_DIR/$ARM/run" "$MODE" "$CLIP" "$WARMUP_S" "$MEASURE_S" "$out" >"$out/arm.out" 2>&1 &
     local pid=$!
-    sleep "$WARMUP_S"
-    before=$(busy_jiffies)
-    sleep "$MEASURE_S"
-    after=$(busy_jiffies)
-    if wait "$pid"; then
-        cat "$out/arm.out" >>"$LOG"
-        printf 'cpu_cores=%s\n' "$(cpu_cores "$before" "$after")" >>"$LOG"
-    else
-        printf 'NOT_RUN reason=arm %s exited non-zero\n' "$ARM" >>"$LOG"
+    if ! wait_for_file "$out/window_start" "$pid"; then
+        abandon "$pid" "$repeat" "no window_start from arm $ARM within ${WINDOW_WAIT_S}s"
+        return 0
     fi
+    before=$(busy_jiffies)
+    if ! wait_for_file "$out/window_end" "$pid"; then
+        abandon "$pid" "$repeat" "no window_end from arm $ARM within ${WINDOW_WAIT_S}s"
+        return 0
+    fi
+    after=$(busy_jiffies)
+    if ! wait "$pid"; then
+        not_run "$repeat" "arm $ARM exited non-zero"
+        return 0
+    fi
+    elapsed=$(awk -v a="$(mtime "$out/window_start")" -v b="$(mtime "$out/window_end")" 'BEGIN { printf "%.2f", b - a }')
+    if ! awk -v s="$elapsed" 'BEGIN { exit !(s > 0) }'; then
+        not_run "$repeat" "arm $ARM window_end is not after window_start"
+        return 0
+    fi
+    {
+        printf '@@ arm=%s mode=%s repeat=%s measured_s=%s\n' "$ARM" "$MODE" "$repeat" "$elapsed"
+        cat "$out/arm.out"
+        awk -v before="$before" -v after="$after" -v hz="$CLK_TCK" -v s="$elapsed" \
+            'BEGIN { printf "cpu_cores=%.2f\n", (after - before) / hz / s }'
+    } >>"$LOG"
 }
+
 
 fetch_clip
 : >"$LOG"

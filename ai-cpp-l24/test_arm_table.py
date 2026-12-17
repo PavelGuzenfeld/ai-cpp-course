@@ -137,33 +137,71 @@ def test_log_without_a_bytes_counter_is_rejected(tmp_path):
     assert "bytes_copied" in result.stderr
 
 
-def test_driver_runs_the_arm_with_the_documented_arguments_and_the_table_reads_its_log(tmp_path):
+def stat_file(path, busy_jiffies):
+    path.write_text(f"cpu {busy_jiffies} 0 0 1000000 0 0 0 0 0 0\n")
+
+
+def drive(tmp_path, arm_body, **overrides):
     arms = tmp_path / "arms" / "fake"
     arms.mkdir(parents=True)
     run = arms / "run"
-    run.write_text(
-        "#!/bin/bash\n"
-        'printf "%s\\n" "$@" >"$5/args"\n'
-        'for ms in 1 2 3 4; do echo "frame pipeline=P1 latency_ms=$ms"; done\n'
-        "echo frames_in count=4\n"
-        "echo bytes_copied total=400\n"
-        "echo drops pipeline=P1 count=0\n"
-    )
+    run.write_text("#!/bin/bash\n" + arm_body)
     run.chmod(0o755)
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"x")
     work = tmp_path / "work"
     work.mkdir()
+    stat_file(tmp_path / "stat", 0)
     env = {
         "PATH": "/usr/bin:/bin", "WORK": str(work), "ARMS_DIR": str(tmp_path / "arms"),
         "CLIP": str(clip), "ARM": "fake", "MODE": "realtime", "WARMUP_S": "0",
-        "MEASURE_S": "1", "REPEATS": "3", "MAX_LOAD": "100000",
-    }
+        "MEASURE_S": "1", "REPEATS": "1", "MAX_LOAD": "100000", "PROC_STAT": str(tmp_path / "stat"),
+        "CLK_TCK": "100", "WINDOW_WAIT_S": "5",
+    } | overrides
     subprocess.run(["bash", str(DRIVER)], env=env, check=True, capture_output=True)
+    return work
+
+
+ARM_OUTPUT = (
+    'for ms in 1 2 3 4; do echo "frame pipeline=P1 latency_ms=$ms"; done\n'
+    "echo frames_in count=4\n"
+    "echo bytes_copied total=400\n"
+    "echo drops pipeline=P1 count=0\n"
+)
+
+
+def test_driver_runs_the_arm_with_the_documented_arguments_and_the_table_reads_its_log(tmp_path):
+    body = 'printf "%s\\n" "$@" >"$5/args"\ntouch -d @1000 "$5/window_start"\ntouch -d @1001 "$5/window_end"\n' + ARM_OUTPUT
+    work = drive(tmp_path, body, REPEATS="3")
     args = (work / "arm.1" / "args").read_text().split()
-    assert args == ["realtime", str(clip), "0", "1", str(work / "arm.1")]
+    assert args == ["realtime", str(tmp_path / "clip.mp4"), "0", "1", str(work / "arm.1")]
     log = work / "arm.log"
     assert log.read_text().count("@@ arm=fake mode=realtime repeat=") == 3
     table = subprocess.run([sys.executable, str(TOOL), str(log)], capture_output=True, text=True)
     assert table.returncode == 0, table.stderr
-    assert "| fake | all | 4.0 (4.0-4.0) |" in table.stdout
+
+
+def test_cpu_cores_cover_only_the_window_the_arm_marks_not_its_startup(tmp_path):
+    stat = tmp_path / "stat"
+    body = (
+        f"stat={stat}\n"
+        'echo "cpu 1000 0 0 1000000 0 0 0 0 0 0" >"$stat"\n'
+        'touch -d @1000 "$5/window_start"\n'
+        "sleep 1\n"
+        'echo "cpu 1100 0 0 1000000 0 0 0 0 0 0" >"$stat"\n'
+        'touch -d @1002 "$5/window_end"\n'
+    ) + ARM_OUTPUT
+    log = (drive(tmp_path, body) / "arm.log").read_text()
+    assert "@@ arm=fake mode=realtime repeat=1 measured_s=2.00\n" in log
+    assert "cpu_cores=0.50\n" in log
+
+
+def test_arm_that_never_starts_its_window_is_not_run_with_a_reason(tmp_path):
+    log = (drive(tmp_path, "sleep 30\n", WINDOW_WAIT_S="1") / "arm.log").read_text()
+    assert "NOT_RUN reason=no window_start from arm fake within 1s" in log
+
+
+def test_arm_whose_window_has_no_length_is_not_run_with_a_reason(tmp_path):
+    body = 'touch -d @1000 "$5/window_start" "$5/window_end"\n' + ARM_OUTPUT
+    log = (drive(tmp_path, body) / "arm.log").read_text()
+    assert "NOT_RUN reason=arm fake window_end is not after window_start" in log

@@ -94,8 +94,9 @@ python3 stage_table.py "$WORK/stage.log"
 ## Arm benchmark driver
 
 `arm_bench.sh` runs one arm in one mode: load below 1.0 before every run (it waits, then refuses),
-10 s warm-up, 60 s measured, 3 repeats. CPU cores come from `/proc/stat` over the measured window,
-as busy jiffies (all but idle and iowait) over the window length; no sudo.
+10 s warm-up, 60 s measured, 3 repeats. CPU cores come from `/proc/stat` between the arm's `window_start` and `window_end`, as busy jiffies
+(all but idle and iowait) over the window length; no sudo. The figure is system-wide busy time, not
+the arm's own, so the board must be idle apart from the arm.
 
 ```bash
 ARM=a MODE=capacity ./arm_bench.sh
@@ -113,9 +114,12 @@ count next to p50 and p99. A capacity log with drops is rejected.
   on Wikimedia Commons, a Toronto street crossing with people and cars.
 - Licence: CC0 1.0, stated on the file page.
 - The source is 1080p at 23.976 fps VP9, 57 s. The driver transcodes it in a docker container
-  (`jrottenberg/ffmpeg:6.1-alpine`) to 1080p30 H.264 and loops it to 75 s, so the 70 s window fits.
+  (`jrottenberg/ffmpeg`, pinned by digest in `FFMPEG_IMAGE`) to 1080p30 H.264 and loops it to 75 s, so the 70 s window fits.
   The transcode duplicates frames to reach 30 fps.
 - It is fetched into the scratch directory and never committed. Set `CLIP` to use another file.
+- The ffmpeg image is a single linux/amd64 manifest with no linux/arm64 variant. On the board, transcode
+  off-board with the same command and pass the result in with `CLIP`; the driver skips the fetch when `CLIP` exists.
+  Running the driver on the AGX itself is not verified.
 
 ### Arm interface
 
@@ -130,6 +134,10 @@ run MODE CLIP WARMUP_S MEASURE_S OUT_DIR
   Real-time: the source is paced at 30 fps, queues drop the oldest frame, drops are counted.
 - `CLIP`: path to the 1080p30 H.264 file.
 - `WARMUP_S`, `MEASURE_S`: seconds. The arm runs both and exits; it records only the measured window.
+  It creates `OUT_DIR/window_start` when the window begins and `OUT_DIR/window_end` when it ends, after
+  any engine loading and warm-up. The driver samples CPU at those two files, takes the window length from
+  their modification times, and marks the repeat not run if a file does not appear within `WINDOW_WAIT_S`
+  (default 300 s) or the arm exits first.
 - `OUT_DIR`: empty directory the arm may use for its own files.
 
 It prints these lines to stdout, in any order. Other lines are ignored. A non-zero exit marks the
@@ -148,5 +156,5 @@ drops pipeline=<P1|P2|P3> count=<int>
 - `bytes_copied`: bytes moved by counted copies in the window, from a counter in the code.
 - `drops`: one line per pipeline, 0 in capacity mode.
 
-The driver wraps each repeat in the log as `@@ arm=<name> mode=<mode> repeat=<n> measured_s=<s>`,
-appends the arm output and `cpu_cores=<float>`.
+The driver wraps each repeat in the log as `@@ arm=<name> mode=<mode> repeat=<n> measured_s=<s>`
+(the real window length, not `MEASURE_S`), appends the arm output and `cpu_cores=<float>`.
