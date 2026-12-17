@@ -1,12 +1,16 @@
 """Lesson 22 lab: pin, inspect, schedule and measure. Run with no arguments for help."""
 
 import argparse
+import collections
+import contextlib
 import itertools
 import math
 import os
+import pathlib
 import platform
 import resource
 import sys
+import threading
 
 from cpu_topology import core_label, core_types, power_state, thread_siblings
 
@@ -165,7 +169,78 @@ def print_queue_waits(queue_waits):
     print_table(["config", "late samples", "run-queue wait share"], rows)
 
 
+PROC = pathlib.Path("/proc")
+STAT_FIELDS_AFTER_COMM_BEFORE_PROCESSOR = 36
+RUNNABLE = "R"
+
+
+def runnable_comms_on(cpu, own_pid):
+    seen = set()
+    for process in PROC.iterdir():
+        if not process.name.isdigit() or int(process.name) == own_pid:
+            continue
+        try:
+            threads = list((process / "task").iterdir())
+        except OSError:
+            continue
+        for thread in threads:
+            try:
+                stat = (thread / "stat").read_text()
+            except OSError:
+                continue
+            comm, _, rest = stat[stat.index("(") + 1:].rpartition(")")
+            fields = rest.split()
+            if fields[0] == RUNNABLE and int(fields[STAT_FIELDS_AFTER_COMM_BEFORE_PROCESSOR]) == cpu:
+                seen.add(comm)
+    return seen
+
+
+class HolderSampler:
+    """Polls /proc for other processes' threads runnable on `cpu`. A poll takes milliseconds, so it misses short holders."""
+
+    def __init__(self, cpu, sampler_cpu):
+        self.cpu = cpu
+        self.sampler_cpu = sampler_cpu
+        self.polls = 0
+        self.seen = collections.Counter()
+
+    def run(self):
+        os.sched_setaffinity(0, {self.sampler_cpu})
+        while True:
+            self.seen.update(runnable_comms_on(self.cpu, os.getpid()))
+            self.polls += 1
+            if self.stop.is_set():
+                return
+
+    def __enter__(self):
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.run)
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self.stop.set()
+        self.thread.join()
+
+
+def pick_sampler_cpu(cpu, busy_cpu):
+    avoid = {cpu, busy_cpu, *thread_siblings(cpu)}
+    candidates = [c for c in sorted(os.sched_getaffinity(0)) if c not in avoid]
+    if not candidates:
+        fail("--holders needs a second cpu, away from the timed cpu's core, in this process's affinity mask")
+    return candidates[-1]
+
+
+def print_holders(sampler):
+    print()
+    print(f"tasks seen runnable on cpu {sampler.cpu} while the idle SCHED_OTHER timed thread ran, polled from cpu "
+          f"{sampler.sampler_cpu} ({sampler.polls} polls, other processes only; a task seen is not proof it caused a late sample):")
+    print_table(["task", "polls seen"], [[name, str(n)] for name, n in sampler.seen.most_common()])
+
+
 def cmd_wakeup(args):
+    if args.holders and args.unpinned:
+        fail("--holders watches the timed thread's cpu: it cannot be combined with --unpinned")
     types = core_types()
     cpu = sn.UNPINNED if args.unpinned else args.cpu if args.cpu is not None else default_cpu(types, "P")
     cpu_text = "any" if args.unpinned else str(cpu)
@@ -188,6 +263,7 @@ def cmd_wakeup(args):
     suffix += ", unpinned" if args.unpinned else ""
     busy_cpu = args.busy_cpu if args.busy_cpu is not None else sn.UNPINNED
     memory_modes = [("", False), (", mlockall", True)] if args.mlockall else [("", False)]
+    sampler = HolderSampler(cpu, pick_sampler_cpu(cpu, args.busy_cpu)) if args.holders else None
     slacks = set()
     queue_waits = {}
     results = {}
@@ -198,8 +274,10 @@ def cmd_wakeup(args):
                 mlock_or_fail()
             for label, priority, hogs in configs:
                 label += mode + suffix
-                err, lateness, slack, queue_wait = sn.wakeup_lateness_ns(cpu, args.period_us * 1000, args.samples, priority, hogs,
-                                                                         args.timerslack_ns, busy_cpu)
+                watched = sampler if sampler and priority == sn.NOT_FIFO and hogs == 0 else contextlib.nullcontext()
+                with watched:
+                    err, lateness, slack, queue_wait = sn.wakeup_lateness_ns(cpu, args.period_us * 1000, args.samples, priority,
+                                                                             hogs, args.timerslack_ns, busy_cpu)
                 if err:
                     fail(f"{label} on cpu {cpu} failed: {os.strerror(err)}")
                 if priority == sn.NOT_FIFO:
@@ -214,6 +292,8 @@ def cmd_wakeup(args):
     print_table(["config", "cpu", "core type", "repeat", "p50 µs", "p99 µs", "max µs"], rows)
     print_summary(results)
     print_queue_waits(queue_waits)
+    if sampler:
+        print_holders(sampler)
     print("timer slack " + " and ".join(f"{s} ns" for s in sorted(slacks)) + " in the SCHED_OTHER timed thread (real-time threads get none)")
 
 
@@ -391,6 +471,7 @@ def main():
     wakeup.add_argument("--timerslack-ns", type=int, default=0, help="PR_SET_TIMERSLACK for the timed thread; 0 keeps the default")
     wakeup.add_argument("--busy-cpu", type=int, help="one more SCHED_OTHER hog on this cpu, e.g. the timed cpu's HT sibling")
     wakeup.add_argument("--unpinned", action="store_true", help="leave the timed thread on any cpu; idle rows only")
+    wakeup.add_argument("--holders", action="store_true", help="poll /proc from another cpu for tasks runnable on the timed cpu during the idle SCHED_OTHER row")
     wakeup.add_argument("--mlockall", action="store_true", help="add a row group measured under mlockall(MCL_CURRENT | MCL_FUTURE)")
     wakeup.set_defaults(run=cmd_wakeup)
     switch = sub.add_parser("switch", help="context-switch latency: two threads on one cpu over a pipe and a futex")
