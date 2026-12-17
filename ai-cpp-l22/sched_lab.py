@@ -1,6 +1,7 @@
 """Lesson 22 lab: pin, inspect, schedule and measure. Run with no arguments for help."""
 
 import argparse
+import itertools
 import math
 import os
 import platform
@@ -145,24 +146,50 @@ def cmd_cores(args):
     print_summary(results)
 
 
+LATE_FRACTION_OF_PERIOD = 0.5
+
+
+def note_late_samples(tally, lateness_ns, queue_wait_ns, period_ns):
+    late = [(l, w) for l, w in zip(lateness_ns, queue_wait_ns) if l >= LATE_FRACTION_OF_PERIOD * period_ns]
+    tally[0] += len(late)
+    tally[1] += len(lateness_ns)
+    tally[2] += sum(l for l, _ in late)
+    tally[3] += sum(min(w, l) for l, w in late)
+
+
+def print_queue_waits(queue_waits):
+    print()
+    print(f"samples at least {LATE_FRACTION_OF_PERIOD:.0%} of a period late, and how much of their lateness was run-queue wait:")
+    rows = [[label, f"{late} of {total}", f"{wait / lateness:.0%}" if lateness else "n/a"]
+            for label, (late, total, lateness, wait) in queue_waits.items()]
+    print_table(["config", "late samples", "run-queue wait share"], rows)
+
+
 def cmd_wakeup(args):
     types = core_types()
-    cpu = args.cpu if args.cpu is not None else default_cpu(types, "P")
+    cpu = sn.UNPINNED if args.unpinned else args.cpu if args.cpu is not None else default_cpu(types, "P")
+    cpu_text = "any" if args.unpinned else str(cpu)
+    type_text = "unpinned" if args.unpinned else core_label(cpu, types)
     print_context()
-    print(f"timed thread and {args.hogs} busy SCHED_OTHER hog thread(s) all pinned to cpu {cpu} "
-          f"({core_label(cpu, types)}); period {args.period_us} µs, {args.samples} samples per repeat")
+    placement = "unpinned" if args.unpinned else f"and {args.hogs} busy SCHED_OTHER hog thread(s) all pinned to cpu {cpu} ({type_text})"
+    print(f"timed thread {placement}; period {args.period_us} µs, {args.samples} samples per repeat")
     load = f"{args.hogs} hog" + ("s" if args.hogs != 1 else "")
-    configs = [("SCHED_OTHER, idle", sn.NOT_FIFO, 0), (f"SCHED_OTHER, {load}", sn.NOT_FIFO, args.hogs)]
+    configs = [("SCHED_OTHER, idle", sn.NOT_FIFO, 0)]
+    if not args.unpinned:
+        configs.append((f"SCHED_OTHER, {load}", sn.NOT_FIFO, args.hogs))
     err, _, _ = sn.fifo_thread(args.fifo_priority)
     if err:
         print(f"real-time rows skipped: {os.strerror(err)} (needs CAP_SYS_NICE)", file=sys.stderr)
     else:
-        configs += [(f"SCHED_FIFO {args.fifo_priority}, idle", args.fifo_priority, 0),
-                    (f"SCHED_FIFO {args.fifo_priority}, {load}", args.fifo_priority, args.hogs)]
+        configs.append((f"SCHED_FIFO {args.fifo_priority}, idle", args.fifo_priority, 0))
+        if not args.unpinned:
+            configs.append((f"SCHED_FIFO {args.fifo_priority}, {load}", args.fifo_priority, args.hogs))
     suffix = f", busy cpu {args.busy_cpu}" if args.busy_cpu is not None else ""
+    suffix += ", unpinned" if args.unpinned else ""
     busy_cpu = args.busy_cpu if args.busy_cpu is not None else sn.UNPINNED
     memory_modes = [("", False), (", mlockall", True)] if args.mlockall else [("", False)]
     slacks = set()
+    queue_waits = {}
     results = {}
     rows = []
     for repeat in range(1, args.repeats + 1):
@@ -171,20 +198,22 @@ def cmd_wakeup(args):
                 mlock_or_fail()
             for label, priority, hogs in configs:
                 label += mode + suffix
-                err, lateness, slack = sn.wakeup_lateness_ns(cpu, args.period_us * 1000, args.samples, priority, hogs,
-                                                             args.timerslack_ns, busy_cpu)
+                err, lateness, slack, queue_wait = sn.wakeup_lateness_ns(cpu, args.period_us * 1000, args.samples, priority, hogs,
+                                                                         args.timerslack_ns, busy_cpu)
                 if err:
                     fail(f"{label} on cpu {cpu} failed: {os.strerror(err)}")
                 if priority == sn.NOT_FIFO:
                     slacks.add(slack)
                 stats = p50_p99_max_us(lateness)
-                results.setdefault(label, (str(cpu), core_label(cpu, types), []))[2].append(stats)
-                rows.append([label, str(cpu), core_label(cpu, types), str(repeat)] + [f"{v:.1f}" for v in stats])
+                results.setdefault(label, (cpu_text, type_text, []))[2].append(stats)
+                note_late_samples(queue_waits.setdefault(label, [0, 0, 0.0, 0.0]), lateness, queue_wait, args.period_us * 1000)
+                rows.append([label, cpu_text, type_text, str(repeat)] + [f"{v:.1f}" for v in stats])
             if locked:
                 sn.unlock_all_memory()
     print("wake-up lateness, µs past the absolute deadline:")
     print_table(["config", "cpu", "core type", "repeat", "p50 µs", "p99 µs", "max µs"], rows)
     print_summary(results)
+    print_queue_waits(queue_waits)
     print("timer slack " + " and ".join(f"{s} ns" for s in sorted(slacks)) + " in the SCHED_OTHER timed thread (real-time threads get none)")
 
 
@@ -223,7 +252,7 @@ def cmd_switch(args):
     print_summary(results)
 
 
-def core_pairs(types):
+def core_pairs(types, all_e_pairs=False):
     allowed = sorted(os.sched_getaffinity(0))
     first_p = default_cpu(types, "P")
     sibling = [c for c in thread_siblings(first_p) if c in allowed]
@@ -238,14 +267,16 @@ def core_pairs(types):
         e_first = default_cpu(types, "E")
         if e_cpus:
             pairs.append(("P-E", first_p, e_first))
-        if len(e_cpus) > 1:
+        if all_e_pairs:
+            pairs += [(f"E-E {a},{b}", a, b) for a, b in itertools.combinations(e_cpus, 2)]
+        elif len(e_cpus) > 1:
             pairs.append(("E-E", e_first, next(c for c in e_cpus if c > e_first) if e_first != e_cpus[-1] else e_cpus[0]))
     return pairs
 
 
 def cmd_core2core(args):
     types = core_types()
-    pairs = core_pairs(types)
+    pairs = core_pairs(types, args.all_e_pairs)
     if not pairs:
         fail("need two cpus in this process's affinity mask")
     print_context()
@@ -300,6 +331,7 @@ def main():
     wakeup.add_argument("--fifo-priority", type=int, default=80)
     wakeup.add_argument("--timerslack-ns", type=int, default=0, help="PR_SET_TIMERSLACK for the timed thread; 0 keeps the default")
     wakeup.add_argument("--busy-cpu", type=int, help="one more SCHED_OTHER hog on this cpu, e.g. the timed cpu's HT sibling")
+    wakeup.add_argument("--unpinned", action="store_true", help="leave the timed thread on any cpu; idle rows only")
     wakeup.add_argument("--mlockall", action="store_true", help="add a row group measured under mlockall(MCL_CURRENT | MCL_FUTURE)")
     wakeup.set_defaults(run=cmd_wakeup)
     switch = sub.add_parser("switch", help="context-switch latency: two threads on one cpu over a pipe and a futex")
@@ -311,6 +343,7 @@ def main():
     core2core.add_argument("--batches", type=int, default=200)
     core2core.add_argument("--round-trips", type=int, default=1000)
     core2core.add_argument("--repeats", type=int, default=3)
+    core2core.add_argument("--all-e-pairs", action="store_true", help="every distinct pair of E-cores instead of one")
     core2core.set_defaults(run=cmd_core2core)
     args = parser.parse_args()
     args.run(args)

@@ -340,21 +340,79 @@ What the data supports:
   on the P-core. The two E-core runs disagree with each other by more than
   they disagree with the P-core, so three repeats cannot rank P against E.
 
-What it rejects: timer slack as the cause (above). It also weakens "desktop
-tasks holding cpu 6 for a slice". The two-hog rows share cpu 6 with the same
-desktop and have no tail, and the busy-sibling rows leave cpu 6 open to the
-desktop just the same and have none either.
+What the first set of follow-up runs rejects: timer slack as the cause
+(above). What it left open is settled further down, in the next subsection.
 
-What it does not settle: why a busy sibling helps. The fit is the core's idle
-state, since the `SCHED_FIFO` idle wake-up also drops from 4-14 to under 2 µs with
-the sibling busy. The kernel's `cpuidle` counters for cpu 6 (read from
-`/sys/devices/system/cpu/cpu6/cpuidle`, read-only) did not confirm it:
-C8 entries over the run were 113 in one busy-sibling run and 979 in the next,
-against 668 to 1280 in runs without one. We cannot change idle states or the
-tick from a container, so a deep-idle cause, a tick or timer-programming cause
-and a scheduler cause are all still open. Isolating it needs a host where
-`intel_idle.max_cstate`, `nohz` or `idle=poll` may be set. That is a Part 4
-kind of change and was not made.
+#### One variable at a time, interleaved
+
+`wakeup` gained `--unpinned` (the timed thread may run on any cpu; idle rows
+only) and now counts, among the samples at least half a period (0.5 ms) late,
+how much of their lateness the thread spent runnable and waiting on a run queue
+(`/proc/thread-self/schedstat`, second field, read after every wake-up). Seven
+conditions, three rounds in the order below, each round three repeats of 2000
+samples, so nine repeats per condition. Idle `SCHED_OTHER` rows only, ranges
+are min-max over the nine. The 1-minute load average was 0.7-1.0 at the start
+of each run and 1.1-1.6 five minutes in; our own spinning threads raise it.
+
+| Condition | p50 µs | p99 µs | max µs |
+|---|---|---|---|
+| pinned cpu 6, P-core (baseline) | 55.5-66.0 | 208.6-2061.7 | 748.2-3300.2 |
+| not pinned | 55.9-209.3 | 77.1-274.8 | 192.4-438.3 |
+| pinned cpu 16, E-core | 68.9-212.8 | 86.5-1581.3 | 551.3-3840.1 |
+| pinned cpu 6, cpu 7 (HT sibling) spinning | 21.9-52.2 | 52.5-58.5 | 71.5-2024.2 |
+| pinned cpu 6, cpu 8 (other P-core) spinning | 51.6-162.3 | 56.4-883.0 | 165.9-3275.5 |
+| pinned cpu 6, timer slack 1 ns | 14.9-15.7 | 31.1-1286.1 | 225.3-3491.4 |
+| pinned cpu 6, period 10 ms, 500 samples | 81.7-202.7 | 220.8-2003.5 | 232.8-3556.8 |
+
+| Condition | Late samples, rounds 1, 2, 3 (of 6000 each) | Run-queue wait in them |
+|---|---|---|
+| pinned cpu 6 | 121, 222, 23 | 62-69% |
+| not pinned | 0, 0, 0 | n/a |
+| pinned cpu 16 | 134, 13, 6 | 61-92% |
+| cpu 7 spinning | 2, 3, 0 | 70-90% |
+| cpu 8 spinning | 72, 9, 5 | 53-72% |
+| timer slack 1 ns | 105, 5, 8 | 53-76% |
+
+`SCHED_FIFO 80` on the idle cpu had no late sample in any of the rounds, pinned
+or not.
+
+What it shows:
+
+- **Pinning the timed thread to one cpu moved the tail.** Unpinned, the p99
+  stayed at 77-275 µs and the max at 192-438 µs in all nine repeats, and no
+  sample in 18000 was half a period late. Pinned to cpu 6, the same thread
+  had late samples in each round. In every round the unpinned p99 is below
+  the pinned one.
+- **Those late samples are mostly run-queue wait.** In the pinned rows 53-92% of
+  the lateness in them is time the timed thread was runnable and not running.
+  Something else held cpu 6 and the pinned thread could not go anywhere else.
+  The unpinned thread can be moved to an idle cpu.
+- **It drifts with time.** The baseline p99 was 0.26-1.8 ms in round 1, 1.6-2.1 ms
+  in round 2 and 0.21-0.29 ms in round 3, with nothing of ours changed. A
+  single run, or three repeats, cannot rank two conditions that differ by
+  less than that. The unpinned result is clear because it is zero in every
+  round; the E-core and cpu 8 rows overlap the baseline and rank nothing.
+- **Ruled out:** timer slack (median down from about 60 to 15 µs, the p99 range
+  unchanged), a busy other core (cpu 8, p99 up to 0.88 ms), the period length
+  (10 ms sleeps still gave 0.22-2.0 ms), the core type (the E-core range
+  overlaps the baseline) and `SCHED_FIFO` policy as a hardware effect (the
+  same idle cpu with `SCHED_FIFO` has no tail).
+- **A busy HT sibling again removed the p99** (52-59 µs in all nine repeats;
+  one repeat still had a 2 ms max). That fits the same cause: with cpu 7 busy,
+  the scheduler has less reason to put other work on cpu 6's core. We did not
+  measure which tasks ran on cpu 6, so that is a reading, not a result.
+
+What it does not settle: which task held cpu 6, and why it held it for 0.5-3 ms.
+The remaining 8-47% of the late samples' lateness is not run-queue wait
+(interrupts, timer programming, or idle exit). The `cpuidle` counters of cpu 6
+cover whole runs of four configurations, not one row, so they cannot tell
+deep-idle exit from the rest. We cannot change idle states, the tick, or the
+governor from a container, so a deep-idle cause is not excluded for those
+remaining samples. Isolating further needs a host where `isolcpus`, `nohz` or
+`idle=poll` may be set. That is a Part 4 kind of change and was not made.
+Spin against futex waiting was not measured here: `wakeup` times a timer
+wake-up, not a thread-to-thread wake. `SCHED_FIFO` on an unpinned thread was
+not measured either.
 
 ### Context-switch latency
 
@@ -400,12 +458,24 @@ $ python3 sched_lab.py core2core
 | P-P, HT siblings (same core) | 6, 7 | 21.9-23.6 | 20.5-23.5 | 26.9-37.0 |
 | P-P, different cores | 6, 5 | 35.5-37.5 | 34.6-37.5 | 46.3-50.5 |
 | P-E | 6, 16 | 37.4-38.8 | 37.3-37.4 | 47.4-49.8 |
-| E-E | 16, 17 | 64.3-67.8 | 63.3 | 74.2-83.6 |
+| E-E, cpus 12-15 with each other (same L2) | 6 pairs | 62.0-70.4 | 62.7-67.3 | 70.5-96.5 |
+| E-E, cpus 16-19 with each other (same L2) | 6 pairs | 61.6-71.0 | 62.7-66.9 | 69.9-150.0 |
+| E-E, one of 12-15 with one of 16-19 | 16 pairs | 36.7-44.0 | 36.7-40.9 | 43.9-65.1 |
+
+The E-E rows come from `core2core --all-e-pairs`: all 28 distinct pairs of the
+eight E-cores, five repeats, run three times (fifteen repeats per pair).
+Ranges are min-max over all fifteen and over the pairs in the group; the
+max column is the largest batch seen (254.9 ns once, in the 12-15 group). The
+cpus 12-15 share one L2 and so do 16-19 (`cache/index2/shared_cpu_list`).
+Two E-cores that share an L2 cost about 1.8× the different-P-cores pair; two
+E-cores in different L2 groups cost about as much as a P-core and an E-core.
+Inside a group the six pairs do not differ from each other by more than the
+repeat-to-repeat spread. The earlier single pair, 16 and 17, is a same-L2 pair
+and agrees. Not measured: why the same-L2 pair is the slower one.
 
 Siblings share the L1, so they are the closest pair. Two P-cores or a P-core
-and an E-core cost about 1.6-1.7× that. Two E-cores cost the most, about 1.8×
-the different-P-cores pair. We measured one E-E pair, cpus 16 and 17; other
-pairs may differ, and we did not check which share an L2.
+and an E-core cost about 1.6-1.7× that. Two E-cores in the same L2 group cost
+the most, about 1.8× the different-P-cores pair.
 
 ## Part 4: Isolation — not measured here
 
@@ -475,9 +545,9 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
   smaller than a Python process. It changed no wake-up number here: the probe
   loop touches no new page
 - A context switch costs about 0.8-1.6 µs on a P-core and 1.5-2.7 µs on an E-core;
-  a cache line between two cores 22-67 ns, closest between HT siblings
-- The idle `SCHED_OTHER` p99 tail (about 1.4-2.7 ms) is not timer slack and goes away
-  when the HT sibling is busy. The cause was not isolated
+  a cache line between two cores 22-71 ns, closest between HT siblings
+- The idle `SCHED_OTHER` p99 tail (up to 2 ms) is not timer slack. It goes away when
+  the thread is not pinned or the HT sibling is busy: mostly run-queue wait on the pinned cpu
 - `isolcpus`, `nohz_full`, cpusets and `PREEMPT_RT` remove what `SCHED_FIFO`
   cannot. They need kernel or host changes, so measure them where you may
   make those

@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <ctime>
 #include <functional>
 #include <string>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include <immintrin.h>
+#include <fcntl.h>
 #include <linux/futex.h>
 #include <pthread.h>
 #include <sched.h>
@@ -165,11 +167,31 @@ namespace
         asm volatile("" : : "r"(spin) : "memory");
     }
 
-    std::tuple<int, std::vector<double>, int> wakeup_lateness_ns(int cpu, std::int64_t period_ns, std::size_t samples,
-                                                                  int fifo_priority, int hogs, int timer_slack_ns,
-                                                                  int busy_cpu)
+    std::int64_t run_queue_wait_ns(int schedstat_fd)
     {
-        require_cpu_in_set_range(cpu);
+        char text[96] = {};
+        if (pread(schedstat_fd, text, sizeof(text) - 1, 0) <= 0)
+        {
+            return 0;
+        }
+        unsigned long long on_cpu = 0;
+        unsigned long long waiting = 0;
+        sscanf(text, "%llu %llu", &on_cpu, &waiting);
+        return static_cast<std::int64_t>(waiting);
+    }
+
+    std::tuple<int, std::vector<double>, int, std::vector<double>> wakeup_lateness_ns(
+        int cpu, std::int64_t period_ns, std::size_t samples, int fifo_priority, int hogs, int timer_slack_ns,
+        int busy_cpu)
+    {
+        if (cpu == UNPINNED && hogs > 0)
+        {
+            throw nb::value_error("hogs need a cpu to pin to");
+        }
+        if (cpu != UNPINNED)
+        {
+            require_cpu_in_set_range(cpu);
+        }
         if (busy_cpu != UNPINNED)
         {
             require_cpu_in_set_range(busy_cpu);
@@ -187,11 +209,13 @@ namespace
         int err = 0;
         int slack_ns = 0;
         std::vector<double> lateness;
+        std::vector<double> queue_wait;
         lateness.reserve(samples);
+        queue_wait.reserve(samples);
         std::thread sleeper(
             [&]
             {
-                if ((err = pin(pthread_self(), cpu)) != 0)
+                if (cpu != UNPINNED && (err = pin(pthread_self(), cpu)) != 0)
                 {
                     return;
                 }
@@ -204,6 +228,8 @@ namespace
                 timespec now{};
                 clock_gettime(CLOCK_MONOTONIC, &now);
                 std::int64_t deadline = to_ns(now);
+                int const schedstat_fd = open("/proc/thread-self/schedstat", O_RDONLY);
+                std::int64_t waited_before = run_queue_wait_ns(schedstat_fd);
                 for (std::size_t s = 0; s < samples; ++s)
                 {
                     deadline += period_ns;
@@ -211,7 +237,11 @@ namespace
                     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &wake_at, nullptr);
                     clock_gettime(CLOCK_MONOTONIC, &now);
                     lateness.push_back(static_cast<double>(to_ns(now) - deadline));
+                    std::int64_t const waited = run_queue_wait_ns(schedstat_fd);
+                    queue_wait.push_back(static_cast<double>(waited - waited_before));
+                    waited_before = waited;
                 }
+                close(schedstat_fd);
             });
         sleeper.join();
         stop = true;
@@ -219,7 +249,7 @@ namespace
         {
             t.join();
         }
-        return {err, std::move(lateness), slack_ns};
+        return {err, std::move(lateness), slack_ns, std::move(queue_wait)};
     }
 
     constexpr std::uint32_t PING_TURN = 0;
@@ -407,7 +437,8 @@ NB_MODULE(sched_native, m)
           nb::arg("fifo_priority"), nb::arg("hogs"), nb::arg("timer_slack_ns"),
           nb::arg("busy_cpu"), nb::call_guard<nb::gil_scoped_release>(),
           "Periodic absolute-deadline sleep on one cpu, SCHED_OTHER hogs pinned there, one more hog on busy_cpu; "
-          "timer_slack_ns 0 keeps the default; return (errno, ns late, slack the thread held).");
+          "timer_slack_ns 0 keeps the default; cpu -1 leaves the timed thread unpinned; "
+          "return (errno, ns late, slack the thread held, ns waiting on a run queue per sample).");
     m.def("switch_rtt_ns", &switch_rtt_ns, nb::arg("kind"), nb::arg("cpu"), nb::arg("samples"),
           nb::call_guard<nb::gil_scoped_release>(),
           "Ping-pong between two threads pinned to one cpu over a 'pipe' or 'futex'; return (errno, round-trip ns).");
