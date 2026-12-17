@@ -115,6 +115,42 @@ JP6.2 / R36.4.3, power mode 40W with the CPU clock capped at 1.50 GHz,
 median of 3 runs of `cache_explorer.py`'s benchmark call, in the course's
 Jetson image (g++ 14.3, CUDA 12.6, Python 3.10.12).
 
+The same benchmark on an Orin AGX (Cortex-A78AE, 12 cores, JetPack 6.2, MAXN),
+which this repo measured:
+
+| Array size | AGX seq | AGX rand |
+|---|---|---|
+| 4 KB | 2.58 | 2.20 |
+| 32 KB | 2.56 | 2.06 |
+| 64 KB | 2.56 | 2.08 |
+| 128 KB | 2.57 | 7.69 |
+| 1 MB | 2.58 | 10.81 |
+| 4 MB | 2.59 | 23.25 |
+| 8 MB | 2.58 | 145.99 |
+| 64 MB | 2.58 | 223.10 |
+| 256 MB | 2.57 | 241.07 |
+
+ns per access, median of 5 runs of `run_cache_benchmark(iterations=5)`, pinned
+to one core with `taskset -c 0`. Built with g++ 11.4 (`-O3 -march=native
+-funroll-loops -ffast-math -std=c++2b`, the flags in `CMakeLists.txt` minus
+`-flto`), compiled directly with nanobind 3.1.0 instead of through CMake, Python
+3.10. Load average was 0.28 before and 0.57 after. Min to max across the 5 runs:
+random 128 KB 6.61 to 10.34, 1 MB 8.62 to 12.48, 4 MB 22.20 to 34.23, 8 MB
+139.99 to 149.61; sequential stayed within 2.55 to 2.73 everywhere. The
+sequential column is g++ 11.4 here, so do not compare it with the g++ 16 x86-64
+column above.
+
+Cache sizes read from the board with `lscpu` and
+`/sys/devices/system/cpu/cpu0/cache/index*`: L1d 64 KB per core, L2 256 KB per
+core, L3 2 MB shared by cores 0 to 3 (three L3 instances, 6 MB in total). The
+random cliff sits between 64 KB (2.08) and 128 KB (7.69), which matches the
+64 KB L1d. Sequential is flat at 2.56 to 2.59 ns from 4 KB to 256 MB, so the
+warning below applies to this board too.
+
+For comparison, reported on an Orin NX 16GB, JetPack 6.2; not measured in this
+repo: random 3.08 ns at 64 KB, 10.89 at 128 KB, 140.07 at 8 MB, 214.42 at
+256 MB, sequential 3.35 flat.
+
 Pin the run. The i7-12700H is a hybrid part and the numbers differ between its
 two core types: on an E-core (`taskset -c 12`) the 4 KB row is 0.35 sequential
 and 0.92 random, and 256 MB is 0.39 and 124.17. Do not read the sequential gap
@@ -456,6 +492,46 @@ python3 ai-cpp-l6/gpu_timer.py
    it rises roughly in step, you were measuring the loop. Which is it, and
    what does that say about quoting the sequential number as a memory latency?
 
+7. **Tile a frame across cores**: `tile_benchmark.cpp` splits a frame-sized
+   buffer (12,441,600 bytes by default) into one strip per core, cuts each
+   strip into N tiles, and runs 3 in-place passes over each tile with a barrier
+   after every pass. It prints one row per tile count (1, 2, 4, 8, 16, 64, 256)
+   with the columns `tiles`, `per_core_bytes` and `ms_per_frame`.
+
+   ```bash
+   g++ -O3 -std=c++2b -pthread tile_benchmark.cpp -o tile_benchmark
+   ./tile_benchmark 12441600 $(nproc) 200
+   ```
+
+   Arguments are frame bytes, cores and frames; run it five times and take the
+   median per row. Check the load first and say what else was running. Compare
+   `per_core_bytes` with the L2 size from exercise 1. Expected shape: ms per
+   frame falls while a tile fits the per-core L2, because passes 2 and 3 hit
+   cache instead of memory, then rises again at tiny tiles because the barrier
+   count grows (3 per tile per frame, so 192 at 64 tiles). Where the minimum
+   lands, and whether there is a gain at all, depends on the kernel and the
+   memory system: say which. Not provided: a GPU copy load running alongside,
+   per-core pinning, or a one-core variant.
+
+   Measured on an Orin AGX (JetPack 6.2, MAXN, 12 cores, CPU only, no GPU
+   load, g++ 11.4 `-O3`, 200 frames, median of 5 runs, load average 0.80 before
+   and 4.01 after, the after figure being this benchmark's own 12 threads):
+
+   | Tiles per core | Per core | ms per frame |
+   |---|---|---|
+   | 1 | 1,036,800 B | 2.881 |
+   | 2 | 518,400 B | 2.883 |
+   | 4 | 259,200 B | 3.025 |
+   | 8 | 129,600 B | 3.183 |
+   | 16 | 64,800 B | 3.469 |
+   | 64 | 16,200 B | 4.022 |
+   | 256 | 4,050 B | 4.995 |
+
+   On this board and this kernel (`+1` on every byte) the gain did not appear:
+   1 and 2 tiles are the same and every smaller tile is slower, so the barrier
+   cost is the only part of the expected shape that showed. Tiling not
+   measured on an Orin NX here.
+
 ## What You Learned
 
 - Always measure before optimizing (Amdahl's law)
@@ -481,3 +557,5 @@ python3 ai-cpp-l6/gpu_timer.py
 | [CMakeLists.txt](CMakeLists.txt) | CMake build configuration |
 | [test_measurement.py](test_measurement.py) | Unit tests for timer and cache benchmarks |
 | [test_integration_measurement.py](test_integration_measurement.py) | Integration tests for pipeline timing |
+| [tile_benchmark.cpp](tile_benchmark.cpp) | Strip-tiled in-place passes with a barrier per pass, one row per tile count |
+| [test_tile_benchmark.py](test_tile_benchmark.py) | Slice test: one row per tile count with the stated columns |
