@@ -16,6 +16,9 @@ table says nothing about contention. That is the next step of the lesson.
 | [stage_probe.cpp](stage_probe.cpp) | VPI probe for the non-TensorRT stages: resize + colour convert on CPU, GPU, VIC; P3 on CPU, GPU |
 | [stage_table.py](stage_table.py) | Parses the log into the table below. Needs no board |
 | [test_stage_table.py](test_stage_table.py) | Slice test: fixture logs in, table out, no timing thresholds |
+| [arm_bench.sh](arm_bench.sh) | Runs on the board: fetches the clip, runs one arm in one mode 3 times, writes one log |
+| [arm_table.py](arm_table.py) | Parses that log into the arm table. Needs no board |
+| [test_arm_table.py](test_arm_table.py) | Slice test: fixture arm logs in, table out, driver run against a fake arm, no timing thresholds |
 
 ```bash
 pytest ai-cpp-l24/ -v
@@ -87,3 +90,71 @@ built there.
 WORK=$(mktemp -d) YOLO_ONNX=yolov8s.onnx RESNET_ONNX=resnet50-v1-12.onnx ./stage_bench.sh
 python3 stage_table.py "$WORK/stage.log"
 ```
+
+## Arm benchmark driver
+
+`arm_bench.sh` runs one arm in one mode: load below 1.0 before every run (it waits, then refuses),
+10 s warm-up, 60 s measured, 3 repeats. CPU cores come from `/proc/stat` between the arm's `window_start` and `window_end`, as busy jiffies
+(all but idle and iowait) over the window length; no sudo. The figure is system-wide busy time, not
+the arm's own, so the board must be idle apart from the arm.
+
+```bash
+ARM=a MODE=capacity ./arm_bench.sh
+python3 arm_table.py "$WORK/arm.log"
+```
+
+`arm_table.py` gives one table per mode: aggregate fps, per-pipeline p50 and p99 (nearest rank over
+all frame records of a repeat), CPU cores, bytes copied per frame, each as median with range over
+the repeats. Spread above 10% of the median is labelled unstable. Real-time mode adds the drop
+count next to p50 and p99. A capacity log with drops is rejected.
+
+### Clip
+
+- Source: [DiagonalCrosswalkYongeDundas.webm](https://commons.wikimedia.org/wiki/File:DiagonalCrosswalkYongeDundas.webm)
+  on Wikimedia Commons, a Toronto street crossing with people and cars.
+- Licence: CC0 1.0, stated on the file page.
+- The source is 1080p at 23.976 fps VP9, 57 s. The driver transcodes it in a docker container
+  (`jrottenberg/ffmpeg`, pinned by digest in `FFMPEG_IMAGE`) to 1080p30 H.264 and loops it to 75 s, so the 70 s window fits.
+  The transcode duplicates frames to reach 30 fps.
+- It is fetched into the scratch directory and never committed. Set `CLIP` to use another file.
+- The ffmpeg image is a single linux/amd64 manifest with no linux/arm64 variant. On the board, transcode
+  off-board with the same command and pass the result in with `CLIP`; the driver skips the fetch when `CLIP` exists.
+  Running the driver on the AGX itself is not verified.
+
+### Arm interface
+
+An arm is an executable at `arms/<name>/run`, called as:
+
+```
+run MODE CLIP WARMUP_S MEASURE_S OUT_DIR
+```
+
+- `MODE`: `capacity` or `realtime`.
+  Capacity: the source free-runs, a full queue blocks, nothing is dropped.
+  Real-time: the source is paced at 30 fps, queues drop the oldest frame, drops are counted.
+- `CLIP`: path to the 1080p30 H.264 file.
+- `WARMUP_S`, `MEASURE_S`: seconds. The arm runs both and exits; it records only the measured window.
+  It creates `OUT_DIR/window_start` when the window begins and `OUT_DIR/window_end` when it ends, after
+  any engine loading and warm-up. The driver samples CPU at those two files, takes the window length from
+  their modification times, and marks the repeat not run if a file does not appear within `WINDOW_WAIT_S`
+  (default 300 s) or the arm exits first.
+- `OUT_DIR`: empty directory the arm may use for its own files.
+
+It prints these lines to stdout, in any order. Other lines are ignored. A non-zero exit marks the
+repeat as not run.
+
+```
+frame pipeline=<P1|P2|P3> latency_ms=<float>
+frames_in count=<int>
+bytes_copied total=<int>
+drops pipeline=<P1|P2|P3> count=<int>
+```
+
+- `frame`: one line per frame a pipeline finished in the measured window, latency from source
+  frame ready to pipeline result.
+- `frames_in`: source frames ingested in the window.
+- `bytes_copied`: bytes moved by counted copies in the window, from a counter in the code.
+- `drops`: one line per pipeline, 0 in capacity mode.
+
+The driver wraps each repeat in the log as `@@ arm=<name> mode=<mode> repeat=<n> measured_s=<s>`
+(the real window length, not `MEASURE_S`), appends the arm output and `cpu_cores=<float>`.
