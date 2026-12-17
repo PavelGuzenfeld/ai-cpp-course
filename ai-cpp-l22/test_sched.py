@@ -3,6 +3,7 @@ whether a request was granted, what sysfs says. No timing thresholds."""
 
 import os
 import pathlib
+import re
 import resource
 import subprocess
 import sys
@@ -311,3 +312,27 @@ class TestWakeupConditions:
         result = lab("wakeup", "--samples", "5", "--repeats", "1", "--mlockall")
         assert result.returncode != 0
         assert "--ulimit memlock=-1" in result.stderr
+
+
+def holder_counts(stdout):
+    lines = stdout.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("tasks seen runnable on cpu"))
+    polls = int(re.search(r"(\d+) polls", lines[start]).group(1))
+    rows = [line.split("|")[1:3] for line in lines[start + 3:] if line.startswith("|")]
+    return polls, {name.strip(): int(count) for name, count in rows}
+
+
+class TestWakeupHolders:
+    @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
+    def test_holders_report_names_the_watched_cpu_and_counts_polls(self):
+        cpu = max(os.sched_getaffinity(0))
+        result = lab("wakeup", "--cpu", str(cpu), "--samples", "5", "--repeats", "1", "--hogs", "1", "--holders")
+        assert result.returncode == 0, result.stderr
+        polls, seen = holder_counts(result.stdout)
+        assert polls >= 1
+        assert all(0 < count <= polls for count in seen.values())
+
+    def test_holders_without_a_pinned_cpu_is_refused(self):
+        result = lab("wakeup", "--unpinned", "--samples", "5", "--repeats", "1", "--holders")
+        assert result.returncode != 0
+        assert "--holders" in result.stderr and "--unpinned" in result.stderr and "unrecognized" not in result.stderr
