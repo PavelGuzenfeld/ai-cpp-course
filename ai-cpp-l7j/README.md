@@ -700,6 +700,40 @@ The difference from desktop: on desktop, CUDA IPC avoids two PCIe crossings (sav
 
 For the IPC handle sharing mechanism, refer to the POSIX shared memory patterns in [L3](../ai-cpp-l3/).
 
+### One process with streams, or one process per model
+
+Several models on one GPU can run as separate processes or as streams inside one process.
+[`process_layout_bench.sh`](process_layout_bench.sh) runs `trtexec` for each layout, 20 s per run, and prints
+one row per setup. Pass it an ONNX file (it builds the FP16 engine) or an engine. The numbers below are
+ResNet50 v1.5 FP16, batch 1, 224x224, no data copies, TensorRT 10.3, three repeats per row, median with the
+range beside it. Orin AGX, JetPack 6.2, MAXN, GPU idle before the run (load 0, no other `trtexec` or CUDA process).
+
+| Setup | Total per second | Each model, mean (ms) | Each model, worst (ms) | vs one alone |
+|---|---|---|---|---|
+| 1 model alone | 890.0 (884.5–890.2) | 1.12 (1.12–1.13) | 1.15 (1.14–1.15) | 1.00x |
+| 2 models, 2 processes | 821.2 (816.6–824.6) | 2.43 (2.42–2.45) | 3.66 (3.65–3.66) | 0.92x |
+| 2 models, 2 streams, 1 process | 1111.0 (1107.8–1231.5) | 1.80 (1.62–1.80) | 1.93 (1.93–1.97) | 1.25x (1.24–1.38x) |
+| 4 models, 4 processes | 815.3 (813.1–817.2) | 4.91 (4.89–4.92) | 8.17 (8.16–8.19) | 0.92x |
+| 4 models, 4 streams, 1 process | 1224.0 (1223.1–1228.2) | 3.26 (3.25–3.26) | 3.62 (3.58–3.65) | 1.38x |
+
+The 2-stream row is not stable: two repeats landed at 1108–1111 and one at 1231. The 4-stream and both process
+rows sat within 1% across repeats. For streams, `trtexec` itself warns that latencies may not be accurate
+because inferences overlap, so read the throughput column first. Each process also starts its own
+timed window, so the process rows may include start skew, which was not measured.
+
+What the data supports: on this board, two or four processes both lose about 8% against one model alone, and
+the worst latency in a process row is 1.5x to 1.7x the mean. Streams in one process gain 25–38% over one model
+alone at 2 and 4 models, with the worst latency within about 1.2x of the mean. That fits processes taking
+turns on the GPU and streams filling gaps that one model leaves, but the script does not profile the GPU, so
+the cause is not isolated. Separate processes still buy isolation: one crash does not take down the others.
+
+For comparison, the ticket for this lab quotes an Orin NX 16GB, JetPack 6.2 table: 2 processes 0.91x, 2 streams
+1.11x, 4 processes 0.91x, 4 streams 0.96x. That is reported on an Orin NX 16GB, JetPack 6.2; not measured in this
+repo. The process rows match here, and the stream rows do not: the AGX still gains at 4 streams.
+
+Reading, not measured here: for lowest delay, a depth-1 leaky queue per stage and batch 1 keep a frame from
+waiting behind older ones. Neither was run in this lab.
+
 ## Benchmarking on Jetson
 
 Use `jetson-benchmarks.py` (see [course/jetson/](../course/jetson/)) to measure hardware-specific characteristics. The script auto-detects the Jetson model and runs memory bandwidth, kernel launch, and inference benchmarks.
@@ -820,6 +854,8 @@ tegrastats --interval 1000     # Monitor in real time
 | [gpu_load.cu](gpu_load.cu) | The neighbour that loads the GPU for that sweep (host `nvcc`) |
 | [memtype_sweep.cu](memtype_sweep.cu) | Pinned vs pageable copies, who moves the bytes, managed vs explicit round trip, five allocation kinds (host `nvcc`) |
 | [test_memtype_sweep.py](test_memtype_sweep.py) | Checks the sweep source and README; builds and runs it only with `nvcc` and a GPU |
+| [process_layout_bench.sh](process_layout_bench.sh) | One process with N streams vs N processes for N models, via `trtexec` |
+| [test_process_layout.py](test_process_layout.py) | Slice test for the script's row format and ratio, from a captured `trtexec` log |
 | [../ai-cpp-l7/cuda_basics.cu](../ai-cpp-l7/cuda_basics.cu) | CUDA fundamentals: grid-stride, unified vs explicit memory |
 | [../ai-cpp-l7/gpu_preprocess.cu](../ai-cpp-l7/gpu_preprocess.cu) | Fused CUDA preprocessing kernel |
 | [../ai-cpp-l7/gpu_preprocess_cpu.cpp](../ai-cpp-l7/gpu_preprocess_cpu.cpp) | CPU reference preprocessing implementation |
