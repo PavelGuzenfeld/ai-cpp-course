@@ -140,13 +140,13 @@ def main():
     print(f"{'crossing':<34} {'ns':>12}")
     print("-" * 48)
     for label, fn in rows:
-        print(f"{label:<34} {_median_ns(fn):>12.1f}")
+        print(f"{label:<34} {_median_ns(fn):>12.2f}")
 
     per_call, per_batched = ffi_crossing_ns()
     loop_floor = python_loop_floor_ns()
-    print(f"{'nanobind call, one per item':<34} {per_call:>12.1f}")
+    print(f"{'nanobind call, one per item':<34} {per_call:>12.2f}")
     print(f"{'nanobind call, one per batch':<34} {per_batched:>12.4f}")
-    print(f"{'(empty Python loop, per iter)':<34} {loop_floor:>12.1f}")
+    print(f"{'(empty Python loop, per iter)':<34} {loop_floor:>12.2f}")
     print()
     print(f"crossing cost = {per_call - per_batched:.1f} ns/item, of which "
           f"{loop_floor:.1f} ns is the Python loop itself")
