@@ -308,7 +308,7 @@ def _bench_unified_compute(n, device, n_iters, warmup):
 
 def _print_reference_numbers(sizes_mb):
     """Show reference numbers when no GPU is available."""
-    print("Reference numbers (RTX 3060 Laptop PCIe 4.0 x8, measured, vs Jetson Orin AGX 60W):")
+    print("Reference numbers (RTX 3060 Laptop PCIe 4.0 x8, measured, vs Jetson Orin AGX MAXN):")
     print()
     print(f"{'Size':>8}  {'3060L Explicit':>18}  {'3060L Unified':>18}  {'Jetson Explicit':>18}  {'Jetson Unified':>18}")
     print("-" * 95)

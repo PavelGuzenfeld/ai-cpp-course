@@ -46,9 +46,10 @@ This means:
   (smaller data types, fewer loads) matters more than on desktop.
 
 - **Power and thermal limits change the game.** A desktop GPU can sustain
-  300W indefinitely. A Jetson Orin tops out at 15-60W depending on the
-  power mode. Algorithms that are "fast enough" on desktop may need
-  rethinking for Jetson's thermal envelope.
+  300W indefinitely. A Jetson Orin AGX tops out at a 50W budget in its
+  highest budgeted mode (MAXN has no stated budget) and goes as low as 15W.
+  Algorithms that are "fast enough" on desktop may need rethinking for
+  Jetson's thermal envelope.
 
 ## Jetson Hardware Overview
 
@@ -59,7 +60,7 @@ This means:
 | Memory | 4 GB LPDDR4 | 8 GB LPDDR4x | 8-16 GB LPDDR5 | 32-64 GB LPDDR5 |
 | Mem BW | 25.6 GB/s | 51.2 GB/s | 102 GB/s | 205 GB/s |
 | AI Perf | 472 GFLOPS | 21 TOPS | 100 TOPS | 275 TOPS |
-| TDP | 5-10W | 10-20W | 10-25W (10-40W Super, JetPack 6.2) | 15-60W |
+| TDP | 5-10W | 10-20W | 10-25W (10-40W Super, JetPack 6.2) | 15-50W (64GB module) |
 | JetPack | 4.x (CUDA 10) | 5.x (CUDA 11) | 6.x (CUDA 12) | 6.x (CUDA 12) |
 
 ### Which Jetson Maps to Which Course Level
@@ -226,7 +227,7 @@ environment.
 Measured with a fused preprocessing kernel (640x480 RGB, uint8 to float32
 CHW, normalized). Times are kernel execution only, excluding any transfer.
 
-| Metric | Desktop RTX 3060 Laptop (PCIe 4.0 x8) | Jetson Orin AGX (60W) | Jetson Xavier NX (20W) |
+| Metric | Desktop RTX 3060 Laptop (PCIe 4.0 x8) | Jetson Orin AGX (MAXN) | Jetson Xavier NX (20W) |
 |--------|----------------------------------------|-----------------------|------------------------|
 | Fused preprocess kernel | not measured | 0.12 ms | 0.35 ms |
 | Explicit alloc + transfer | 3.146 ms (16 MB per array, 3 arrays) | 0.14 ms (*) | 0.38 ms (*) |
@@ -234,7 +235,7 @@ CHW, normalized). Times are kernel execution only, excluding any transfer.
 | TensorRT YOLOv8 inference | not measured | 4.5 ms | 12 ms |
 | Full pipeline (30 FPS) | not measured | 5.8 ms/frame | 16 ms/frame |
 | GPU memory BW | ~313 GB/s (measured device copy) | 205 GB/s | 51.2 GB/s |
-| System power draw | not measured | 15-60W | 10-20W |
+| System power draw | not measured | up to 50W budgeted, MAXN unbudgeted | 10-20W |
 | Perf/watt (inference) | not measured | ~11 infer/J | ~5 infer/J |
 
 (*) On Jetson, "explicit alloc + transfer" involves no actual PCIe
@@ -254,7 +255,7 @@ Jetson supports multiple power modes via `nvpmodel`:
 # List available power modes
 sudo nvpmodel --query
 
-# Set to maximum performance (Orin AGX: 60W, all cores active)
+# Set to maximum performance (Orin AGX MAXN: no stated power budget, all cores active)
 sudo nvpmodel -m 0
 
 # Set to power-efficient mode (Orin AGX: 15W, fewer cores)
