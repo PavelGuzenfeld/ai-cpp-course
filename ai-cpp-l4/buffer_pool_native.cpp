@@ -12,7 +12,7 @@ namespace nb = nanobind;
 
 /// A pre-allocated pool of numpy-compatible buffers.
 ///
-/// Motivation: tracker_engine's NumpyBufferPool pays Python function-call
+/// Motivation: my_pipeline's NumpyBufferPool pays Python function-call
 /// overhead on every acquire()/release(). This C++ version keeps the fast
 /// path entirely in native code, returning nb::ndarray views into
 /// pre-allocated memory.

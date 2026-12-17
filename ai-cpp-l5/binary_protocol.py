@@ -3,7 +3,7 @@
 Zero-Copy Binary Protocol Parsing — Practical addition to Lesson 5.
 
 Demonstrates numpy.frombuffer + struct.pack for zero-copy binary protocol
-parsing, a pattern common in telemetry systems where tracker_engine
+parsing, a pattern common in telemetry systems where my_pipeline
 receives binary data over shared memory or sockets.
 
 Run:
@@ -199,7 +199,7 @@ def main():
     print("  - No per-packet Python object allocation overhead")
     print("  - Field access returns numpy views — still zero-copy")
     print("  - Ideal for high-rate telemetry (MAVLink, custom protocols)")
-    print("  - In tracker_engine, shared-memory telemetry uses this pattern")
+    print("  - In my_pipeline, shared-memory telemetry uses this pattern")
     print()
 
 

@@ -1,7 +1,7 @@
 """
-Sequential vs batched inference demo — tracker_engine bottleneck.
+Sequential vs batched inference demo — my_pipeline bottleneck.
 
-tracker_engine's track_restoration validates candidate detections one at a
+my_pipeline's track_restoration validates candidate detections one at a
 time, issuing a separate forward pass for each candidate. This demo shows
 the performance difference between:
   - Sequential: loop over N candidates, one forward pass each
@@ -108,7 +108,7 @@ def main():
         ]
         batch = torch.cat(candidates, dim=0)
 
-        # --- Sequential (tracker_engine track_restoration style) ---
+        # --- Sequential (my_pipeline track_restoration style) ---
         def sequential():
             results = []
             with torch.inference_mode():
@@ -145,7 +145,7 @@ def main():
     print()
     print("=" * 70)
     print("  Key takeaway: batching amortizes per-inference overhead.")
-    print("  tracker_engine's track_restoration should batch all candidate")
+    print("  my_pipeline's track_restoration should batch all candidate")
     print("  validations into a single forward pass.")
     print("=" * 70)
     print()

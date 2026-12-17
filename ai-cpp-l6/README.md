@@ -12,13 +12,13 @@ If a function takes 5% of total runtime, making it infinitely fast only saves 5%
 Amdahl's law tells us: **Speedup = 1 / ((1 - P) + P/S)** where P is the fraction
 of time in the optimized section and S is the speedup factor.
 
-If `keep_track()` in tracker_engine spends 80% of its time in inference and 10% each
+If `keep_track()` in my_pipeline spends 80% of its time in inference and 10% each
 in preprocess/postprocess, a 10x speedup to preprocess saves you 9% total. A 2x speedup
 to inference saves you 40% total. Measure first.
 
 ### The 80/20 Rule
 
-80% of execution time is typically spent in 20% of the code. In tracker_engine's hot loop,
+80% of execution time is typically spent in 20% of the code. In my_pipeline's hot loop,
 the per-frame pipeline is: preprocess → inference → postprocess. You need to know which
 stage dominates before optimizing any of them.
 
@@ -285,7 +285,7 @@ nsys profile python my_gpu_script.py
 ### Latency: ms/frame
 
 Time from input to output for a single frame. Matters for real-time systems like
-tracker_engine where every frame must be processed before the next arrives.
+my_pipeline where every frame must be processed before the next arrives.
 
 ### Throughput: frames/sec
 
@@ -302,7 +302,7 @@ For a 3-stage pipeline (preprocess → inference → postprocess):
 - But throughput = 1/10ms = 100 fps (pipelined)
 - Pipeline has L = 3 frames in-flight at any time
 
-### tracker_engine: Where Does Time Go?
+### my_pipeline: Where Does Time Go?
 
 In `keep_track()`, the hot loop looks like:
 1. **Preprocess**: crop, resize, normalize (memory-bound, cache-sensitive)
@@ -439,7 +439,7 @@ python3 ai-cpp-l6/gpu_timer.py
 2. **Stride experiment**: Modify the cache benchmark to test strides of 1, 16,
    64, 128, 256 bytes. At what stride does performance drop sharply? Why?
 
-3. **Profile tracker_engine's hot loop**: Using the `LatencyTracker` class,
+3. **Profile my_pipeline's hot loop**: Using the `LatencyTracker` class,
    instrument a simulated preprocess → inference → postprocess pipeline.
    Which stage dominates?
 

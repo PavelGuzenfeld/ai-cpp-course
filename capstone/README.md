@@ -11,7 +11,7 @@ C++ implementations.
 ## What You Will Build
 
 `fast_tracker_utils` exposes four components, each targeting a real bottleneck
-found in `tracker_engine`:
+found in `my_pipeline`:
 
 | # | Component | Bottleneck it fixes | Key technique |
 |---|-----------|---------------------|---------------|

@@ -169,7 +169,7 @@ def bench_buffer_pool(iterations: int = 50_000):
 # ---------------------------------------------------------------------------
 
 class HistoryPython:
-    """Pure Python circular buffer that copies on latest() — mirrors tracker_engine."""
+    """Pure Python circular buffer that copies on latest() — mirrors my_pipeline."""
 
     def __init__(self, max_entries: int, row_size: int):
         self.max_entries = max_entries

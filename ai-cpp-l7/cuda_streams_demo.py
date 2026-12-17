@@ -3,7 +3,7 @@
 CUDA Streams Overlap Demo — Practical addition to Lesson 7.
 
 Demonstrates how CUDA streams allow overlapping data transfer and compute,
-a critical optimisation in tracker_engine's GPU pipeline.
+a critical optimisation in my_pipeline's GPU pipeline.
 
 Uses PyTorch operations as a proxy:
   - .cuda() / .cpu()  for host<->device transfer
@@ -223,7 +223,7 @@ def main():
     print("  - Pinned (page-locked) memory is required for async transfers")
     print("  - 2 streams is usually enough to hide transfer latency")
     print("  - More streams help when individual operations are very short")
-    print("  - tracker_engine uses this pattern in its TRT inference pipeline")
+    print("  - my_pipeline uses this pattern in its TRT inference pipeline")
     print()
 
 

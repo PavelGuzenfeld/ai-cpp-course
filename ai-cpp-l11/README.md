@@ -51,7 +51,7 @@ make asan_example -j$(nproc)
 
 ## Why Memory Safety Matters
 
-In `tracker_engine`, you never think about memory. Python handles allocation,
+In `my_pipeline`, you never think about memory. Python handles allocation,
 deallocation, null checks, and bounds checking automatically. There are no
 segfaults. There are no double-frees. There are no buffer overflows.
 
@@ -164,7 +164,7 @@ if result is not None:
     track(result)
 ```
 
-In `tracker_engine`, you use `hasattr()` and `None` checks to handle optional
+In `my_pipeline`, you use `hasattr()` and `None` checks to handle optional
 components — an optional velocity estimator, an optional re-identification
 module, an optional visualization overlay.
 

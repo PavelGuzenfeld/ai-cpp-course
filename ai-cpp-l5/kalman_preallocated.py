@@ -2,7 +2,7 @@
 """
 Kalman Filter Pre-Allocation — Practical addition to Lesson 5.
 
-Shows the actual optimisation from tracker_engine: pre-allocating matrices
+Shows the actual optimisation from my_pipeline: pre-allocating matrices
 in __init__ instead of rebuilding them every predict() call.
 
 Run:
@@ -20,7 +20,7 @@ except ImportError:
 
 
 # ---------------------------------------------------------------------------
-# Kalman state dimensions (tracker_engine uses 12-dim state)
+# Kalman state dimensions (my_pipeline uses 12-dim state)
 # ---------------------------------------------------------------------------
 # State: [x, y, z, w, h, d, vx, vy, vz, vw, vh, vd]
 #   positions (6) + velocities (6) = 12
@@ -33,7 +33,7 @@ DT = 1.0  # time step
 # ---------------------------------------------------------------------------
 
 class KalmanFilterSlow:
-    """Original tracker_engine pattern — allocates every call."""
+    """Original my_pipeline pattern — allocates every call."""
 
     def __init__(self, ndim: int = NDIM, dt: float = DT):
         self.ndim = ndim

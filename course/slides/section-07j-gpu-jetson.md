@@ -11,7 +11,7 @@
 - Slide 2: No PCIe bus means no PCIe tax. `cudaMallocManaged` is zero-copy on Jetson. The entire L7 desktop lesson is built around avoiding PCIe transfers -- on Jetson, that problem does not exist.
 - Slide 3: What IS the bottleneck on Jetson? Memory bandwidth (shared between CPU and GPU), compute capacity (fewer CUDA cores), and power/thermal limits (15-60W vs desktop 300W+).
 - Slide 4: Jetson hardware lineup -- Orin AGX (2048 cores, 64GB, 60W), Orin NX (1024 cores, 16GB, 25W), Xavier NX (384 cores, 8GB, 15W), Nano (128 cores, 4GB, 10W). The course content scales across all of these.
-- Slide 5: tracker_engine on Jetson -- The same codebase, but on a Jetson Orin. Different constraints, different optimization priorities.
+- Slide 5: my_pipeline on Jetson -- The same codebase, but on a Jetson Orin. Different constraints, different optimization priorities.
 
 ### Key Takeaway
 - Jetson inverts the desktop GPU optimization story: unified memory is fast, but you are now constrained by power, thermal limits, and shared memory bandwidth.

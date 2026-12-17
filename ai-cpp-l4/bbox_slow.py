@@ -1,7 +1,7 @@
 """
 Pure Python BoundingBox — the 'before' version.
 
-This mirrors the pattern found in tracker_engine where every computed
+This mirrors the pattern found in my_pipeline where every computed
 attribute is a @property, each incurring Python descriptor protocol
 overhead on every access. In a tracking loop with hundreds of boxes
 per frame, this adds up.

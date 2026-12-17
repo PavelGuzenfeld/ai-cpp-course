@@ -3,7 +3,7 @@
  *
  * Wraps cudaMallocHost / cudaFreeHost (or malloc fallback) to provide
  * a pool of pre-allocated pinned memory buffers. This eliminates the
- * per-frame allocation overhead seen in tracker_engine's os_tracker_forward().
+ * per-frame allocation overhead seen in my_pipeline's os_tracker_forward().
  *
  * Usage pattern:
  *   pool = PinnedBufferPool(n_buffers=4, buffer_size=640*480*3)

@@ -5,7 +5,7 @@
 ### Slides
 - Slide 1: The cost of pybind11 -- Binary size ~150 KB per module, slow compile times (heavy template instantiation), `py::array_t<T>` requires copies, virtual dispatch in type casters.
 - Slide 2: Nanobind improvements -- Binary size ~30-50 KB (3-5x smaller), 2-3x faster compile, `nb::ndarray` with zero-copy views, static dispatch. Clean-sheet redesign targeting Python 3.8+ and C++17+.
-- Slide 3: tracker_engine bottlenecks that nanobind fixes -- BoundingBox `@property` overhead (Python descriptor protocol on hundreds of boxes per frame at 30 FPS), NumpyBufferPool Python function dispatch, HistoryNP.latest() copies instead of views.
+- Slide 3: my_pipeline bottlenecks that nanobind fixes -- BoundingBox `@property` overhead (Python descriptor protocol on hundreds of boxes per frame at 30 FPS), NumpyBufferPool Python function dispatch, HistoryNP.latest() copies instead of views.
 - Slide 4: Jetson note -- On Jetson, smaller binary sizes from nanobind matter more because storage and memory are constrained. Faster compile times also help since Jetson CPUs are slower than desktop for compilation.
 
 ### Key Takeaway
@@ -29,9 +29,9 @@
 ## Video 4.3: Buffer Pools and Circular Buffers (~10 min)
 
 ### Slides
-- Slide 1: The buffer pool problem -- tracker_engine's `NumpyBufferPool.acquire()` and `release()` are pure Python. Even with pre-allocated numpy arrays, each call pays for Python function dispatch and GIL operations.
+- Slide 1: The buffer pool problem -- my_pipeline's `NumpyBufferPool.acquire()` and `release()` are pure Python. Even with pre-allocated numpy arrays, each call pays for Python function dispatch and GIL operations.
 - Slide 2: C++ buffer pool -- Pre-allocate a fixed number of numpy arrays in C++. `acquire()` returns an ndarray backed by C++ memory. `release()` returns it to the pool. Near-zero overhead.
-- Slide 3: The circular buffer problem -- tracker_engine's `HistoryNP.latest()` calls `.copy()` every time. A view into C++ memory would skip the copy, but push() overwrites that memory, so latest() still copies.
+- Slide 3: The circular buffer problem -- my_pipeline's `HistoryNP.latest()` calls `.copy()` every time. A view into C++ memory would skip the copy, but push() overwrites that memory, so latest() still copies.
 - Slide 4: View safety -- Views are safe when the caller uses them immediately (same frame). For cross-frame storage, return a copy. The C++ buffer pool manages lifetime automatically.
 - Slide 5: Exception translation -- nanobind automatically maps `std::invalid_argument` to `ValueError`, `std::out_of_range` to `IndexError`, `std::runtime_error` to `RuntimeError`. Custom translators are also supported.
 

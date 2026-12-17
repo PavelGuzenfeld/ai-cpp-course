@@ -164,7 +164,7 @@ def demo_tracking_pipeline():
     """Demo: time a simulated tracking pipeline."""
     tracker = LatencyTracker()
 
-    print("Simulating tracker_engine pipeline (20 frames)...")
+    print("Simulating my_pipeline pipeline (20 frames)...")
     print("Stages: preprocess -> inference -> postprocess\n")
 
     for frame in range(20):

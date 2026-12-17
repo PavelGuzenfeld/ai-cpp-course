@@ -11,7 +11,7 @@
 namespace nb = nanobind;
 
 // ===========================================================================
-// "BEFORE": String-based state machine (mirrors tracker_engine pattern)
+// "BEFORE": String-based state machine (mirrors my_pipeline pattern)
 // ===========================================================================
 class StringStateMachine {
 public:

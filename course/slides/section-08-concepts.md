@@ -4,7 +4,7 @@
 
 ### Slides
 - Slide 1: Python treats types as runtime metadata -- String comparisons for state machines (`state in ['lost', 'search']`), mode selection via string arguments, isinstance checks at runtime. C++ flips this: the compiler knows types, sizes, and constraints at compile time.
-- Slide 2: tracker_engine examples -- State machine using string comparison (typo "trakcing" silently fails), crop_and_resize with string mode argument, type checks scattered throughout.
+- Slide 2: my_pipeline examples -- State machine using string comparison (typo "trakcing" silently fails), crop_and_resize with string mode argument, type checks scattered throughout.
 - Slide 3: The compile-time advantage -- Bugs caught before code runs, zero-overhead dispatch (no string hashing), dead code elimination, the compiler removes unused branches entirely.
 - Slide 4: What we cover -- C++20 concepts (constrained templates), constexpr LUT generation, std::variant state machines, if constexpr branching, template-based dispatch.
 
@@ -38,7 +38,7 @@
 ## Video 8.4: Variant State Machines and Template Dispatch (~12 min)
 
 ### Slides
-- Slide 1: tracker_engine's string state machine -- `self.state = "idle"`, `if self.state == "tracking"`. Typos compile and run silently. Each comparison is a string hash + equality check. No enforcement that each state carries the right data.
+- Slide 1: my_pipeline's string state machine -- `self.state = "idle"`, `if self.state == "tracking"`. Typos compile and run silently. Each comparison is a string hash + equality check. No enforcement that each state carries the right data.
 - Slide 2: std::variant state machine -- `struct Idle {}; struct Tracking { BBox target; }; struct Lost { int frames_lost; };`. `using TrackerState = std::variant<Idle, Tracking, Lost, Search>;`. Each state carries its own data.
 - Slide 3: std::visit with overloaded lambda -- Pattern matching on states. Compile-time exhaustiveness checking: add a new state, forget a handler, get a compiler error. Zero-overhead dispatch via jump table.
 - Slide 4: Template dispatch vs virtual functions -- Virtual functions have pointer indirection through vtable, prevent inlining, cache miss on vtable lookup. Template dispatch resolves at compile time, allows inlining, no vtable. Use virtual when type is unknown at compile time (plugins), templates when type is known.

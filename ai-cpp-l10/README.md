@@ -15,7 +15,7 @@ doesn't work that way. In practice, you face a pipeline with dozens of stages,
 unclear bottlenecks, and limited time. The skill isn't knowing *how* to optimize —
 it's knowing *what* to optimize and *when to stop*.
 
-The tracker_engine codebase
+The my_pipeline codebase
 is a perfect case study. It contains at least five distinct performance problems,
 each in a different category:
 
@@ -253,7 +253,7 @@ def extract_position(self, result_array):
     return coords[0], coords[1]    # ... just to get 2 numbers
 ```
 
-This mirrors the tracker_engine pattern where `.clone().cpu().numpy().tolist()`
+This mirrors the my_pipeline pattern where `.clone().cpu().numpy().tolist()`
 creates four copies to extract two float values. Each copy allocates memory,
 copies data, and creates a new Python object.
 

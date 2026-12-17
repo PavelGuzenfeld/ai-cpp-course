@@ -1,7 +1,7 @@
 """
 Pure Python string-based state machine — the 'before' version.
 
-This mirrors the pattern found in tracker_engine where state is a string
+This mirrors the pattern found in my_pipeline where state is a string
 and transitions are if/elif chains comparing strings. Every state check
 is a string comparison, and typos in state names are silent bugs.
 """

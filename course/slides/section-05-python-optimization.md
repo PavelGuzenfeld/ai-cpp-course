@@ -15,11 +15,11 @@
 ## Video 5.2: Numpy Views vs Copies (~10 min)
 
 ### Slides
-- Slide 1: The tracker_engine problem -- `HistoryNP.latest()` calls `.copy()` every time. At 30 fps with 100-element buffers, that is 3000 unnecessary allocations per second.
+- Slide 1: The my_pipeline problem -- `HistoryNP.latest()` calls `.copy()` every time. At 30 fps with 100-element buffers, that is 3000 unnecessary allocations per second.
 - Slide 2: Views are zero-cost slicing -- `view = buf[90:100]` shares the same underlying memory. `np.shares_memory(buf, view)` returns True. No copy, no allocation.
 - Slide 3: When copies are necessary -- The producer mutates the buffer (circular buffer overwrite), the consumer holds the reference long-term (prevents GC of parent), you need contiguous memory for FFI (non-contiguous strides).
 - Slide 4: Rule of thumb -- Return a view when the caller uses it immediately (same frame). Return a copy when the caller stores it across frames.
-- Slide 5: memoryview and the buffer protocol -- `memoryview` provides a zero-copy window into any object supporting the buffer protocol. The tracker_engine pattern `.clone().cpu().numpy().tolist()` creates 4 allocations for 2 floats -- use `float(arr[0])` instead.
+- Slide 5: memoryview and the buffer protocol -- `memoryview` provides a zero-copy window into any object supporting the buffer protocol. The my_pipeline pattern `.clone().cpu().numpy().tolist()` creates 4 allocations for 2 floats -- use `float(arr[0])` instead.
 
 ### Key Takeaway
 - Numpy views avoid allocation entirely -- use them for immediate consumption within the same frame, and copies only for data that must outlive its source.
@@ -27,9 +27,9 @@
 ## Video 5.3: Pre-Allocated Buffers and Thread Pools (~12 min)
 
 ### Slides
-- Slide 1: The allocation tax -- tracker_engine's `is_target_moving()` creates 7+ temporary arrays every call. At 30 fps, that is 210+ allocations/second for one method.
+- Slide 1: The allocation tax -- my_pipeline's `is_target_moving()` creates 7+ temporary arrays every call. At 30 fps, that is 210+ allocations/second for one method.
 - Slide 2: Pre-allocate and reuse pattern -- Allocate in `__init__`, pass `out=` to numpy operations, slice pre-allocated arrays to fit current data size. Zero allocations per frame.
-- Slide 3: The thread-per-task problem -- tracker_engine spawns a new `Thread()` for every image save. At 30 fps, 30 threads/second. Thread creation costs ~1 ms. Threads accumulate if I/O is slow.
+- Slide 3: The thread-per-task problem -- my_pipeline spawns a new `Thread()` for every image save. At 30 fps, 30 threads/second. Thread creation costs ~1 ms. Threads accumulate if I/O is slow.
 - Slide 4: ThreadPoolExecutor solution -- Bounded threads (max_workers=4), thread reuse (no creation overhead after warmup), backpressure (busy workers queue tasks), clean shutdown.
 - Slide 5: torch.compile overview -- Traces the model's forward pass and generates fused kernels. Operator fusion (4 kernel launches become 1), memory elimination (intermediates never materialized), CUDA graph capture. Modes: default, reduce-overhead, max-autotune.
 

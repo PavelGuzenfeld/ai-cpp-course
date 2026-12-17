@@ -1,5 +1,5 @@
 """
-Profiling a simulated tracker_engine pipeline with stage-level breakdown.
+Profiling a simulated my_pipeline pipeline with stage-level breakdown.
 
 Uses the LatencyTracker from measure_latency.py to time each stage of a
 tracking pipeline: preprocess, inference, and postprocess. Prints a
@@ -35,9 +35,9 @@ except ImportError:
 # ============================================================================
 
 def preprocess(image: "np.ndarray | None" = None, size: tuple[int, int] = (640, 480)):
-    """Simulate tracker_engine's preprocess: resize + normalize.
+    """Simulate my_pipeline's preprocess: resize + normalize.
 
-    In tracker_engine this involves:
+    In my_pipeline this involves:
       - Letterbox resize to model input size
       - uint8 -> float32 conversion
       - ImageNet normalization (mean/std)
@@ -63,7 +63,7 @@ def preprocess(image: "np.ndarray | None" = None, size: tuple[int, int] = (640, 
 
 
 def inference(input_tensor=None):
-    """Simulate tracker_engine's inference: neural network forward pass.
+    """Simulate my_pipeline's inference: neural network forward pass.
 
     In the real pipeline this is a YOLO or similar detector. We simulate
     it with a large matrix multiplication to create realistic CPU load.
@@ -82,9 +82,9 @@ def inference(input_tensor=None):
 
 
 def postprocess(raw_output=None, n_detections: int = 50):
-    """Simulate tracker_engine's postprocess: NMS + state update.
+    """Simulate my_pipeline's postprocess: NMS + state update.
 
-    In tracker_engine this involves:
+    In my_pipeline this involves:
       - Decode raw network output to bounding boxes
       - Apply score thresholding
       - Non-maximum suppression
@@ -234,7 +234,7 @@ def amdahl_analysis(tracker: LatencyTracker):
 # ============================================================================
 
 def main():
-    print("Pipeline Profiling Demo — tracker_engine Bottleneck Analysis")
+    print("Pipeline Profiling Demo — my_pipeline Bottleneck Analysis")
     print(f"Python {sys.version.split()[0]}")
     if HAS_NUMPY:
         print(f"NumPy {np.__version__}")

@@ -4,8 +4,8 @@
 
 ### Slides
 - Slide 1: Amdahl's Law -- If a function takes 5% of total runtime, making it infinitely fast only saves 5%. Speedup = 1 / ((1 - P) + P/S). Always measure first to find the dominant cost.
-- Slide 2: The 80/20 rule -- 80% of execution time is typically in 20% of the code. In tracker_engine's hot loop: preprocess, inference, postprocess. You need to know which stage dominates before optimizing any of them.
-- Slide 3: tracker_engine example -- If inference is 80% of keep_track() time, a 10x speedup to preprocess saves 9% total, but a 2x speedup to inference saves 40% total.
+- Slide 2: The 80/20 rule -- 80% of execution time is typically in 20% of the code. In my_pipeline's hot loop: preprocess, inference, postprocess. You need to know which stage dominates before optimizing any of them.
+- Slide 3: my_pipeline example -- If inference is 80% of keep_track() time, a 10x speedup to preprocess saves 9% total, but a 2x speedup to inference saves 40% total.
 - Slide 4: The optimization loop -- Profile, identify hotspot, choose technique, implement fix, measure improvement, repeat. Never skip the measurement step.
 
 ### Key Takeaway

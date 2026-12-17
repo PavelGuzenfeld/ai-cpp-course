@@ -1,9 +1,9 @@
 """
-torch.compile() effect on tracker_engine post-processing.
+torch.compile() effect on my_pipeline post-processing.
 
-tracker_engine has torch.compile() commented out in its inference pipeline.
+my_pipeline has torch.compile() commented out in its inference pipeline.
 This demo shows the performance difference by implementing a simplified
-version of tracker_engine's prepare_boxes() post-processing:
+version of my_pipeline's prepare_boxes() post-processing:
   - Score thresholding
   - xywh-to-xyxy conversion
   - Simplified NMS filtering
@@ -31,7 +31,7 @@ def _check_torch():
 
 
 def prepare_boxes(predictions, score_threshold: float = 0.5):
-    """Simulate tracker_engine's prepare_boxes post-processing.
+    """Simulate my_pipeline's prepare_boxes post-processing.
 
     Args:
         predictions: tensor of shape (N, 5) — [x, y, w, h, score]

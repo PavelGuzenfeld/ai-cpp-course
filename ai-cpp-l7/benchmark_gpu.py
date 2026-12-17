@@ -61,7 +61,7 @@ def benchmark_preprocess():
 
     rows = []
 
-    # Numpy baseline (what tracker_engine does)
+    # Numpy baseline (what my_pipeline does)
     def numpy_preprocess():
         img = image.astype(np.float32) / 255.0
         img = (img - np.array(mean)) / np.array(std)
@@ -69,7 +69,7 @@ def benchmark_preprocess():
         return np.ascontiguousarray(img)
 
     m, s = time_fn(numpy_preprocess)
-    rows.append(("NumPy (tracker_engine style)", m, s))
+    rows.append(("NumPy (my_pipeline style)", m, s))
 
     # Try C++ CPU reference
     try:
@@ -131,7 +131,7 @@ def benchmark_pinned_memory():
     buffer_size = 640 * 480 * 3  # Typical frame size
     rows = []
 
-    # Baseline: per-frame numpy allocation (what tracker_engine does)
+    # Baseline: per-frame numpy allocation (what my_pipeline does)
     def per_frame_alloc():
         buf = np.empty(buffer_size, dtype=np.uint8)
         buf[:] = 42  # Simulate filling
@@ -241,7 +241,7 @@ def benchmark_batching():
     candidates = [torch.randn(1, *candidate_size, device=device) for _ in range(n_candidates)]
     batch = torch.cat(candidates, dim=0)
 
-    # Sequential (tracker_engine track_restoration style)
+    # Sequential (my_pipeline track_restoration style)
     def sequential_inference():
         results = []
         with torch.inference_mode():

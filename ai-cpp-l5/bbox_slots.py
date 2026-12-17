@@ -2,7 +2,7 @@
 Lesson 5: __slots__ -- Eliminate per-instance __dict__
 
 Three implementations of the same BoundingBox interface:
-  - BboxSlow:      regular class with __dict__ (tracker_engine style)
+  - BboxSlow:      regular class with __dict__ (my_pipeline style)
   - BboxSlots:     same class with __slots__
   - BboxDataclass: @dataclass(slots=True)  (Python 3.10+)
 
