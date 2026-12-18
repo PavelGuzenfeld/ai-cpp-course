@@ -176,6 +176,15 @@ pip install .          # install from source
 pip wheel . -w dist/   # build wheel
 ```
 
+## Jetson Deploy Checks (L25)
+
+```bash
+ai-cpp-l25/deploy_check.py release /etc/nv_tegra_release
+ai-cpp-l25/deploy_check.py dockerfile Dockerfile --release /etc/nv_tegra_release
+ai-cpp-l25/deploy_check.py slim ./slim-rootfs
+ai-cpp-l25/deploy_check.py host-compiler --nvcc 12.6 --gcc 14
+```
+
 ## Build Commands
 
 ```bash
