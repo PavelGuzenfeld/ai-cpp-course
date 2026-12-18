@@ -65,6 +65,7 @@ Day 5: Capstone project
 | "Which core did my benchmark run on?" / "My periodic thread wakes up late" | [L22](ai-cpp-l22/) (affinity, hybrid cores, SCHED_FIFO) |
 | "I upgraded the compiler and a number got worse" | [L23](ai-cpp-l23/) (one variable at a time, ranges, bisect) |
 | "Which engine should each pipeline stage run on?" | [L24](ai-cpp-l24/) (stage-alone timings on GPU, DLA, VIC, CPU) |
+| "My Jetson container will not build or run" | [L25](ai-cpp-l25/) (JetPack pin, base image, slim runtime check) |
 | "How do I ship this to production?" | [L9](ai-cpp-l9/) (packaging) |
 | "I keep getting segfaults in C++" | [L11](ai-cpp-l11/) (memory safety) |
 | "My state machine is string-based" | [L8](ai-cpp-l8/) (variant + visit) |
@@ -102,6 +103,7 @@ Day 5: Capstone project
 | [L22](ai-cpp-l22/) | CPU Affinity, Hybrid Cores and Real-Time Scheduling | 1.5h | L6, L15 | Docker + colcon (`--cap-add=SYS_NICE --ulimit memlock=-1` for the RT half) |
 | [L23](ai-cpp-l23/) | Same Hardware, New Toolchain | 1.5h | L6, L12, L22 | Docker, both course images (`ai-cpp-course:u2204` from `course/legacy/`) |
 | [L24](ai-cpp-l24/) | Stage-by-Engine Placement on the Orin AGX | 1.5h | L7J, L23 | Jetson Orin AGX for the measurement; the table parser runs in Docker |
+| [L25](ai-cpp-l25/) | Jetson Deployment Checklist | 1h | L9, L23 | Docker; the check script needs no board |
 | [Cap](capstone/) | Capstone Project | 3-4h | All | Docker + `pip install .` (not colcon — a standalone pip package) |
 
 ## Assessment
