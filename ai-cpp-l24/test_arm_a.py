@@ -131,10 +131,21 @@ def test_realtime_mode_paces_at_thirty_frames_per_second(tmp_path):
     assert len(lines_of(output, "frame pipeline=P2 ")) == 30
 
 
-def test_frames_in_is_the_per_process_frame_counts_summed(tmp_path):
+def test_frames_in_counts_source_frames_not_the_per_process_sum(tmp_path):
     _, output, _ = run_arm(tmp_path, "realtime", P1_SLOWER_THAN_ITS_PERIOD)
-    finished = len(lines_of(output, "frame pipeline="))
-    assert f"frames_in count={finished}" in output
+    drops = drops_of(output)
+    read_by_pipeline = [len(lines_of(output, f"frame pipeline={p} ")) + drops[p] for p in drops]
+    assert f"frames_in count={max(read_by_pipeline)}" in output
+
+
+def test_table_bytes_per_frame_is_bytes_copied_over_source_frames(tmp_path):
+    _, output, _ = run_arm(tmp_path, "realtime", FAST, measure_s=1)
+    log = tmp_path / "arm.log"
+    log.write_text("@@ arm=a mode=realtime repeat=1 measured_s=1.00\n" + output + "cpu_cores=1.00\n")
+    table = subprocess.run([sys.executable, str(TABLE), str(log)], capture_output=True, text=True).stdout
+    row = next(line for line in table.splitlines() if line.startswith("| a | all "))
+    per_source_frame = sum(BYTES_PER_FRAME.values())
+    assert row.split("|")[8].strip() == f"{per_source_frame} ({per_source_frame}-{per_source_frame})"
 
 
 def test_bytes_copied_is_summed_from_the_counters_of_all_processes(tmp_path):

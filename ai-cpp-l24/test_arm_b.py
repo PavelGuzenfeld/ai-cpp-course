@@ -205,5 +205,15 @@ def test_a_pipeline_that_fails_makes_the_arm_exit_non_zero(tmp_path):
         assert arm_a.main(argv, arm_b.backend(broken, clock, clock.sleep), io.StringIO()) == 1
 
 
+def test_table_bytes_per_frame_is_bytes_copied_over_source_frames(tmp_path):
+    _, output, _ = run_arm(tmp_path, "realtime", FAST, measure_s=1)
+    log = tmp_path / "arm.log"
+    log.write_text("@@ arm=b mode=realtime repeat=1 measured_s=1.00\n" + output + "cpu_cores=1.00\n")
+    table = subprocess.run([sys.executable, str(TABLE), str(log)], capture_output=True, text=True).stdout
+    row = next(line for line in table.splitlines() if line.startswith("| b | all "))
+    per_source_frame = sum(BYTES_PER_FRAME.values())
+    assert row.split("|")[8].strip() == f"{per_source_frame} ({per_source_frame}-{per_source_frame})"
+
+
 def test_run_script_is_executable():
     assert (ARM_DIR / "run").stat().st_mode & stat.S_IXUSR
