@@ -18,6 +18,7 @@ CLK_TCK=${CLK_TCK:-$(getconf CLK_TCK)}
 WINDOW_WAIT_S=${WINDOW_WAIT_S:-300}
 CLIP=${CLIP:-$WORK/clip.mp4}
 LOG=${LOG:-$WORK/arm.log}
+mkdir -p "$WORK" "$(dirname "$CLIP")"
 
 case $MODE in
     capacity | realtime) ;;
