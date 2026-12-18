@@ -170,7 +170,8 @@ drops pipeline=<P1|P2|P3> count=<int>
 
 - `frame`: one line per frame a pipeline finished in the measured window, latency from source
   frame ready to pipeline result.
-- `frames_in`: source frames ingested in the window.
+- `frames_in`: source frames (clip frames) read in the window, counted once whatever the number of decodes.
+  The table's Bytes/frame is `bytes_copied` over `frames_in`.
 - `bytes_copied`: bytes moved by counted copies in the window, from a counter in the code.
 - `drops`: one line per pipeline, 0 in capacity mode.
 
@@ -206,9 +207,8 @@ How stock behaviour maps to the interface:
   drop the oldest frame from; skipping the overdue frames is the same policy.
 - Latency: from the moment the process has the decoded frame (after `retrieve`) to its result: resize, colour convert,
   host-to-device copy, model, and result back on the host for P1 and P2, the flow for P3. Decode is not in it.
-- `frames_in`: the per-process counts of frames read and processed, summed over the three processes. Each source frame is decoded
-  once per process, so this is up to three times the clip frames, and `bytes_copied` per frame in the table is bytes per
-  pipeline frame, not per source frame. Skipped frames are not counted.
+- `frames_in`: the largest per-process count of frames read, processed or skipped as a drop. Each process walks the same clip,
+  so this is the source frames, not the sum over the three processes.
 - `bytes_copied`: summed over the processes from a counter in the code (`CopyCounter`), reset when the window starts. It counts the uint8
   frame tensors copied to the GPU for P1 and P2, and the NMS detections (P1) and softmax scores (P2) copied back. P3 has no tensors and counts 0.
   It does not count decode or OpenCV buffers in host memory, copies inside CUDA, cuDNN or Ultralytics, the one-off model load, or device-to-device copies.

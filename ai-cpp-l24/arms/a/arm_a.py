@@ -30,6 +30,10 @@ class Result:
     drops: int
     bytes_copied: int
 
+    @property
+    def frames_read(self):
+        return len(self.latencies_ms) + self.drops
+
 
 class CopyCounter:
     """Every host-to-device and device-to-host tensor copy the arm's own code makes goes through here."""
@@ -126,7 +130,7 @@ def report(collected, out):
     for result in collected:
         for latency in result.latencies_ms:
             print(f"frame pipeline={result.pipeline} latency_ms={latency:.3f}", file=out)
-    print(f"frames_in count={sum(len(result.latencies_ms) for result in collected)}", file=out)
+    print(f"frames_in count={max(result.frames_read for result in collected)}", file=out)
     print(f"bytes_copied total={sum(result.bytes_copied for result in collected)}", file=out)
     for result in collected:
         print(f"drops pipeline={result.pipeline} count={result.drops}", file=out)

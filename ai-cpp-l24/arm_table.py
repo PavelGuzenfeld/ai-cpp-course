@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Arm log blocks: see README "Arm interface". Repeats spread beyond UNSTABLE_SPREAD of their median
-are unstable. Bytes per frame is bytes_copied over frames_in; fps sums every pipeline's frame records."""
+are unstable. Bytes per frame is bytes_copied over frames_in (source frames); fps sums every pipeline's frame records."""
 
 import math
 import re
