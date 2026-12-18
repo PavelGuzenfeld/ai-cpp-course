@@ -210,5 +210,6 @@ def test_readme_arm_a_section_points_to_a_requirements_file_that_pins_exact_vers
     readme = (LESSON / "README.md").read_text()
     arm_a_section = readme.split("## Arm A:")[1].split("## Arm B:")[0]
     assert "arms/a/requirements.txt" in arm_a_section
+    assert "pip uninstall -y opencv-python opencv-python-headless" in arm_a_section
     pins = (ARM_DIR / "requirements.txt").read_text().split()
     assert pins == ["torch==2.8.0", "torchvision==0.23.0", "ultralytics==8.4.244", "numpy==1.26.4"]

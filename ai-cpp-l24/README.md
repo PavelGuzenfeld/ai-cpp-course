@@ -201,10 +201,12 @@ since Ultralytics writes a settings file there.
 
 The Python pins are in [arms/a/requirements.txt](arms/a/requirements.txt), as run on an Orin AGX with JetPack 6.2: torch 2.8.0 (CUDA 12.6),
 torchvision 0.23.0, ultralytics 8.4.244 (from 8.4 the NMS import path is `ultralytics.utils.nms`), numpy 1.26.4, and the system OpenCV 4.8.0 with FFmpeg.
-The plain PyPI index returns a CPU-only torch first, and installing ultralytics pulls it in. Install the Jetson wheels first, then the rest:
+The plain PyPI index returns a CPU-only torch first, and installing ultralytics pulls it in. Install the Jetson wheels first, then the rest.
+Ultralytics also pulls in a pip OpenCV that shadows the system 4.8.0, so remove it last:
 
     pip install --no-deps --index-url https://pypi.jetson-ai-lab.io/jp6/cu126 torch==2.8.0 torchvision==0.23.0
     pip install -r ai-cpp-l24/arms/a/requirements.txt
+    pip uninstall -y opencv-python opencv-python-headless
 
 How stock behaviour maps to the interface:
 
