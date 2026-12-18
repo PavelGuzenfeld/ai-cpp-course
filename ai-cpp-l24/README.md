@@ -21,6 +21,8 @@ table says nothing about contention. That is the next step of the lesson.
 | [test_arm_table.py](test_arm_table.py) | Slice test: fixture arm logs in, table out, driver run against a fake arm, no timing thresholds |
 | [arms/a/run](arms/a/run) | Arm A, stock PyTorch FP32 in three processes, see [Arm A](#arm-a-stock-pytorch-fp32) |
 | [test_arm_a.py](test_arm_a.py) | Slice test: arm A entry with a fake capture, fake models and a fake clock, no board |
+| [arms/b/run](arms/b/run) | Arm B, the same three processes on FP16 TensorRT engines, see [Arm B](#arm-b-tensorrt-fp16) |
+| [test_arm_b.py](test_arm_b.py) | Slice test: arm B entry with a fake capture, fake engines and a fake clock, no board |
 
 ```bash
 pytest ai-cpp-l24/ -v
@@ -212,3 +214,25 @@ How stock behaviour maps to the interface:
   It does not count decode or OpenCV buffers in host memory, copies inside CUDA, cuDNN or Ultralytics, the one-off model load, or device-to-device copies.
 
 Test it with `pytest ai-cpp-l24/test_arm_a.py`: a fake capture, fake models and a fake clock drive the entry point in both modes.
+
+## Arm B: TensorRT FP16
+
+`arms/b/run` is arm A with one change, the engine format. It reuses arm A's code by import: the same three processes, the same
+`cv2.VideoCapture` decode per process, OpenCV resize and colour convert, pageable host copies, barriers, pacing, drop counting,
+latency definition and `CopyCounter`. Comparing A to B isolates the engine format; B is not tuned either.
+
+- P1: the YOLOv8s FP16 engine on the GPU, 640x640 input, the same Ultralytics NMS (0.25 confidence, 0.7 IoU) on the engine output.
+- P2: the ResNet50 FP16 engine on DLA core 0 with GPU fallback allowed, the placement the table above chose. 224x224 input, ImageNet
+  mean and standard deviation applied on the GPU, softmax on the GPU.
+- P3: arm A's CPU pyramidal Lucas-Kanade, unchanged. Only P1 and P2 differ from arm A.
+
+The engines are the ones `stage_bench.sh` builds (`yolov8_gpu.engine`, `resnet50_dla.engine` in its scratch directory), built from the same ONNX files.
+Needs `YOLO_ENGINE` and `RESNET_ENGINE` in the environment, the system TensorRT 10 Python bindings, and the same CUDA PyTorch as arm A
+(torch supplies the device buffers and stream), `ultralytics` for the NMS, and OpenCV with FFmpeg. No new dependency beyond arm A's:
+`ultralytics` is used for its NMS only. Set `YOLO_CONFIG_DIR` somewhere writable you own. An engine built for the DLA is
+only valid on a board with that DLA, so build on the board that runs it.
+
+`bytes_copied` counts what arm A counts: the uint8 frame tensors copied to the GPU for P1 and P2, and the NMS detections (P1) and softmax scores (P2)
+copied back; P3 counts 0. It does not count what TensorRT does inside the engine, including the GPU to DLA hand-off at the fallback layers.
+
+Test it with `pytest ai-cpp-l24/test_arm_b.py`.
