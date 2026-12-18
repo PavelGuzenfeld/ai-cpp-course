@@ -141,7 +141,7 @@ def stat_file(path, busy_jiffies):
     path.write_text(f"cpu {busy_jiffies} 0 0 1000000 0 0 0 0 0 0\n")
 
 
-def drive(tmp_path, arm_body, **overrides):
+def drive(tmp_path, arm_body, create_work=True, **overrides):
     arms = tmp_path / "arms" / "fake"
     arms.mkdir(parents=True)
     run = arms / "run"
@@ -150,7 +150,8 @@ def drive(tmp_path, arm_body, **overrides):
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"x")
     work = tmp_path / "work"
-    work.mkdir()
+    if create_work:
+        work.mkdir()
     stat_file(tmp_path / "stat", 0)
     env = {
         "PATH": "/usr/bin:/bin", "WORK": str(work), "ARMS_DIR": str(tmp_path / "arms"),
@@ -205,3 +206,9 @@ def test_arm_whose_window_has_no_length_is_not_run_with_a_reason(tmp_path):
     body = 'touch -d @1000 "$5/window_start" "$5/window_end"\n' + ARM_OUTPUT
     log = (drive(tmp_path, body) / "arm.log").read_text()
     assert "NOT_RUN reason=arm fake window_end is not after window_start" in log
+
+
+def test_work_directory_that_does_not_exist_yet_is_created_and_receives_the_log(tmp_path):
+    body = 'touch -d @1000 "$5/window_start"\ntouch -d @1001 "$5/window_end"\n' + ARM_OUTPUT
+    work = drive(tmp_path, body, create_work=False)
+    assert (work / "arm.log").read_text().count("@@ arm=fake mode=realtime repeat=") == 1
