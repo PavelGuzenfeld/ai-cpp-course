@@ -4,8 +4,9 @@ set -u
 ROUND_TWO="bench_baseline p2_gpu_engine p2_private_copy p2_scaling_gpu p3_compute_gpu mux_pool_16"
 ROUND_THREE="after_gpu_load after_dla_load after_arm_b"
 ROUND_FOUR="pre_baseline pre_p3_copy_vic pre_p3_compute_gpu pre_p3_leaky_queue pre_appsink_drop pre_decoder_extra_surfaces"
-KNOWN_EXPERIMENTS="baseline_capacity baseline_realtime no_p2 no_p1 no_parser blocking $ROUND_TWO $ROUND_THREE $ROUND_FOUR"
-EXPERIMENTS=${EXPERIMENTS:-$ROUND_FOUR}
+CONFIRM="pre_baseline pre_p3_copy_vic pre_p3_compute_gpu after_arm_b_fixed"
+KNOWN_EXPERIMENTS="baseline_capacity baseline_realtime no_p2 no_p1 no_parser blocking $ROUND_TWO $ROUND_THREE $ROUND_FOUR after_arm_b_fixed"
+EXPERIMENTS=${EXPERIMENTS:-$CONFIRM}
 for experiment in $EXPERIMENTS; do
     case " $KNOWN_EXPERIMENTS " in
         *" $experiment "*) ;;
@@ -76,7 +77,7 @@ case " $EXPERIMENTS " in
     *" after_gpu_load "* | *" after_dla_load "* | *" pre_"*) need test -x "$TRTEXEC" ;;
 esac
 case " $EXPERIMENTS " in
-    *" after_arm_b "*) [ -n "${ARM_B_SITE:-}" ] || need python3 -m pip --version ;;
+    *" after_arm_b "* | *" after_arm_b_fixed "*) [ -n "${ARM_B_SITE:-}" ] || need python3 -m pip --version ;;
 esac
 [ "$missing" = 0 ] || exit 1
 
@@ -114,6 +115,10 @@ prepare_arms() {
     local dir=$SCRATCH/arms.$1
     mkdir -p "$dir"
     cp -r "$HERE/arms/a" "$HERE/arms/c" "$dir/" || return 1
+    case $1 in
+        *_fixed) ;;
+        *) replace "$dir/c/pipeline.launch" 'nvvideoconvert copy-hw=2 !' 'nvvideoconvert !' || return 1 ;;
+    esac
     case $1 in
         no_p1) replace "$dir/c/pipeline.launch" 'nvinfer name=infer_P1 config-file-path={p1}' 'identity name=infer_P1' ;;
         no_p2) replace "$dir/c/pipeline.launch" 'nvinfer name=infer_P2 config-file-path={p2}' 'identity name=infer_P2' ;;
@@ -331,7 +336,7 @@ prelude() {
             echo "--- prelude: trtexec on the ResNet50 DLA engine, DLA core 0, for ${LOAD_S}s"
             run_child timeout -k 10 "$((LOAD_S + 120))" "$TRTEXEC" --loadEngine="$RESNET_ENGINE" --useDLACore=0 --duration="$LOAD_S" >"$out" 2>&1 || status=$?
             ;;
-        after_arm_b)
+        after_arm_b | after_arm_b_fixed)
             echo "--- prelude: arm B, capacity, $ARM_B_REPEATS repeats through arm_bench.sh"
             run_arm_b >"$out" 2>&1 || status=$?
             ;;
@@ -362,27 +367,37 @@ run_experiment() {
         rows+=("$name $(mode_of "$name") - prelude_failed - - - -")
         return 0
     fi
-    for repeat in $(seq 1 "$REPEATS"); do
+    for repeat in $(seq 1 "$(repeats_of "$name")"); do
         if ! wait_quiet; then
             echo "load $(current_load) did not drop below 1.0 in ${QUIET_WAIT_S}s; stopping" >&2
             return 1
         fi
         failed_repeat=0
         run_repeat "$name" "$repeat" "$arms"
-        [ "$failed_repeat" = 0 ] || break
+        [ "$failed_repeat" = 0 ] || [ "$name" = pre_baseline ] || break
     done
 }
 
-count=$(wc -w <<<"$EXPERIMENTS")
+repeats_of() {
+    case $1 in
+        pre_baseline) echo "${CONTROL_REPEATS:-$REPEATS}" ;;
+        pre_p3_copy_vic | pre_p3_compute_gpu) echo "${CONFIRM_REPEATS:-10}" ;;
+        *) echo "$REPEATS" ;;
+    esac
+}
+
 echo "experiments: $EXPERIMENTS"
+echo "nvvideoconvert: $(gst-inspect-1.0 nvvideoconvert 2>/dev/null | grep -A5 '^ *copy-hw\|^ *compute-hw' | tr -s ' ' | tr '\n' ' ')"
+arm_c_repeats=0
 prelude_s=0
 for experiment in $EXPERIMENTS; do
+    arm_c_repeats=$((arm_c_repeats + $(repeats_of "$experiment")))
     case $experiment in
         after_gpu_load | after_dla_load | pre_*) prelude_s=$((prelude_s + LOAD_S)) ;;
-        after_arm_b) prelude_s=$((prelude_s + ARM_B_REPEATS * (WARMUP_S + MEASURE_S + 30) + 300)) ;;
+        after_arm_b | after_arm_b_fixed) prelude_s=$((prelude_s + ARM_B_REPEATS * (WARMUP_S + MEASURE_S + 30) + 300)) ;;
     esac
 done
-echo "estimate: up to $(((count * REPEATS * (WARMUP_S + MEASURE_S + 20) + prelude_s) / 60)) min plus waits for load below 1.0; each experiment stops at its first failure"
+echo "estimate: up to $(((arm_c_repeats * (WARMUP_S + MEASURE_S + 20) + prelude_s) / 60)) min plus waits for load below 1.0; each experiment but pre_baseline stops at its first failure"
 echo "clip: $(basename "$CLIP") $(gst-discoverer-1.0 "$CLIP" 2>/dev/null | grep -m1 -i 'duration' | tr -s ' ')"
 for engine in "$YOLO_ENGINE" "$RESNET_ENGINE"; do
     echo "engine: $(basename "$engine") bytes=$(stat -c %s "$engine") sha256=$(sha256sum "$engine" | cut -d' ' -f1)"
