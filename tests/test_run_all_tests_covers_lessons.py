@@ -24,3 +24,8 @@ def test_l7_lane_requires_the_cuda_kernel_wherever_nvcc_exists():
     l7_lane = re.search(r'run_test "L7 GPU" \\\n\s*"(.*)"', SCRIPT).group(1)
     assert "REQUIRE_CUDA_KERNEL=\\$(command -v nvcc" in l7_lane
     assert "echo 1 || echo 0" in l7_lane
+
+
+def test_course_image_installs_strace():
+    dockerfile = (REPO_ROOT / "Dockerfile").read_text()
+    assert re.search(r"^\s+.*\bstrace\b", dockerfile, re.MULTILINE)
