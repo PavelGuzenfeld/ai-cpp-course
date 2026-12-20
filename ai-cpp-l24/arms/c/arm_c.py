@@ -1,0 +1,159 @@
+"""Arm C: DeepStream 7.1, one decode, a tee into two nvinfer branches and a CPU P3 on an appsink. See the lesson README."""
+
+import os
+import sys
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "a"))
+
+import pipelines as stock
+
+PIPELINES = ("P1", "P2", "P3")
+MODES = ("capacity", "realtime")
+QUEUE = "max-size-buffers=2 max-size-bytes=0 max-size-time=0"
+POLL_S = 0.1
+FIRST_FRAME_TIMEOUT_S = 300
+CONFIG_FILES = {"p1": "p1_yolov8.txt", "p2": "p2_resnet50.txt"}
+
+
+@dataclass(frozen=True)
+class Backend:
+    open_session: Callable
+    clock: Callable = time.monotonic
+
+
+def nvinfer_configs(yolo_engine, resnet_engine, parser_lib):
+    return {
+        "p1": (HERE / CONFIG_FILES["p1"]).read_text().format(engine=yolo_engine, parser_lib=parser_lib),
+        "p2": (HERE / CONFIG_FILES["p2"]).read_text().format(engine=resnet_engine),
+    }
+
+
+def config_paths(out_dir):
+    return {name: str(Path(out_dir) / file) for name, file in CONFIG_FILES.items()}
+
+
+def launch_description(mode, clip, configs):
+    queue = f"leaky=downstream {QUEUE}" if mode == "realtime" else QUEUE
+    return (HERE / "pipeline.launch").read_text().format(
+        uri=Path(clip).resolve().as_uri(),
+        pace="true" if mode == "realtime" else "false",
+        queue=queue,
+        p1=configs["p1"],
+        p2=configs["p2"],
+    )
+
+
+class Recorder:
+    """Called from GStreamer streaming threads. Records only between `open` and `close`."""
+
+    def __init__(self, mode, clock):
+        self.mode, self.clock = mode, clock
+        self.lock = threading.Lock()
+        self.ready_at = {}
+        self.finished = set()
+        self.recording = False
+        self.frames_in = self.appsink_bytes = 0
+        self.latencies_ms = {name: [] for name in PIPELINES}
+        self.drops = dict.fromkeys(PIPELINES, 0)
+
+    def ready(self, pts):
+        now = self.clock()
+        with self.lock:
+            self.ready_at[pts] = now
+            if self.recording:
+                self.frames_in += 1
+
+    def done(self, pipeline, pts):
+        now = self.clock()
+        with self.lock:
+            self.finished.add(pipeline)
+            if self.recording and pts in self.ready_at:
+                self.latencies_ms[pipeline].append((now - self.ready_at[pts]) * 1000)
+
+    def copied(self, size):
+        with self.lock:
+            if self.recording:
+                self.appsink_bytes += size
+
+    def overrun(self, pipeline):
+        with self.lock:
+            if self.recording and self.mode == "realtime":
+                self.drops[pipeline] += 1
+
+    def every_pipeline_finished_a_frame(self):
+        with self.lock:
+            return self.finished == set(PIPELINES)
+
+    def set_recording(self, recording):
+        with self.lock:
+            self.recording = recording
+
+
+def pump(session, clock, seconds, until=lambda: False):
+    deadline = clock() + seconds
+    while not until():
+        remaining = deadline - clock()
+        if remaining <= 0:
+            return False
+        error = session.poll(min(POLL_S, remaining))
+        if error:
+            raise RuntimeError(error)
+    return True
+
+
+def report(recorder, parser_bytes, out):
+    for name in PIPELINES:
+        for latency in recorder.latencies_ms[name]:
+            print(f"frame pipeline={name} latency_ms={latency:.3f}", file=out)
+    print(f"frames_in count={recorder.frames_in}", file=out)
+    print(f"bytes_copied total={recorder.appsink_bytes + parser_bytes}", file=out)
+    for name in PIPELINES:
+        print(f"drops pipeline={name} count={recorder.drops[name]}", file=out)
+
+
+def measure(session, recorder, clock, warmup_s, measure_s, out_dir):
+    if not pump(session, clock, FIRST_FRAME_TIMEOUT_S, recorder.every_pipeline_finished_a_frame):
+        raise RuntimeError(f"no frame left every pipeline within {FIRST_FRAME_TIMEOUT_S}s")
+    pump(session, clock, warmup_s)
+    parser_before = session.parser_bytes()
+    recorder.set_recording(True)
+    Path(out_dir, "window_start").touch()
+    pump(session, clock, measure_s)
+    recorder.set_recording(False)
+    Path(out_dir, "window_end").touch()
+    return session.parser_bytes() - parser_before
+
+
+def main(argv, backend, out=sys.stdout):
+    mode, clip, warmup_s, measure_s, out_dir = argv
+    if mode not in MODES:
+        sys.exit(f"mode must be capacity or realtime, got {mode}")
+    paths = config_paths(out_dir)
+    yolo_engine, resnet_engine, parser_lib = (Path(os.environ[name]).resolve() for name in ("YOLO_ENGINE", "RESNET_ENGINE", "YOLOV8_PARSER_LIB"))
+    configs = nvinfer_configs(yolo_engine, resnet_engine, parser_lib)
+    for name, text in configs.items():
+        Path(paths[name]).write_text(text)
+    recorder = Recorder(mode, backend.clock)
+    session = backend.open_session(launch_description(mode, clip, paths), recorder)
+    try:
+        parser_bytes = measure(session, recorder, backend.clock, float(warmup_s), float(measure_s), out_dir)
+    except RuntimeError as error:
+        print(error, file=sys.stderr)
+        return 1
+    finally:
+        session.stop()
+    report(recorder, parser_bytes, out)
+    out.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    import deepstream
+
+    sys.exit(main(sys.argv[1:], Backend(deepstream.open_session)))
