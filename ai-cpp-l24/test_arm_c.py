@@ -160,6 +160,12 @@ def test_launch_loops_the_clip_and_feeds_every_branch_from_one_tee():
     assert "config-file-path=/o/p1.txt" in description and "config-file-path=/o/p2.txt" in description
 
 
+def test_p3_copies_nvmm_to_grey_system_memory_on_vic_in_both_modes():
+    for mode in arm_c.MODES:
+        description = launch(mode)
+        assert "! nvvideoconvert copy-hw=2 ! video/x-raw,format=GRAY8 ! appsink name=sink_P3" in description
+
+
 class FakeSession:
     def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None):
         self.clock, self.recorder = clock, recorder
@@ -307,6 +313,23 @@ def test_relative_engine_and_parser_paths_reach_nvinfer_absolute(tmp_path, monke
     assert p2["model-engine-file"] == str(tmp_path / "resnet.engine")
 
 
+@pytest.mark.parametrize(("choice", "element"), [
+    ("copy_vic", "! nvvideoconvert copy-hw=2 ! video/x-raw,format=GRAY8"),
+    ("compute_gpu", "! nvvideoconvert compute-hw=1 ! video/x-raw,format=GRAY8"),
+    ("stock", "! nvvideoconvert ! video/x-raw,format=GRAY8"),
+])
+def test_p3_conversion_is_chosen_by_environment_and_keeps_the_grey_system_memory_output(tmp_path, monkeypatch, choice, element):
+    monkeypatch.setenv("P3_CONVERT", choice)
+    _, _, _, fake = run_arm(tmp_path, "capacity")
+    assert element in fake.description
+
+
+def test_unknown_p3_conversion_stops_the_arm_before_the_session_opens(tmp_path, monkeypatch):
+    monkeypatch.setenv("P3_CONVERT", "cpu")
+    with pytest.raises(SystemExit, match="P3_CONVERT must be one of copy_vic, compute_gpu, stock, got cpu"):
+        run_arm(tmp_path, "capacity")
+
+
 def test_run_script_is_executable():
     assert (ARM_DIR / "run").stat().st_mode & stat.S_IXUSR
 
@@ -334,3 +357,63 @@ def test_board_script_passes_the_load_check_just_below_one(tmp_path):
     result = board(tmp_path, "0.99")
     assert "is not below" not in result.stderr
     assert "missing:" in result.stderr
+
+
+DIAGNOSE_SCRIPT = LESSON / "arm_c_diagnose.sh"
+
+
+def diagnose(tmp_path, load, **overrides):
+    loadavg = tmp_path / "loadavg"
+    loadavg.write_text(f"{load} 0.50 0.50 1/100 1234\n")
+    scratch_parent = tmp_path / "tmp"
+    scratch_parent.mkdir(exist_ok=True)
+    env = {"PATH": "/usr/bin:/bin", "TMPDIR": str(scratch_parent), "LOADAVG": str(loadavg),
+           "CLIP": "/c.mp4", "YOLO_ENGINE": "/y.engine", "RESNET_ENGINE": "/r.engine"} | overrides
+    return subprocess.run([str(DIAGNOSE_SCRIPT)], env=env, capture_output=True, text=True)
+
+
+def test_diagnose_script_refuses_to_start_at_a_load_of_one(tmp_path):
+    result = diagnose(tmp_path, "1.00")
+    assert result.returncode != 0
+    assert "load 1.00 is not below 1.0" in result.stderr
+
+
+def test_diagnose_script_passes_the_load_check_just_below_one(tmp_path):
+    result = diagnose(tmp_path, "0.99")
+    assert "is not below" not in result.stderr
+    assert "missing: test -s /c.mp4" in result.stderr
+
+
+def test_diagnose_script_rejects_an_unknown_experiment_before_touching_the_board(tmp_path):
+    result = diagnose(tmp_path, "0.50", EXPERIMENTS="baseline_capacity no_such_thing")
+    assert result.returncode != 0
+    assert "unknown experiment: no_such_thing" in result.stderr
+    assert "missing:" not in result.stderr
+
+
+def test_diagnose_script_names_a_missing_trtexec_when_a_load_experiment_needs_it(tmp_path):
+    result = diagnose(tmp_path, "0.50", EXPERIMENTS="after_dla_load", TRTEXEC="/no/trtexec")
+    assert result.returncode != 0
+    assert "missing: test -x /no/trtexec" in result.stderr
+
+
+def test_diagnose_script_names_a_missing_trtexec_for_an_experiment_behind_the_gpu_load_prelude(tmp_path):
+    result = diagnose(tmp_path, "0.50", EXPERIMENTS="pre_p3_copy_vic", TRTEXEC="/no/trtexec")
+    assert result.returncode != 0
+    assert "missing: test -x /no/trtexec" in result.stderr
+
+
+def test_diagnose_script_does_not_ask_for_trtexec_when_no_experiment_needs_it(tmp_path):
+    result = diagnose(tmp_path, "0.50", EXPERIMENTS="p2_gpu_engine", TRTEXEC="/no/trtexec")
+    assert "missing:" in result.stderr
+    assert "trtexec" not in result.stderr
+
+
+def test_diagnose_script_removes_its_scratch_directory_on_exit(tmp_path):
+    result = diagnose(tmp_path, "0.50")
+    assert "missing:" in result.stderr
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
+def test_diagnose_script_is_executable():
+    assert DIAGNOSE_SCRIPT.stat().st_mode & stat.S_IXUSR
