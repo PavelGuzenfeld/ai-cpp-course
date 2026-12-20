@@ -26,6 +26,10 @@ table says nothing about contention. That is the next step of the lesson.
 | [arms/c/run](arms/c/run) | Arm C, DeepStream 7.1 with the repo's YOLOv8 parser, see [Arm C](#arm-c-deepstream-71) |
 | [arm_c_board.sh](arm_c_board.sh) | Runs on the board: builds the parser into a scratch directory and runs arm C in both modes through the driver |
 | [test_arm_c.py](test_arm_c.py) | Arm C off the board: the parser's decode on synthetic YOLOv8 heads, the configs, the entry point on a fake session |
+| [arms/d/run](arms/d/run) | Arm D, the converged C++20 build, see [Arm D](#arm-d-converged-c20) |
+| [arm_d_board.sh](arm_d_board.sh) | Runs on the board: builds arm D into a scratch directory with `nvcc` and `g++` and runs it in both modes through the driver |
+| [arm_d_fixture.cpp](arm_d_fixture.cpp) | Arm D's core on a fixture backend: no CUDA, used by the tests as a fake arm D |
+| [test_arm_d.py](test_arm_d.py) | Arm D off the board: pool, refcounts, index queues and the copy counter on fixtures, NMS and softmax, the driver run, the board script's guards |
 
 ```bash
 pytest ai-cpp-l24/ -v
@@ -305,3 +309,71 @@ That run dropped no frames, so whether every `overrun` is one dropped frame is s
 `nvurisrcbin` logs "Got data flow before segment event" on its decoder's sink pad during the run; it did not stop the pipeline.
 
 Test it with `pytest ai-cpp-l24/test_arm_c.py`. It needs `g++` for the decode tests.
+
+## Arm D: converged C++20
+
+`arms/d/run` is one C++20 process with CUDA, TensorRT 10 and VPI 3, built with `nvcc` and `g++` by `arm_d_board.sh`.
+It runs the same two engines as arms B and C and is laid out as decisions 9 to 13 of [#338](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/338) say:
+
+```
+NVDEC --1 counted copy--> pool[16 mapped pinned slots, refcount] --slot index queues-->
+    GPU lane: P1 resize + YOLOv8s, P2 resize, P3 pyramidal LK
+    DLA lane: P2 ResNet50 on DLA core 0
+    CPU lane: P1 decode + NMS, P2 softmax
+--> a slot is free again when its refcount reaches 0
+```
+
+- Frame bus: one pool of NV12 1920x1080 slots in `cudaHostAllocMapped` memory, allocated once. Ingest publishes a slot with one
+  reference per pipeline; each pipeline releases it after its last stage or when the slot is dropped. A slot is writable only
+  between `acquire` and `publish`; a write after that throws.
+- Queues: a bounded queue of 2 slot indices per stage, as arm C's branch queues hold 2 buffers. Nothing else moves between stages:
+  each slot index also names that slot's preallocated engine inputs (on the device) and engine outputs (mapped pinned).
+- Lanes: one worker thread per engine (GPU, DLA, CPU), each serving the queues of the stages placed on it. Every pipeline moves to a
+  later lane at each stage, so a worker never waits on its own queue. The pool has room for every queue, every worker and the slot
+  being filled (6 stages x 2 + 3 + 1 = 16), so ingest never waits on the pool.
+- Placement, from the table above: resize and convert on the GPU (a CUDA kernel, NV12 to planar RGB, bilinear), P1 on the GPU,
+  P2 on DLA core 0 with GPU fallback, P3 on the GPU (VPI pyramidal LK, CUDA backend). The CPU lane only does what the engines leave:
+  P1's YOLOv8 decode and NMS, P2's softmax.
+- Workload as arm B: P1 is a 640x640 stretch with no letterbox, RGB scaled by 1/255, the repo decode from arm C, then class-aware
+  NMS at 0.25 confidence and 0.7 IoU, at most 300 boxes. P2 is 224x224 with the ImageNet mean and standard deviation per channel, then softmax.
+  P3 is LK with a 15x15 window (VPI's CUDA default), 4 levels and arm A's 40x25 grid over the luma plane, which is the grey frame.
+
+Ingest is GStreamer, `filesrc ! qtdemux ! h264parse ! nvv4l2decoder ! video/x-raw(memory:NVMM),format=NV12 ! appsink`, the decoder arm C
+already runs on this board. The decoder's surfaces are block linear, so a CPU map of them is not usable, and an `nvvidconv` to system
+memory would add a second copy nobody counts. Instead each surface reaches CUDA through `NvBufSurfaceMapEglImage` and
+`cuGraphicsEGLRegisterImage`, and one `cuMemcpy2D` per plane moves it into the slot. That is the ingest copy: 1 copy per frame,
+1920 x 1080 x 1.5 = 3,110,400 bytes, counted. The clip loops by a flushing seek to the start at end of stream.
+
+How the arm maps to the interface:
+
+- Capacity: ingest free-runs and a full queue blocks its producer. Nothing is dropped.
+- Real-time: ingest paces frame `k` to `k/30` s in the arm's own code. A full queue drops its oldest slot index, and each drop counts one for that pipeline.
+- Latency: from the slot being published (decoded and copied in) to the end of the pipeline's last stage. Decode is not in it, as in arms A to C.
+- `frames_in`: frames ingested in the window.
+- `bytes_copied`: the ingest copies plus any copy a stage reports to the copy counter after ingest. On the board no stage copies pixels:
+  the kernel reads the slot in place, VPI wraps the luma plane in place, and the engines write their outputs to mapped pinned memory
+  that the CPU lane reads in place. It does not count what TensorRT does inside an engine (including the GPU to DLA hand-off),
+  or anything VPI does inside its pyramid and LK. P3 keeps the previous frame's pyramid, not the previous slot.
+- An extra line, `copies ingest=<n> after_ingest=<n>`, splits the counter. The driver ignores it.
+- `window_start` is created once a frame has left all three pipelines (engines loaded) and `WARMUP_S` has passed.
+- A stage or ingest that fails makes the arm exit non-zero without `window_end`. So does a slot still referenced at exit.
+
+Needs CUDA 12.6, TensorRT 10, VPI 3, GStreamer with `nvv4l2decoder`, `nvbufsurface.h` and the EGL headers (both in the Jetson
+Multimedia API include directory), and `YOLO_ENGINE` and `RESNET_ENGINE` in the environment. `arm_d_board.sh` checks all of that, builds
+the arm, and runs both modes. The include and library directories, `NVCC` and `CUDA_ARCH` (default `sm_87`) can be overridden.
+
+```bash
+CLIP=clip.mp4 YOLO_ENGINE=yolov8_gpu.engine RESNET_ENGINE=resnet50_dla.engine ai-cpp-l24/arm_d_board.sh
+```
+
+It follows `arm_c_board.sh`'s rules: it refuses to start unless the load is below 1.0, writes only to one `mktemp -d` directory under
+`/tmp` that is removed on exit, points config and cache directories into it, and prints each log without its `frame` lines, then the table.
+
+Arm D numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345).
+
+Not verified off the board: the board code compiles with g++ 11.4 and nvcc 12.6 against the JetPack 6.2 TensorRT, VPI and Multimedia API
+headers, but has not been linked or run. Untried: the EGL route out of the decoder's surfaces, the loop by seek, VPI wrapping mapped pinned
+memory, the DLA engine writing to mapped pinned memory.
+
+Test it with `pytest ai-cpp-l24/test_arm_d.py`. It needs `g++` with C++20 for the fixture and probes, and runs no CUDA.
+The fixture checks every frame a stage reads against the one its slot was published with, so a slot reused while referenced fails the run.

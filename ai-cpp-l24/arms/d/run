@@ -1,0 +1,3 @@
+#!/bin/bash
+set -eu
+exec "${ARM_D_BIN:?ARM_D_BIN must name the arm D binary arm_d_board.sh builds}" "$@"
