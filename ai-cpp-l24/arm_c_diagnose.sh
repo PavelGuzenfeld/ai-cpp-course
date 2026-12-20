@@ -2,8 +2,9 @@
 set -u
 
 ROUND_TWO="bench_baseline p2_gpu_engine p2_private_copy p2_scaling_gpu p3_compute_gpu mux_pool_16"
-KNOWN_EXPERIMENTS="baseline_capacity baseline_realtime no_p2 no_p1 no_parser blocking $ROUND_TWO"
-EXPERIMENTS=${EXPERIMENTS:-$ROUND_TWO}
+ROUND_THREE="after_gpu_load after_dla_load after_arm_b"
+KNOWN_EXPERIMENTS="baseline_capacity baseline_realtime no_p2 no_p1 no_parser blocking $ROUND_TWO $ROUND_THREE"
+EXPERIMENTS=${EXPERIMENTS:-$ROUND_THREE}
 for experiment in $EXPERIMENTS; do
     case " $KNOWN_EXPERIMENTS " in
         *" $experiment "*) ;;
@@ -23,6 +24,10 @@ MEASURE_S=${MEASURE_S:-60}
 REPEATS=${REPEATS:-5}
 QUIET_WAIT_S=${QUIET_WAIT_S:-900}
 HANG_MARGIN_S=${HANG_MARGIN_S:-120}
+TRTEXEC=${TRTEXEC:-/usr/src/tensorrt/bin/trtexec}
+LOAD_S=${LOAD_S:-300}
+ARM_B_REPEATS=${ARM_B_REPEATS:-3}
+JETSON_INDEX=${JETSON_INDEX:-https://pypi.jetson-ai-lab.io/jp6/cu126}
 
 current_load() {
     cut -d' ' -f1 "$LOADAVG"
@@ -66,6 +71,12 @@ done
 need python3 -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst'
 need python3 -c 'import cv2'
 need python3 -c 'import numpy'
+case " $EXPERIMENTS " in
+    *" after_gpu_load "* | *" after_dla_load "*) need test -x "$TRTEXEC" ;;
+esac
+case " $EXPERIMENTS " in
+    *" after_arm_b "*) [ -n "${ARM_B_SITE:-}" ] || need python3 -m pip --version ;;
+esac
 [ "$missing" = 0 ] || exit 1
 
 export YOLOV8_PARSER_LIB=$SCRATCH/libyolov8_parser.so
@@ -146,8 +157,26 @@ environment_of() {
 
 FIRST_ERROR='Failed in mem copy\|illegal memory access\|cudaErrorIllegalAddress'
 
+kernel_log() {
+    local since=$1 through=$2 lines
+    lines=$(journalctl -k --since "@$since" --until "@$through" --no-pager -o cat 2>/dev/null)
+    [ -n "$lines" ] || lines=$(dmesg 2>/dev/null | tail -n 300)
+    echo "--- kernel log from 3 s before to 3 s after the first CUDA error: GPU, DLA, MMU and fault lines, first 80 of $(grep -ci 'nvgpu\|ga10b\|nvdla\|mmu\|fault\|client\|addr' <<<"$lines")"
+    grep -i 'nvgpu\|ga10b\|nvdla\|mmu\|fault\|client\|addr' <<<"$lines" | head -n 80
+}
+
+board_state() {
+    local zone node
+    echo "state: $(for zone in /sys/class/thermal/thermal_zone*; do printf '%s=%s ' "$(cat "$zone/type" 2>/dev/null)" "$(cat "$zone/temp" 2>/dev/null)"; done)"
+    for node in /sys/class/devfreq/*; do
+        [ -r "$node/cur_freq" ] && echo "state: $(basename "$node") cur_freq=$(cat "$node/cur_freq") max_freq=$(cat "$node/max_freq" 2>/dev/null)"
+    done
+    echo "state: power $(timeout 5 nvpmodel -q 2>/dev/null | tail -n 2 | head -n 1)"
+    echo "state: tegrastats $(timeout 3 tegrastats --interval 1000 2>/dev/null | head -n 1)"
+}
+
 show_failure() {
-    local file=$1 error_line=$2
+    local file=$1 error_line=$2 since=$3 through=$4
     if [ -n "$error_line" ]; then
         echo "--- from 15 lines before to 40 lines after the first CUDA error"
         sed -n "$((error_line > 15 ? error_line - 15 : 1)),$((error_line + 40))p" "$file"
@@ -156,8 +185,7 @@ show_failure() {
     fi
     echo "--- last 25 lines"
     tail -n 25 "$file"
-    echo "--- kernel log, GPU and DLA lines"
-    { dmesg 2>/dev/null || journalctl -k -n 400 --no-pager 2>&1; } | grep -i 'ga10b\|nvgpu\|mmu\|fault\|nvdla\|engine\|journal' | tail -n 40
+    kernel_log "$since" "$through"
 }
 
 wait_quiet() {
@@ -177,6 +205,7 @@ run_repeat() {
     out=$SCRATCH/runs/$name.$repeat
     mkdir -p "$out"
     echo "=== $name mode=$mode repeat=$repeat mem_available_kb=$(awk '/^MemAvailable/ { print $2 }' /proc/meminfo) leftover_arm_c=$(pgrep -fc 'arm_c[.]py')"
+    board_state
     start=$(now_us)
     env PYTHONUNBUFFERED=1 "$(environment_of "$name")" timeout -k 10 "$((WARMUP_S + MEASURE_S + HANG_MARGIN_S))" \
         stdbuf -oL -eL "$arms/c/run" "$mode" "$CLIP" "$WARMUP_S" "$MEASURE_S" "$out" > >(stamp "$start" >"$out/arm.out") 2>&1 &
@@ -202,7 +231,13 @@ run_repeat() {
     echo "decoder_buffer_unavailable=$(grep -c 'OutputBufferUnavailable' "$out/arm.out") segment_warnings=$(grep -c 'data flow before segment event' "$out/arm.out")"
     grep 'data flow before segment event\|OutputBufferUnavailable' "$out/arm.out" | awk '{ print "  at " $1 "s: " (/segment/ ? "segment warning" : "decoder buffer unavailable") }' | tail -n 12
     if [ "$verdict" != ok ]; then
-        show_failure "$out/arm.out" "$error_line"
+        local since=$((start / 1000000)) through
+        through=$(date +%s)
+        if [ "$first_error" != - ]; then
+            since=$((start / 1000000 + ${first_error%.*} - 3))
+            through=$((since + 7))
+        fi
+        show_failure "$out/arm.out" "$error_line" "$since" "$through"
         failed_repeat=1
     fi
     rows+=("$name $mode $repeat $verdict $status $window_start $first_error ${frames:--}")
@@ -230,11 +265,77 @@ run_through_driver() {
             verdict=ok
         fi
         echo "repeat=$repeat verdict=$verdict frames_in=${frames:--}"
-        [ "$verdict" = ok ] || show_failure "$out" "$error_line"
+        [ "$verdict" = ok ] || show_failure "$out" "$error_line" "$(($(stat -c %Y "$out") - 5))" "$(($(stat -c %Y "$out") + 2))"
         rows+=("bench_baseline capacity $repeat $verdict - - - ${frames:--}")
     done
     grep '^NOT_RUN' "$work/arm.log"
     python3 "$HERE/arm_table.py" "$work/arm.log"
+}
+
+run_child() {
+    "$@" &
+    child=$!
+    wait "$child"
+    local status=$?
+    child=""
+    return $status
+}
+
+install_arm_b_site() {
+    if [ -n "${ARM_B_SITE:-}" ]; then
+        echo "$ARM_B_SITE"
+        return 0
+    fi
+    local site=$SCRATCH/site requirements=$HERE/arms/a/requirements.txt jetson_pins ultralytics_pins
+    jetson_pins=$(grep -E '^(torch|torchvision)==' "$requirements")
+    ultralytics_pins=$(grep -E '^(ultralytics|numpy)==' "$requirements")
+    mkdir -p "$site"
+    python3 -m pip install -q --no-cache-dir --no-deps --target "$site" --index-url "$JETSON_INDEX" $jetson_pins >&2 &&
+        python3 -m pip install -q --no-cache-dir --no-deps --target "$site" $ultralytics_pins >&2 &&
+        python3 -m pip install -q --no-cache-dir --target "$site" matplotlib pillow pyyaml requests scipy psutil polars ultralytics-thop >&2 &&
+        (cd "$SCRATCH" && PYTHONPATH=$site python3 -c 'import torch; assert torch.cuda.is_available()') >&2 &&
+        echo "$site"
+}
+
+run_arm_b() {
+    local site work=$SCRATCH/runs/arm_b
+    if ! site=$(install_arm_b_site); then
+        echo "arm B dependencies did not install" >&2
+        return 1
+    fi
+    mkdir -p "$SCRATCH/config/ultralytics" "$SCRATCH/config/matplotlib" "$SCRATCH/cache/torch_home"
+    PYTHONPATH=$site YOLO_CONFIG_DIR=$SCRATCH/config/ultralytics MPLCONFIGDIR=$SCRATCH/config/matplotlib \
+        TORCH_HOME=$SCRATCH/cache/torch_home YOLO_AUTOINSTALL=False WORK=$work ARMS_DIR=$HERE/arms ARM=b MODE=capacity \
+        REPEATS=$ARM_B_REPEATS WARMUP_S=$WARMUP_S MEASURE_S=$MEASURE_S CLIP=$CLIP \
+        run_child timeout -k 10 "$((ARM_B_REPEATS * (WARMUP_S + MEASURE_S + 300 + QUIET_WAIT_S)))" "$HERE/arm_bench.sh"
+    local status=$?
+    grep '^@@\|^NOT_RUN\|^frames_in\|^cpu_cores' "$work/arm.log"
+    return $status
+}
+
+prelude() {
+    local name=$1 status=0 out=$SCRATCH/runs/prelude.$1.out
+    mkdir -p "$SCRATCH/runs"
+    case $name in
+        after_gpu_load)
+            echo "--- prelude: trtexec on the YOLOv8 GPU engine for ${LOAD_S}s"
+            run_child timeout -k 10 "$((LOAD_S + 120))" "$TRTEXEC" --loadEngine="$YOLO_ENGINE" --duration="$LOAD_S" >"$out" 2>&1 || status=$?
+            ;;
+        after_dla_load)
+            echo "--- prelude: trtexec on the ResNet50 DLA engine, DLA core 0, for ${LOAD_S}s"
+            run_child timeout -k 10 "$((LOAD_S + 120))" "$TRTEXEC" --loadEngine="$RESNET_ENGINE" --useDLACore=0 --duration="$LOAD_S" >"$out" 2>&1 || status=$?
+            ;;
+        after_arm_b)
+            echo "--- prelude: arm B, capacity, $ARM_B_REPEATS repeats through arm_bench.sh"
+            run_arm_b >"$out" 2>&1 || status=$?
+            ;;
+        *) return 0 ;;
+    esac
+    echo "prelude_status=$status"
+    grep -i 'throughput\|GPU Compute Time: min\|^@@\|^NOT_RUN\|^frames_in\|^cpu_cores' "$out" | tail -n 20
+    [ "$status" = 0 ] || tail -n 20 "$out"
+    board_state
+    return "$status"
 }
 
 run_experiment() {
@@ -245,6 +346,14 @@ run_experiment() {
     fi
     if [ "$name" = bench_baseline ]; then
         run_through_driver "$arms"
+        return 0
+    fi
+    if ! wait_quiet; then
+        echo "load $(current_load) did not drop below 1.0 in ${QUIET_WAIT_S}s; stopping" >&2
+        return 1
+    fi
+    if ! prelude "$name"; then
+        rows+=("$name $(mode_of "$name") - prelude_failed - - - -")
         return 0
     fi
     for repeat in $(seq 1 "$REPEATS"); do
@@ -260,7 +369,14 @@ run_experiment() {
 
 count=$(wc -w <<<"$EXPERIMENTS")
 echo "experiments: $EXPERIMENTS"
-echo "estimate: up to $((count * REPEATS * (WARMUP_S + MEASURE_S + 20) / 60)) min plus waits for load below 1.0; each experiment stops at its first failure"
+prelude_s=0
+for experiment in $EXPERIMENTS; do
+    case $experiment in
+        after_gpu_load | after_dla_load) prelude_s=$((prelude_s + LOAD_S)) ;;
+        after_arm_b) prelude_s=$((prelude_s + ARM_B_REPEATS * (WARMUP_S + MEASURE_S + 30) + 300)) ;;
+    esac
+done
+echo "estimate: up to $(((count * REPEATS * (WARMUP_S + MEASURE_S + 20) + prelude_s) / 60)) min plus waits for load below 1.0; each experiment stops at its first failure"
 echo "clip: $(basename "$CLIP") $(gst-discoverer-1.0 "$CLIP" 2>/dev/null | grep -m1 -i 'duration' | tr -s ' ')"
 for engine in "$YOLO_ENGINE" "$RESNET_ENGINE"; do
     echo "engine: $(basename "$engine") bytes=$(stat -c %s "$engine") sha256=$(sha256sum "$engine" | cut -d' ' -f1)"
