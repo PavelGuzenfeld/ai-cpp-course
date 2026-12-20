@@ -39,7 +39,7 @@ fi
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/l24-arm-c-diag.XXXXXX")
 child=""
 stop_child() {
-    [ -z "$child" ] || pkill -TERM -P "$child" 2>/dev/null
+    [ -z "$child" ] || kill -TERM "$child" 2>/dev/null
 }
 trap 'rm -rf "$SCRATCH"' EXIT
 trap 'stop_child; exit 1' INT TERM HUP
@@ -57,7 +57,6 @@ need test -s "$RESNET_ENGINE"
 need command -v g++
 need command -v timeout
 need command -v stdbuf
-need command -v pkill
 need test -f "$DEEPSTREAM_INCLUDE/nvdsinfer_custom_impl.h"
 need test -f "$CUDA_INCLUDE/cuda_runtime_api.h"
 for element in nvurisrcbin nvv4l2decoder nvstreammux nvinfer nvvideoconvert identity tee queue fakesink appsink; do
@@ -146,15 +145,13 @@ run_repeat() {
     mkdir -p "$out"
     echo "=== $name mode=$mode repeat=$repeat mem_available_kb=$(awk '/^MemAvailable/ { print $2 }' /proc/meminfo) leftover_arm_c=$(pgrep -fc 'arm_c[.]py')"
     start=$(now_us)
-    (
-        env PYTHONUNBUFFERED=1 "$(environment_of "$name")" timeout -k 10 "$((WARMUP_S + MEASURE_S + HANG_MARGIN_S))" \
-            stdbuf -oL -eL "$arms/c/run" "$mode" "$CLIP" "$WARMUP_S" "$MEASURE_S" "$out" 2>&1 | stamp "$start" >"$out/arm.out"
-        exit "${PIPESTATUS[0]}"
-    ) &
+    env PYTHONUNBUFFERED=1 "$(environment_of "$name")" timeout -k 10 "$((WARMUP_S + MEASURE_S + HANG_MARGIN_S))" \
+        stdbuf -oL -eL "$arms/c/run" "$mode" "$CLIP" "$WARMUP_S" "$MEASURE_S" "$out" > >(stamp "$start" >"$out/arm.out") 2>&1 &
     child=$!
     wait "$child"
     status=$?
     child=""
+    wait
     [ -e "$out/window_start" ] && window_start=$(seconds_since "$start" "$(stat -c %.6Y "$out/window_start" | tr -d .,)")
     error_line=$(grep -m1 -n 'illegal memory access\|cudaErrorIllegalAddress' "$out/arm.out" | cut -d: -f1)
     [ -z "$error_line" ] || first_error=$(sed -n "${error_line}p" "$out/arm.out" | awk '{ print $1 }')
@@ -173,13 +170,15 @@ run_repeat() {
     grep 'data flow before segment event\|OutputBufferUnavailable' "$out/arm.out" | awk '{ print "  at " $1 "s: " (/segment/ ? "segment warning" : "decoder buffer unavailable") }' | tail -n 12
     if [ "$verdict" != ok ]; then
         if [ -n "$error_line" ]; then
-            echo "--- 15 lines before the first illegal access"
-            sed -n "$((error_line > 15 ? error_line - 15 : 1)),${error_line}p" "$out/arm.out"
+            echo "--- from 15 lines before to 40 lines after the first illegal access"
+            sed -n "$((error_line > 15 ? error_line - 15 : 1)),$((error_line + 40))p" "$out/arm.out"
+            echo "--- nvinfer and bus errors"
+            grep 'infer_P[12]\|ERROR\|error' "$out/arm.out" | grep -v 'cudaErrorIllegalAddress\|illegal memory access' | tail -n 20
         fi
         echo "--- last 25 lines"
         tail -n 25 "$out/arm.out"
-        echo "--- dmesg tail"
-        dmesg 2>&1 | tail -n 20
+        echo "--- kernel log tail"
+        { dmesg 2>/dev/null || journalctl -k -n 20 --no-pager 2>&1; } | tail -n 20
         failed_repeat=1
     fi
     rows+=("$name $mode $repeat $verdict $status $window_start $first_error ${frames:--}")
