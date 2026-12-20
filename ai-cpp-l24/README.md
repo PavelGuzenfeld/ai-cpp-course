@@ -131,7 +131,8 @@ python3 arm_table.py "$WORK/arm.log"
 `arm_table.py` gives one table per mode: aggregate fps, per-pipeline p50 and p99 (nearest rank over
 all frame records of a repeat), CPU cores, bytes copied per frame, each as median with range over
 the repeats. Spread above 10% of the median is labelled unstable. Real-time mode adds the drop
-count next to p50 and p99. A capacity log with drops is rejected.
+count next to p50 and p99. A capacity log with drops is rejected. Repeats that did not run are left out
+of the numbers; the arm's status says how many and why, or the arm is listed as not run if none completed.
 
 ### Clip
 

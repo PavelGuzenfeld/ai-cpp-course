@@ -130,6 +130,15 @@ def test_arm_that_failed_is_listed_with_its_reason_not_omitted(tmp_path):
     assert "arm exited non-zero" in row["status"]
 
 
+def test_completed_repeats_are_shown_next_to_the_ones_that_did_not_run(tmp_path):
+    failed = "@@ arm=C mode=capacity repeat=3 measured_s=60\nNOT_RUN reason=arm c exited non-zero\n"
+    rows = rows_for(tmp_path, *repeats([{"cpu": 2.0}, {"cpu": 2.2}], arm="C"), failed)
+    row = rows[("capacity", "C", "all")]
+    assert (row["fps"], row["cpu"], row["repeats"]) == ("30.0 (30.0-30.0)", "2.10 (2.00-2.20)", "2")
+    assert row["status"].endswith("1 of 3 not run: arm c exited non-zero")
+    assert rows[("capacity", "C", "P1")]["p50"] == "50.0 (50.0-50.0)"
+
+
 def test_log_without_a_bytes_counter_is_rejected(tmp_path):
     log = "".join(line + "\n" for line in repeat_log().splitlines() if not line.startswith("bytes_copied"))
     result = run_tool(tmp_path, log)
