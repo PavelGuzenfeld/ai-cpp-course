@@ -655,6 +655,22 @@ What it shows:
   but one: pinned on cpu 16, `atomic::wait` stayed at 15.55-17.96 µs against
   19.39-531.28 µs for `condition_variable`.
 
+What each waiter calls, from `strace -f` (6.19) in the default container, no
+extra flag, 120 rounds on two pinned cpus, libstdc++ 16:
+
+```bash
+strace -f -o atomic.trace python3 -c 'import os, sched_native as sn; a, b = sorted(os.sched_getaffinity(0))[:2]; sn.handoff_latency_ns("atomic", a, b, 20)'
+```
+
+- **`condition_variable`**: 120 `futex(FUTEX_WAIT_BITSET_PRIVATE|FUTEX_CLOCK_REALTIME)`
+  and 121 `FUTEX_WAKE_PRIVATE` in the waiter thread, one of each per round.
+- **`atomic::wait`**: 480 `sched_yield` and 120 `futex(FUTEX_WAIT_PRIVATE)`, four
+  yields then one wait per round. No futex call before the block; it yields
+  first.
+- **Direct futex**: one `FUTEX_WAIT_PRIVATE` per round.
+- Each waiter's wait call was entered and returned 0 every round. That the
+  waiter blocked in the timed runs is not shown: strace slows both threads.
+
 What the data does not explain:
 
 - **Which scheduler decision put the waiter on an E-core.** The probe reads the
@@ -667,10 +683,6 @@ What the data does not explain:
   [Which task held the cpu](#which-task-held-the-cpu-not-identified-here)).
 - **The 0.2-1.4% of wakeups that did change cpu.** Not split by direction or
   cause in the batches above; the probe now splits them by direction, pending a measured run.
-- **What `atomic::wait` and `condition_variable` call underneath.** The image
-  has no `strace`, so we did not confirm that both end in `FUTEX_WAIT` on this
-  libstdc++, or whether `atomic::wait` spins before blocking. The 200 µs gap
-  is meant to leave every waiter asleep, but that was not observed either.
 - **Why the E-core share moves between batches.** Two batches about a minute
   apart gave 63% and 100% for the same row.
 
