@@ -29,10 +29,12 @@ need test -s "$CLIP"
 need test -s "$YOLO_ENGINE"
 need test -s "$RESNET_ENGINE"
 need test -f "$DEEPSTREAM_INCLUDE/nvdsinfer_custom_impl.h"
-for element in nvurisrcbin nvstreammux nvinfer nvvideoconvert identity tee queue appsink; do
+for element in nvurisrcbin nvv4l2decoder nvstreammux nvinfer nvvideoconvert identity tee queue fakesink appsink; do
     need gst-inspect-1.0 "$element"
 done
-need python3 -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst; import cv2, numpy'
+need python3 -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst'
+need python3 -c 'import cv2'
+need python3 -c 'import numpy'
 [ "$missing" = 0 ] || exit 1
 
 export YOLOV8_PARSER_LIB=$SCRATCH/libyolov8_parser.so
@@ -40,9 +42,9 @@ g++ -std=c++20 -O2 -Wall -shared -fPIC -I"$DEEPSTREAM_INCLUDE" "$HERE/arms/c/yol
 
 for mode in capacity realtime; do
     WORK=$SCRATCH/$mode ARM=c MODE=$mode "$HERE/arm_bench.sh"
+    grep -v "^frame " "$SCRATCH/$mode/arm.log" || true
     python3 "$HERE/arm_table.py" "$SCRATCH/$mode/arm.log" || true
     if grep -q '^NOT_RUN' "$SCRATCH/$mode/arm.log"; then
-        grep '^NOT_RUN' "$SCRATCH/$mode/arm.log"
         for out in "$SCRATCH/$mode"/arm.*/arm.out; do
             echo "== $mode $(basename "$(dirname "$out")")"
             tail -n 40 "$out"

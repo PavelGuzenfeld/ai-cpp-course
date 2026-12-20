@@ -135,7 +135,8 @@ def main(argv, backend, out=sys.stdout):
     if mode not in MODES:
         sys.exit(f"mode must be capacity or realtime, got {mode}")
     paths = config_paths(out_dir)
-    configs = nvinfer_configs(os.environ["YOLO_ENGINE"], os.environ["RESNET_ENGINE"], os.environ["YOLOV8_PARSER_LIB"])
+    yolo_engine, resnet_engine, parser_lib = (Path(os.environ[name]).resolve() for name in ("YOLO_ENGINE", "RESNET_ENGINE", "YOLOV8_PARSER_LIB"))
+    configs = nvinfer_configs(yolo_engine, resnet_engine, parser_lib)
     for name, text in configs.items():
         Path(paths[name]).write_text(text)
     recorder = Recorder(mode, backend.clock)

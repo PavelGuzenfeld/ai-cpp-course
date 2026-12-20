@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+from pathlib import Path
 
 import pipelines as stock
 
@@ -93,4 +94,4 @@ class Session:
 
 
 def open_session(description, recorder):
-    return Session(description, recorder, os.environ["YOLOV8_PARSER_LIB"])
+    return Session(description, recorder, str(Path(os.environ["YOLOV8_PARSER_LIB"]).resolve()))

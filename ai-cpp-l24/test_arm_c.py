@@ -296,6 +296,17 @@ def test_session_is_opened_on_the_mode_launch_and_configs_written_to_out_dir(tmp
     assert "custom-lib-path=/s/libyolov8_parser.so" in (out_dir / "p1_yolov8.txt").read_text()
 
 
+def test_relative_engine_and_parser_paths_reach_nvinfer_absolute(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for variable, name in (("YOLO_ENGINE", "yolo.engine"), ("RESNET_ENGINE", "resnet.engine"), ("YOLOV8_PARSER_LIB", "lib.so")):
+        monkeypatch.setenv(variable, name)
+    _, _, out_dir, _ = run_arm(tmp_path, "capacity")
+    p1 = config_of((out_dir / "p1_yolov8.txt").read_text())["property"]
+    p2 = config_of((out_dir / "p2_resnet50.txt").read_text())["property"]
+    assert (p1["model-engine-file"], p1["custom-lib-path"]) == (str(tmp_path / "yolo.engine"), str(tmp_path / "lib.so"))
+    assert p2["model-engine-file"] == str(tmp_path / "resnet.engine")
+
+
 def test_run_script_is_executable():
     assert (ARM_DIR / "run").stat().st_mode & stat.S_IXUSR
 

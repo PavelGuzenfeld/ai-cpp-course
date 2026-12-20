@@ -286,6 +286,7 @@ How the arm maps to the interface:
   P2's 1000 scores copied to the host for nvinfer's stock classifier parser, which has no counter in this repo. It also skips the copy the arm keeps of each grey frame
   for the next flow step, and anything inside nvinfer, TensorRT or the DLA hand-off.
 - `window_start` is created once a frame has left all three branches (engines loaded) and `WARMUP_S` has passed.
+- CPU cores include the arm's Python pad probes and `overrun` callbacks, which run inside the measured process.
 
 Needs DeepStream 7.1, the GStreamer 1.0 Python bindings (`gi`), OpenCV and numpy. It also needs `YOLO_ENGINE`, `RESNET_ENGINE` and
 `YOLOV8_PARSER_LIB` (the built parser) in the environment. `arm_c_board.sh` does all of that on the board.
@@ -296,8 +297,8 @@ CLIP=clip.mp4 YOLO_ENGINE=yolov8_gpu.engine RESNET_ENGINE=resnet50_dla.engine ai
 ```
 
 It refuses to start unless the load is below 1.0. It writes only to one `mktemp -d` directory under `/tmp`, removed on exit, with the config and cache
-directories pointed into it. It builds the parser there with `g++`, runs both modes through `arm_bench.sh`, and prints both tables.
-When a repeat does not run, it also prints the arm's output.
+directories pointed into it. It builds the parser there with `g++`, runs both modes through `arm_bench.sh`, and prints each log without its
+`frame` lines, then the table. When a repeat does not run, it also prints the arm's output.
 
 Arm C numbers: pending, not run on a board yet. Nothing in this section has run on an Orin AGX.
 Untried there: two nvinfer branches sharing one batch through a tee, the timestamps `file-loop` produces under `identity sync=true`, and whether
