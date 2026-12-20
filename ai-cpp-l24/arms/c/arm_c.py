@@ -19,6 +19,7 @@ QUEUE = "max-size-buffers=2 max-size-bytes=0 max-size-time=0"
 POLL_S = 0.1
 FIRST_FRAME_TIMEOUT_S = 300
 CONFIG_FILES = {"p1": "p1_yolov8.txt", "p2": "p2_resnet50.txt"}
+P3_CONVERSIONS = {"copy_vic": " copy-hw=2", "compute_gpu": " compute-hw=1", "stock": ""}
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ def config_paths(out_dir):
     return {name: str(Path(out_dir) / file) for name, file in CONFIG_FILES.items()}
 
 
-def launch_description(mode, clip, configs):
+def launch_description(mode, clip, configs, p3_convert="copy_vic"):
     queue = f"leaky=downstream {QUEUE}" if mode == "realtime" else QUEUE
     return (HERE / "pipeline.launch").read_text().format(
         uri=Path(clip).resolve().as_uri(),
@@ -46,6 +47,7 @@ def launch_description(mode, clip, configs):
         queue=queue,
         p1=configs["p1"],
         p2=configs["p2"],
+        p3_convert=P3_CONVERSIONS[p3_convert],
     )
 
 
@@ -132,6 +134,9 @@ def measure(session, recorder, clock, warmup_s, measure_s, out_dir):
 
 def main(argv, backend, out=sys.stdout):
     mode, clip, warmup_s, measure_s, out_dir = argv
+    p3_convert = os.environ.get("P3_CONVERT", "copy_vic")
+    if p3_convert not in P3_CONVERSIONS:
+        sys.exit(f"P3_CONVERT must be one of {', '.join(P3_CONVERSIONS)}, got {p3_convert}")
     if mode not in MODES:
         sys.exit(f"mode must be capacity or realtime, got {mode}")
     paths = config_paths(out_dir)
@@ -140,7 +145,7 @@ def main(argv, backend, out=sys.stdout):
     for name, text in configs.items():
         Path(paths[name]).write_text(text)
     recorder = Recorder(mode, backend.clock)
-    session = backend.open_session(launch_description(mode, clip, paths), recorder)
+    session = backend.open_session(launch_description(mode, clip, paths, p3_convert), recorder)
     try:
         parser_bytes = measure(session, recorder, backend.clock, float(warmup_s), float(measure_s), out_dir)
     except RuntimeError as error:
