@@ -211,6 +211,18 @@ def test_arm_that_never_starts_its_window_is_not_run_with_a_reason(tmp_path):
     assert "NOT_RUN reason=no window_start from arm fake within 1s" in log
 
 
+def test_arm_that_exits_before_its_window_end_is_not_run_with_its_exit_status(tmp_path):
+    body = 'touch -d @1000 "$5/window_start"\nexit 3\n'
+    log = (drive(tmp_path, body) / "arm.log").read_text()
+    assert "NOT_RUN reason=arm fake exited with status 3 before window_end\n" in log
+
+
+def test_arm_that_never_ends_its_window_is_not_run_as_a_timeout(tmp_path):
+    body = 'touch -d @1000 "$5/window_start"\nsleep 30\n'
+    log = (drive(tmp_path, body, WINDOW_WAIT_S="1") / "arm.log").read_text()
+    assert "NOT_RUN reason=no window_end from arm fake within 1s\n" in log
+
+
 def test_arm_whose_window_has_no_length_is_not_run_with_a_reason(tmp_path):
     body = 'touch -d @1000 "$5/window_start" "$5/window_end"\n' + ARM_OUTPUT
     log = (drive(tmp_path, body) / "arm.log").read_text()
