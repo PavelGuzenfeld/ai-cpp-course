@@ -30,6 +30,8 @@ table says nothing about contention. That is the next step of the lesson.
 | [arm_d_board.sh](arm_d_board.sh) | Runs on the board: builds arm D into a scratch directory with `nvcc` and `g++` and runs it in both modes through the driver |
 | [arm_d_fixture.cpp](arm_d_fixture.cpp) | Arm D's core on a fixture backend: no CUDA, used by the tests as a fake arm D |
 | [test_arm_d.py](test_arm_d.py) | Arm D off the board: pool, refcounts, index queues and the copy counter on fixtures, NMS and softmax, the driver run, the board script's guards |
+| [full_runs_board.sh](full_runs_board.sh) | Runs on the board: builds the engines and arm A to D once, runs the four arms one at a time in both modes, prints one table |
+| [test_full_runs.py](test_full_runs.py) | The full-run script on fake arms: guards, arm order, a failing arm, plus the Results section contract |
 
 ```bash
 pytest ai-cpp-l24/ -v
@@ -383,3 +385,49 @@ once; it did not stop the run. Capacity latencies include the time a slot waits 
 
 Test it with `pytest ai-cpp-l24/test_arm_d.py`. It needs `g++` with C++20 for the fixture and probes, and runs no CUDA.
 The fixture checks every frame a stage reads against the one its slot was published with, so a slot reused while referenced fails the run.
+
+## Results
+
+Full protocol from [#338](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/338) on one Orin AGX, JetPack 6.2, MAXN as found: every arm in both modes,
+3 repeats of 10 s warm-up and 60 s measured, median with range. Numbers are pending the board run in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345).
+
+```bash
+CLIP=clip.mp4 YOLO_ONNX=yolov8s.onnx RESNET_ONNX=resnet50-v1-12.onnx YOLO_WEIGHTS=yolov8s.pt RESNET_WEIGHTS=resnet50-11ad3fa6.pth \
+    ai-cpp-l24/full_runs_board.sh
+```
+
+It builds the YOLOv8s FP16 GPU engine and the ResNet50 FP16 DLA engine once, installs arm A and B's Python packages into its scratch directory,
+and runs arms a, b, c, d in that order, one at a time, waiting for the load to drop below 1.0 between runs. A failing arm is reported and the next one still runs.
+It writes only to one `mktemp -d` directory under `/tmp`, removed on exit, and prints one table at the end.
+
+### Capacity
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | pending | - | - | - | pending | pending | 0 | pending |
+| b | all | pending | - | - | - | pending | pending | 0 | pending |
+| c | all | pending | - | - | - | pending | pending | 0 | pending |
+| d | all | pending | - | - | - | pending | pending | 0 | pending |
+
+### Real-time
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | pending | - | - | - | pending | pending | 0 | pending |
+| b | all | pending | - | - | - | pending | pending | 0 | pending |
+| c | all | pending | - | - | - | pending | pending | 0 | pending |
+| d | all | pending | - | - | - | pending | pending | 0 | pending |
+
+### A to B
+
+Engine format alone, same processes. Pending.
+
+### B to D
+
+Convergence alone, same engines. Pending.
+
+### B to C
+
+DeepStream against the separate processes at equal engines. Pending.
+
+Not verified: DeepStream hand-tuning, INT8, power mode and clocks, the NX, accuracy, one board, one clip.
