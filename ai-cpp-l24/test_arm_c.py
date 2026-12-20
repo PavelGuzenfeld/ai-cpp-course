@@ -23,6 +23,7 @@ BOARD_SCRIPT = LESSON / "arm_c_board.sh"
 COST_S = {"P1": 0.25, "P2": 0.5, "P3": 0.125}
 APPSINK_BYTES = 1920 * 1080
 PARSER_BYTES = 84 * 8400 * 4
+SCORES_BYTES = 1000 * 4
 
 PROBE = r"""
 #include "yolov8_decode.hpp"
@@ -267,9 +268,9 @@ def test_window_starts_only_after_a_frame_has_left_every_branch(tmp_path):
     assert (out_dir / "window_start").stat().st_mtime_ns < (out_dir / "window_end").stat().st_mtime_ns
 
 
-def test_bytes_copied_is_appsink_frames_plus_parser_reads_inside_the_window(tmp_path):
+def test_bytes_copied_is_appsink_frames_plus_parser_reads_plus_p2_scores_inside_the_window(tmp_path):
     _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4)
-    assert f"bytes_copied total={4 * (APPSINK_BYTES + PARSER_BYTES)}" in output
+    assert f"bytes_copied total={4 * (APPSINK_BYTES + PARSER_BYTES + SCORES_BYTES)}" in output
 
 
 def test_capacity_mode_reports_zero_drops_even_when_queues_fill(tmp_path):

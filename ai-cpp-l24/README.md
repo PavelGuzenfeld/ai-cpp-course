@@ -292,8 +292,8 @@ How the arm maps to the interface:
 - Latency: from the frame reaching the tee (decoded and muxed) to the end of the branch: the `fakesink` after nvinfer for P1 and P2, and
   the end of the flow for P3. Frames are matched by buffer timestamp. Decode is not in it, as in arms A and B.
 - `frames_in`: buffers through the tee in the window.
-- `bytes_copied`: the appsink buffers (the NVMM-to-CPU grey copy, 1920x1080 bytes a frame) plus the parser's head bytes. It does not count
-  P2's 1000 scores copied to the host for nvinfer's stock classifier parser, which has no counter in this repo. It also skips the copy the arm keeps of each grey frame
+- `bytes_copied`: the appsink buffers (the NVMM-to-CPU grey copy, 1920x1080 bytes a frame), the parser's head bytes, and the 1000 float32 scores
+  nvinfer copies to the host for P2 (4000 bytes a frame, a constant in the arm, as arm B counts the same copy). It skips the copy the arm keeps of each grey frame
   for the next flow step, and anything inside nvinfer, TensorRT or the DLA hand-off.
 - `window_start` is created once a frame has left all three branches (engines loaded) and `WARMUP_S` has passed.
 - CPU cores include the arm's Python pad probes and `overrun` callbacks, which run inside the measured process.

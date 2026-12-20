@@ -17,6 +17,7 @@ PIPELINES = ("P1", "P2", "P3")
 MODES = ("capacity", "realtime")
 QUEUE = "max-size-buffers=2 max-size-bytes=0 max-size-time=0"
 POLL_S = 0.1
+RESNET_SCORES_BYTES = 1000 * 4
 FIRST_FRAME_TIMEOUT_S = 300
 CONFIG_FILES = {"p1": "p1_yolov8.txt", "p2": "p2_resnet50.txt"}
 P3_CONVERSIONS = {"copy_vic": " copy-hw=2", "compute_gpu": " compute-hw=1", "stock": ""}
@@ -60,7 +61,7 @@ class Recorder:
         self.ready_at = {}
         self.finished = set()
         self.recording = False
-        self.frames_in = self.appsink_bytes = 0
+        self.frames_in = self.host_copy_bytes = 0
         self.latencies_ms = {name: [] for name in PIPELINES}
         self.drops = dict.fromkeys(PIPELINES, 0)
 
@@ -75,13 +76,15 @@ class Recorder:
         now = self.clock()
         with self.lock:
             self.finished.add(pipeline)
+            if self.recording and pipeline == "P2":
+                self.host_copy_bytes += RESNET_SCORES_BYTES
             if self.recording and pts in self.ready_at:
                 self.latencies_ms[pipeline].append((now - self.ready_at[pts]) * 1000)
 
     def copied(self, size):
         with self.lock:
             if self.recording:
-                self.appsink_bytes += size
+                self.host_copy_bytes += size
 
     def overrun(self, pipeline):
         with self.lock:
@@ -114,7 +117,7 @@ def report(recorder, parser_bytes, out):
         for latency in recorder.latencies_ms[name]:
             print(f"frame pipeline={name} latency_ms={latency:.3f}", file=out)
     print(f"frames_in count={recorder.frames_in}", file=out)
-    print(f"bytes_copied total={recorder.appsink_bytes + parser_bytes}", file=out)
+    print(f"bytes_copied total={recorder.host_copy_bytes + parser_bytes}", file=out)
     for name in PIPELINES:
         print(f"drops pipeline={name} count={recorder.drops[name]}", file=out)
 
