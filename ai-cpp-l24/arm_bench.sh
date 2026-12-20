@@ -16,6 +16,7 @@ FFMPEG_IMAGE=${FFMPEG_IMAGE:-jrottenberg/ffmpeg@sha256:4641478865a2387bb1d180dd9
 PROC_STAT=${PROC_STAT:-/proc/stat}
 CLK_TCK=${CLK_TCK:-$(getconf CLK_TCK)}
 WINDOW_WAIT_S=${WINDOW_WAIT_S:-300}
+ARM_EXITED=2
 CLIP=${CLIP:-$WORK/clip.mp4}
 LOG=${LOG:-$WORK/arm.log}
 mkdir -p "$WORK" "$(dirname "$CLIP")"
@@ -54,7 +55,10 @@ busy_jiffies() {
 wait_for_file() {
     local file=$1 pid=$2 deadline=$((SECONDS + WINDOW_WAIT_S))
     while [ ! -e "$file" ]; do
-        kill -0 "$pid" 2>/dev/null || return 1
+        if ! kill -0 "$pid" 2>/dev/null; then
+            [ -e "$file" ] && return 0
+            return "$ARM_EXITED"
+        fi
         [ "$SECONDS" -lt "$deadline" ] || return 1
         sleep 0.05
     done
@@ -76,7 +80,7 @@ abandon() {
 }
 
 run_repeat() {
-    local repeat=$1 out=$WORK/arm.$1 before after elapsed
+    local repeat=$1 out=$WORK/arm.$1 before after elapsed status=0
     mkdir -p "$out"
     require_quiet
     "$ARMS_DIR/$ARM/run" "$MODE" "$CLIP" "$WARMUP_S" "$MEASURE_S" "$out" >"$out/arm.out" 2>&1 &
@@ -86,7 +90,13 @@ run_repeat() {
         return 0
     fi
     before=$(busy_jiffies)
-    if ! wait_for_file "$out/window_end" "$pid"; then
+    wait_for_file "$out/window_end" "$pid" || status=$?
+    if [ "$status" -eq "$ARM_EXITED" ]; then
+        local arm_status=0
+        wait "$pid" || arm_status=$?
+        not_run "$repeat" "arm $ARM exited with status $arm_status before window_end"
+        return 0
+    elif [ "$status" -ne 0 ]; then
         abandon "$pid" "$repeat" "no window_end from arm $ARM within ${WINDOW_WAIT_S}s"
         return 0
     fi
