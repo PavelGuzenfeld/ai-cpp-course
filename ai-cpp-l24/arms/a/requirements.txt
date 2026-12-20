@@ -1,0 +1,4 @@
+torch==2.8.0
+torchvision==0.23.0
+ultralytics==8.4.244
+numpy==1.26.4
