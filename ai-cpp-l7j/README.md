@@ -576,6 +576,42 @@ transform costing 1947 µs on a Xavier NX against 35 µs on an Orin NX — a 56�
 spread between boards for one call, which is a second reason not to carry an
 engine choice from one platform to another.
 
+### CPU load slows copies before the CPU is full
+
+Memory bandwidth is shared, so a stage with a latency deadline slows down when
+other cores copy, long before those cores are all busy.
+[`fabric_contention_sweep.sh`](fabric_contention_sweep.sh) builds
+[`fabric_victim.cpp`](fabric_victim.cpp) with `g++` into a scratch directory.
+The victim copies 8 MiB (about one 1080p RGBA frame) 40 times per set while `n`
+threads copy their own 8 MiB buffers in a loop. The table gives the p99 by
+nearest rank, as the median of 5 sets. Run it on an otherwise idle board: it
+refuses to start at a load average of 1.0 or more, and it saturates cores.
+It changes no clocks, governors or power mode.
+
+Orin AGX, 12 cores online, JetPack 6.2, load average 0.07 at start, one run of
+the sweep with its defaults:
+
+| Busy CPU threads | Copy time p99 | vs idle | Copies/s (calculated from p99) |
+|---|---|---|---|
+| 0 | 888 µs | 1.00x | 1126 |
+| 2 | 942 µs | 1.06x | 1061 |
+| 4 | 1294 µs | 1.46x | 773 |
+| 6 (the knee) | 2013 µs | 2.27x | 497 |
+| 8 | 2114 µs | 2.38x | 473 |
+| 10 | 2728 µs | 3.07x | 367 |
+| 12 | 2654 µs | 2.99x | 377 |
+
+The knee, the first load where p99 passes 1.5x idle, is at 6 busy threads of 12
+cores. At 4 threads the copy is already at 1.46x, just under the line.
+
+Not measured: this is one run. The power mode and clocks were not read. Only an
+8 MiB copy was tried, with no other GPU load. The 10 and 12 thread rows are
+about equal, so the table shows no trend beyond 10. The top rows also include
+scheduler noise, because the victim shares cores with the loaders, so do not
+read all of that rise as fabric.
+
+Budget a stage with a latency deadline up to the knee.
+
 ### OFA, and knowing what your test proves
 
 The optical-flow accelerator requires **block-linear** input. That is the
@@ -852,6 +888,9 @@ tegrastats --interval 1000     # Monitor in real time
 | [README.md](README.md) | This lesson (Jetson GPU programming) |
 | [engine_contention_bench.sh](engine_contention_bench.sh) | VIC vs GPU for one resize, swept against GPU load |
 | [gpu_load.cu](gpu_load.cu) | The neighbour that loads the GPU for that sweep (host `nvcc`) |
+| [fabric_contention_sweep.sh](fabric_contention_sweep.sh) | Copy p99 of an 8 MiB frame against N busy CPU threads, with the knee (host `g++`) |
+| [fabric_victim.cpp](fabric_victim.cpp) | The victim and the loader threads for that sweep |
+| [test_fabric_sweep.py](test_fabric_sweep.py) | Checks the sweep's table, p99, knee and idle-board refusal from fake samples |
 | [memtype_sweep.cu](memtype_sweep.cu) | Pinned vs pageable copies, who moves the bytes, managed vs explicit round trip, five allocation kinds (host `nvcc`) |
 | [test_memtype_sweep.py](test_memtype_sweep.py) | Checks the sweep source and README; builds and runs it only with `nvcc` and a GPU |
 | [process_layout_bench.sh](process_layout_bench.sh) | One process with N streams vs N processes for N models, via `trtexec` |
