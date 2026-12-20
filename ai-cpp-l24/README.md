@@ -272,8 +272,11 @@ nvurisrcbin (nvv4l2decoder, file-loop) -> identity -> nvstreammux (batch 1) -> t
 - P2: [p2_resnet50.txt](arms/c/p2_resnet50.txt). The DLA engine on core 0 as a classifier on the full frame.
   nvinfer takes per-channel means (`offsets`) but only one scale factor, so ImageNet's three standard deviations become their mean, 0.226. Arm B divides per channel.
 - P3: arm A's Lucas-Kanade (15x15 window, 4 levels, 1000 grid points) on the CPU. `nvvideoconvert` does the grey conversion that arm A does in OpenCV.
-  Its copy to system memory runs on VIC (`copy-hw=2`) by default. `P3_CONVERT` in the environment picks `copy_vic` (the default), `compute_gpu` (`compute-hw=1`, conversion on the GPU) or `stock` (no property: the GPU copy). With nvvideoconvert's own default, the GPU copy (`copy-hw=1`), the GPU copy engine faulted on a read of address 0 in some runs, more often after other GPU work, and the arm died with an illegal memory access ([#385](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/385)).
-  The throughput cost of each choice is not measured yet.
+  The grey frame reaches system memory through a VIC copy (`copy-hw=2`). `P3_CONVERT` picks `copy_vic` (the default), `compute_gpu` (`compute-hw=1`, conversion on the GPU)
+  or `stock` (no property: nvvideoconvert's own GPU copy, `copy-hw=1`). `stock` can die with an illegal memory access: the GPU copy engine faults on a read of address 0,
+  more often after other GPU work ([#385](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/385)). One session on an Orin AGX, JetPack 6.2, 3 repeats per mode:
+  `stock` failed 1 of 3 capacity repeats; `copy_vic` and `compute_gpu` completed 3 of 3 in both modes and cost about 7.7% of capacity fps against stock's 2 completed repeats (90.9 to 83.9 and 84.0).
+  `compute_gpu` had the faster P3 (capacity p50 6.2 ms against 16.5 ms) but the less steady P1 and P3 (capacity P1 p99 41.8 ms against 17.4 ms).
 
 The parser is [arms/c/yolov8_parser.cpp](arms/c/yolov8_parser.cpp), loaded through nvinfer's `custom-lib-path` and `parse-bbox-func-name`.
 The decode is in [arms/c/yolov8_decode.hpp](arms/c/yolov8_decode.hpp). It reads the 84x8400 head attribute-major and keeps the best class per anchor
@@ -307,7 +310,7 @@ It refuses to start unless the load is below 1.0. It writes only to one `mktemp 
 directories pointed into it. It builds the parser there with `g++`, runs both modes through `arm_bench.sh`, and prints each log without its
 `frame` lines, then the table. When a repeat does not run, it also prints the arm's output.
 
-Arm C numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345). A one-repeat smoke run on an Orin AGX built the parser and ran both modes without a failure.
+Arm C numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345). A one-repeat smoke run on an Orin AGX built the parser and ran both modes without a failure. The first protocol run then hit the P3 copy fault above.
 That run dropped no frames, so whether every `overrun` is one dropped frame is still untried.
 `nvurisrcbin` logs "Got data flow before segment event" on its decoder's sink pad during the run; it did not stop the pipeline.
 
