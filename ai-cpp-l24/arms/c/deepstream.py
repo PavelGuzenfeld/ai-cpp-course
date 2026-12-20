@@ -1,0 +1,96 @@
+"""Arm C's GStreamer session: the launch description with pad probes, queue overrun signals and the P3 appsink."""
+
+import ctypes
+import os
+
+import pipelines as stock
+
+
+def build_p3_grey():
+    """Arm A's P3 Lucas-Kanade on a grey frame: nvvideoconvert has already done the colour conversion."""
+    import cv2
+    import numpy as np
+
+    columns, rows = np.meshgrid(np.linspace(0, 1919, stock.LK_GRID_COLUMNS), np.linspace(0, 1079, stock.LK_GRID_ROWS))
+    points = np.stack([columns.ravel(), rows.ravel()], axis=1).astype(np.float32).reshape(-1, 1, 2)
+    previous = []
+
+    def run(grey):
+        if previous:
+            cv2.calcOpticalFlowPyrLK(previous[0], grey, points, None, winSize=stock.LK_WINDOW, maxLevel=stock.LK_MAX_LEVEL)
+        previous[:] = [grey]
+
+    return run
+
+
+class Session:
+    def __init__(self, description, recorder, parser_lib):
+        import gi
+
+        gi.require_version("Gst", "1.0")
+        from gi.repository import Gst
+
+        Gst.init(None)
+        self.Gst, self.recorder, self.p3 = Gst, recorder, build_p3_grey()
+        self.parser = ctypes.CDLL(parser_lib)
+        self.parser.yolov8_parser_bytes_read.restype = ctypes.c_uint64
+        self.pipeline = Gst.parse_launch(description)
+        self.bus = self.pipeline.get_bus()
+        self.probe("front", "sink", lambda pts: recorder.ready(pts))
+        for name in ("P1", "P2"):
+            self.probe(f"sink_{name}", "sink", lambda pts, name=name: recorder.done(name, pts))
+        for name in recorder.latencies_ms:
+            self.pipeline.get_by_name(f"queue_{name}").connect("overrun", lambda queue, name=name: recorder.overrun(name))
+        self.pipeline.get_by_name("sink_P3").connect("new-sample", self.on_p3_sample)
+        if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+            raise RuntimeError("pipeline refused to start")
+
+    def probe(self, element, pad, record):
+        Gst = self.Gst
+
+        def on_buffer(pad, info):
+            record(info.get_buffer().pts)
+            return Gst.PadProbeReturn.OK
+
+        self.pipeline.get_by_name(element).get_static_pad(pad).add_probe(Gst.PadProbeType.BUFFER, on_buffer)
+
+    def on_p3_sample(self, sink):
+        import numpy as np
+
+        Gst = self.Gst
+        sample = sink.emit("pull-sample")
+        buffer = sample.get_buffer()
+        shape = sample.get_caps().get_structure(0)
+        height, width = shape.get_value("height"), shape.get_value("width")
+        ok, mapped = buffer.map(Gst.MapFlags.READ)
+        if not ok:
+            return Gst.FlowReturn.ERROR
+        try:
+            stride = mapped.size // height
+            grey = np.frombuffer(mapped.data, np.uint8, count=stride * height).reshape(height, stride)[:, :width].copy()
+            self.recorder.copied(mapped.size)
+        finally:
+            buffer.unmap(mapped)
+        self.p3(grey)
+        self.recorder.done("P3", buffer.pts)
+        return Gst.FlowReturn.OK
+
+    def poll(self, timeout_s):
+        Gst = self.Gst
+        message = self.bus.timed_pop_filtered(int(timeout_s * Gst.SECOND), Gst.MessageType.ERROR | Gst.MessageType.EOS)
+        if message is None:
+            return None
+        if message.type == Gst.MessageType.EOS:
+            return "end of stream: the clip did not loop"
+        error, debug = message.parse_error()
+        return f"{message.src.get_name()}: {error.message} ({debug})"
+
+    def parser_bytes(self):
+        return self.parser.yolov8_parser_bytes_read()
+
+    def stop(self):
+        self.pipeline.set_state(self.Gst.State.NULL)
+
+
+def open_session(description, recorder):
+    return Session(description, recorder, os.environ["YOLOV8_PARSER_LIB"])

@@ -1,0 +1,15 @@
+[property]
+gpu-id=0
+model-engine-file={engine}
+batch-size=1
+network-mode=2
+network-type=1
+process-mode=1
+gie-unique-id=2
+enable-dla=1
+use-dla-core=0
+model-color-format=0
+offsets=123.675;116.28;103.53
+net-scale-factor=0.01735207357279195
+maintain-aspect-ratio=0
+classifier-threshold=0

@@ -1,0 +1,319 @@
+"""Lesson 24 arm C off the board: the YOLOv8 decode against synthetic heads, the DeepStream configs, and the entry point on a fake session."""
+
+import configparser
+import importlib.util
+import io
+import os
+import statistics
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from test_arm_a import FakeClock, drops_of, lines_of
+
+LESSON = Path(__file__).resolve().parent
+ARM_DIR = LESSON / "arms" / "c"
+TABLE = LESSON / "arm_table.py"
+BOARD_SCRIPT = LESSON / "arm_c_board.sh"
+COST_S = {"P1": 0.25, "P2": 0.5, "P3": 0.125}
+APPSINK_BYTES = 1920 * 1080
+PARSER_BYTES = 84 * 8400 * 4
+
+PROBE = r"""
+#include "yolov8_decode.hpp"
+#include <cstdio>
+#include <vector>
+
+int main()
+{
+    std::size_t anchors{}, classes{};
+    std::scanf("%zu %zu", &anchors, &classes);
+    std::vector<float> thresholds(classes), head((yolov8::box_rows + classes) * anchors);
+    for (auto& value : thresholds) std::scanf("%f", &value);
+    for (auto& value : head) std::scanf("%f", &value);
+    for (auto const& box : yolov8::decode(head, anchors, thresholds))
+        std::printf("%u %.9g %.9g %.9g %.9g %.9g\n", box.class_id, box.confidence, box.left, box.top, box.width, box.height);
+}
+"""
+
+
+def load_arm():
+    spec = importlib.util.spec_from_file_location("arm_c", ARM_DIR / "arm_c.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["arm_c"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+arm_c = load_arm()
+
+
+@pytest.fixture(scope="module")
+def probe(tmp_path_factory):
+    build = tmp_path_factory.mktemp("probe")
+    (build / "probe.cpp").write_text(PROBE)
+    binary = build / "probe"
+    subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", f"-I{ARM_DIR}", str(build / "probe.cpp"), "-o", str(binary)], check=True)
+    return binary
+
+
+def head(classes, anchors):
+    return np.zeros((4 + classes, anchors), dtype=np.float32)
+
+
+def decode(probe, tensor, thresholds):
+    anchors = tensor.shape[1]
+    text = f"{anchors} {len(thresholds)}\n" + " ".join(map(str, thresholds)) + "\n" + " ".join(map(repr, tensor.ravel().tolist()))
+    result = subprocess.run([str(probe)], input=text, capture_output=True, text=True, check=True)
+    return [tuple(float(field) for field in line.split()) for line in result.stdout.splitlines()]
+
+
+def test_head_is_read_attribute_major_with_centre_boxes_in_network_pixels(probe):
+    tensor = head(classes=8, anchors=3)
+    tensor[0:4, 1] = (100, 200, 50, 20)
+    tensor[4 + 7, 1] = 0.5
+    assert decode(probe, tensor, [0.25] * 8) == [(7, 0.5, 75, 190, 50, 20)]
+
+
+def test_score_equal_to_the_threshold_is_rejected_and_just_above_it_is_kept(probe):
+    tensor = head(classes=1, anchors=2)
+    tensor[4, 0] = 0.25
+    tensor[4, 1] = 0.2578125
+    assert [box[1] for box in decode(probe, tensor, [0.25])] == [0.2578125]
+
+
+def test_only_the_best_class_of_an_anchor_is_reported(probe):
+    tensor = head(classes=6, anchors=1)
+    tensor[4 + 2, 0] = 0.5
+    tensor[4 + 5, 0] = 0.75
+    assert [(box[0], box[1]) for box in decode(probe, tensor, [0.25] * 6)] == [(5, 0.75)]
+
+
+def test_each_class_is_held_to_its_own_threshold(probe):
+    tensor = head(classes=2, anchors=2)
+    tensor[4 + 0, 0] = 0.375
+    tensor[4 + 1, 1] = 0.375
+    assert [box[0] for box in decode(probe, tensor, [0.5, 0.25])] == [1]
+
+
+def test_parser_exports_the_function_the_p1_config_names():
+    parser = (ARM_DIR / "yolov8_parser.cpp").read_text()
+    name = config_of(arm_c.nvinfer_configs("y.engine", "r.engine", "lib.so")["p1"])["property"]["parse-bbox-func-name"]
+    assert f"CHECK_CUSTOM_PARSE_FUNC_PROTOTYPE({name})" in parser
+
+
+def config_of(text):
+    parser = configparser.ConfigParser()
+    parser.read_string(text)
+    return parser
+
+
+def test_p1_config_runs_the_repo_parser_with_arm_b_thresholds_and_nms():
+    config = config_of(arm_c.nvinfer_configs("/e/yolo.engine", "/e/resnet.engine", "/s/libyolov8_parser.so")["p1"])
+    stock = arm_c.stock
+    assert config["property"]["model-engine-file"] == "/e/yolo.engine"
+    assert config["property"]["custom-lib-path"] == "/s/libyolov8_parser.so"
+    assert config["property"]["cluster-mode"] == "2"
+    assert config["property"]["num-detected-classes"] == "80"
+    assert config["property"]["maintain-aspect-ratio"] == "0"
+    assert config["property"]["model-color-format"] == "0"
+    assert np.float32(config["property"]["net-scale-factor"]) == np.float32(1 / 255)
+    assert float(config["class-attrs-all"]["pre-cluster-threshold"]) == stock.YOLO_CONFIDENCE
+    assert float(config["class-attrs-all"]["nms-iou-threshold"]) == stock.YOLO_IOU
+
+
+def test_p2_config_runs_the_resnet_engine_on_dla_core_zero_with_imagenet_mean_and_one_scale():
+    config = config_of(arm_c.nvinfer_configs("/e/yolo.engine", "/e/resnet.engine", "/s/lib.so")["p2"])["property"]
+    stock = arm_c.stock
+    assert config["model-engine-file"] == "/e/resnet.engine"
+    assert (config["enable-dla"], config["use-dla-core"], config["network-type"]) == ("1", "0", "1")
+    assert config["offsets"] == ";".join(f"{mean * 255:g}" for mean in stock.IMAGENET_MEAN)
+    assert np.float32(config["net-scale-factor"]) == np.float32(1 / (255 * statistics.fmean(stock.IMAGENET_STD)))
+
+
+def launch(mode):
+    return arm_c.launch_description(mode, "/clips/clip.mp4", {"p1": "/o/p1.txt", "p2": "/o/p2.txt"})
+
+
+def test_capacity_launch_free_runs_and_its_queues_block():
+    description = launch("capacity")
+    assert "identity name=source sync=false" in description
+    assert "leaky" not in description
+
+
+def test_realtime_launch_paces_the_source_and_its_queues_drop_the_oldest_frame():
+    description = launch("realtime")
+    assert "identity name=source sync=true" in description
+    for pipeline in arm_c.PIPELINES:
+        assert f"queue name=queue_{pipeline} leaky=downstream" in description
+
+
+def test_launch_loops_the_clip_and_feeds_every_branch_from_one_tee():
+    description = launch("capacity")
+    assert "nvurisrcbin uri=file:///clips/clip.mp4 file-loop=true" in description
+    assert description.count("front.") == 3
+    assert "config-file-path=/o/p1.txt" in description and "config-file-path=/o/p2.txt" in description
+
+
+class FakeSession:
+    def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None):
+        self.clock, self.recorder = clock, recorder
+        self.loading_polls, self.overruns_per_poll, self.error_at_poll = loading_polls, overruns_per_poll, error_at_poll
+        self.polls, self.parser_total, self.stopped = 0, 0, False
+
+    def poll(self, timeout_s):
+        self.polls += 1
+        time.sleep(0.002)
+        if self.polls == self.error_at_poll:
+            return "nvinfer: engine failed"
+        start = self.clock.now
+        if self.polls > self.loading_polls:
+            self.recorder.ready(self.polls)
+            for pipeline in sorted(COST_S, key=COST_S.get):
+                self.clock.now = start + COST_S[pipeline]
+                if pipeline == "P3":
+                    self.recorder.copied(APPSINK_BYTES)
+                if pipeline == "P1":
+                    self.parser_total += PARSER_BYTES
+                self.recorder.done(pipeline, self.polls)
+            for pipeline in arm_c.PIPELINES:
+                for _ in range(self.overruns_per_poll):
+                    self.recorder.overrun(pipeline)
+        self.clock.now = start + 1.0
+        return None
+
+    def parser_bytes(self):
+        return self.parser_total
+
+    def stop(self):
+        self.stopped = True
+
+
+class FakeBackend:
+    def __init__(self, **session_options):
+        self.clock = FakeClock()
+        self.session_options = session_options
+        self.sessions = []
+
+    def open_session(self, description, recorder):
+        self.description = description
+        self.sessions.append(FakeSession(self.clock, recorder, **self.session_options))
+        return self.sessions[-1]
+
+    def backend(self):
+        return arm_c.Backend(self.open_session, self.clock)
+
+
+@pytest.fixture(autouse=True)
+def engine_environment(monkeypatch):
+    monkeypatch.setenv("YOLO_ENGINE", "/e/yolo.engine")
+    monkeypatch.setenv("RESNET_ENGINE", "/e/resnet.engine")
+    monkeypatch.setenv("YOLOV8_PARSER_LIB", "/s/libyolov8_parser.so")
+
+
+def run_arm(tmp_path, mode, warmup_s=2, measure_s=4, **session_options):
+    fake = FakeBackend(**session_options)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    stdout = io.StringIO()
+    code = arm_c.main([mode, "/clips/clip.mp4", str(warmup_s), str(measure_s), str(out_dir)], fake.backend(), stdout)
+    return code, stdout.getvalue(), out_dir, fake
+
+
+def test_entry_prints_every_interface_line_for_each_pipeline(tmp_path):
+    code, output, _, _ = run_arm(tmp_path, "capacity")
+    assert code == 0
+    for pipeline in arm_c.PIPELINES:
+        assert lines_of(output, f"frame pipeline={pipeline} latency_ms=")
+        assert f"drops pipeline={pipeline} count=" in output
+    assert len(lines_of(output, "frames_in count=")) == 1
+    assert len(lines_of(output, "bytes_copied total=")) == 1
+
+
+def test_log_is_accepted_by_arm_table(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "realtime", overruns_per_poll=1)
+    log = tmp_path / "arm.log"
+    log.write_text("@@ arm=c mode=realtime repeat=1 measured_s=4.00\n" + output + "cpu_cores=1.00\n")
+    result = subprocess.run([sys.executable, str(TABLE), str(log)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_latency_runs_from_the_tee_to_the_end_of_each_branch(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity")
+    for pipeline, cost_s in COST_S.items():
+        assert set(lines_of(output, f"frame pipeline={pipeline} ")) == {f"frame pipeline={pipeline} latency_ms={cost_s * 1000:.3f}"}
+
+
+def test_window_counts_only_frames_that_reach_the_tee_inside_it(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4)
+    assert "frames_in count=4" in output
+    assert len(lines_of(output, "frame pipeline=P1 ")) == 4
+
+
+def test_window_starts_only_after_a_frame_has_left_every_branch(tmp_path):
+    _, output, out_dir, fake = run_arm(tmp_path, "capacity", warmup_s=0, measure_s=4, loading_polls=3)
+    assert "frames_in count=4" in output
+    assert (out_dir / "window_start").stat().st_mtime_ns < (out_dir / "window_end").stat().st_mtime_ns
+
+
+def test_bytes_copied_is_appsink_frames_plus_parser_reads_inside_the_window(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4)
+    assert f"bytes_copied total={4 * (APPSINK_BYTES + PARSER_BYTES)}" in output
+
+
+def test_capacity_mode_reports_zero_drops_even_when_queues_fill(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", overruns_per_poll=2)
+    assert drops_of(output) == {"P1": 0, "P2": 0, "P3": 0}
+
+
+def test_realtime_mode_counts_queue_overruns_inside_the_window_as_drops(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "realtime", warmup_s=2, measure_s=4, overruns_per_poll=2)
+    assert drops_of(output) == {"P1": 8, "P2": 8, "P3": 8}
+
+
+def test_pipeline_error_makes_the_arm_exit_non_zero_and_stops_the_session(tmp_path):
+    code, output, out_dir, fake = run_arm(tmp_path, "capacity", error_at_poll=5)
+    assert code == 1
+    assert not (out_dir / "window_end").exists()
+    assert fake.sessions[0].stopped
+
+
+def test_arm_that_never_gets_a_frame_through_exits_before_its_window(tmp_path, monkeypatch):
+    monkeypatch.setattr(arm_c, "FIRST_FRAME_TIMEOUT_S", 5)
+    code, _, out_dir, _ = run_arm(tmp_path, "capacity", loading_polls=100)
+    assert code == 1
+    assert not (out_dir / "window_start").exists()
+
+
+def test_session_is_opened_on_the_mode_launch_and_configs_written_to_out_dir(tmp_path):
+    _, _, out_dir, fake = run_arm(tmp_path, "realtime")
+    assert fake.description == arm_c.launch_description("realtime", "/clips/clip.mp4", arm_c.config_paths(out_dir))
+    assert "custom-lib-path=/s/libyolov8_parser.so" in (out_dir / "p1_yolov8.txt").read_text()
+
+
+def test_run_script_is_executable():
+    assert (ARM_DIR / "run").stat().st_mode & stat.S_IXUSR
+
+
+def board(tmp_path, load):
+    loadavg = tmp_path / "loadavg"
+    loadavg.write_text(f"{load} 0.50 0.50 1/100 1234\n")
+    env = {"PATH": "/usr/bin:/bin", "LOADAVG": str(loadavg), "CLIP": "/c.mp4", "YOLO_ENGINE": "/y.engine", "RESNET_ENGINE": "/r.engine"}
+    return subprocess.run([str(BOARD_SCRIPT)], env=env, capture_output=True, text=True)
+
+
+def test_board_script_refuses_to_start_at_a_load_of_one(tmp_path):
+    result = board(tmp_path, "1.00")
+    assert result.returncode != 0
+    assert "load 1.00 is not below 1.0" in result.stderr
+
+
+def test_board_script_passes_the_load_check_just_below_one(tmp_path):
+    result = board(tmp_path, "0.99")
+    assert "is not below" not in result.stderr
+    assert "missing:" in result.stderr
