@@ -311,10 +311,10 @@ def test_run_script_is_executable():
     assert (ARM_DIR / "run").stat().st_mode & stat.S_IXUSR
 
 
-def board(tmp_path, load):
+def board(tmp_path, load, **overrides):
     loadavg = tmp_path / "loadavg"
     loadavg.write_text(f"{load} 0.50 0.50 1/100 1234\n")
-    env = {"PATH": "/usr/bin:/bin", "LOADAVG": str(loadavg), "CLIP": "/c.mp4", "YOLO_ENGINE": "/y.engine", "RESNET_ENGINE": "/r.engine"}
+    env = {"PATH": "/usr/bin:/bin", "LOADAVG": str(loadavg), "CLIP": "/c.mp4", "YOLO_ENGINE": "/y.engine", "RESNET_ENGINE": "/r.engine"} | overrides
     return subprocess.run([str(BOARD_SCRIPT)], env=env, capture_output=True, text=True)
 
 
@@ -322,6 +322,12 @@ def test_board_script_refuses_to_start_at_a_load_of_one(tmp_path):
     result = board(tmp_path, "1.00")
     assert result.returncode != 0
     assert "load 1.00 is not below 1.0" in result.stderr
+
+
+def test_board_script_names_a_missing_cuda_runtime_header_before_building(tmp_path):
+    result = board(tmp_path, "0.50", CUDA_INCLUDE="/no/cuda/include")
+    assert result.returncode != 0
+    assert "missing: test -f /no/cuda/include/cuda_runtime_api.h" in result.stderr
 
 
 def test_board_script_passes_the_load_check_just_below_one(tmp_path):

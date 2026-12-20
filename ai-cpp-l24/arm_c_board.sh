@@ -7,6 +7,7 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 LOADAVG=${LOADAVG:-/proc/loadavg}
 DEEPSTREAM_INCLUDE=${DEEPSTREAM_INCLUDE:-/opt/nvidia/deepstream/deepstream/sources/includes}
+CUDA_INCLUDE=${CUDA_INCLUDE:-/usr/local/cuda/include}
 
 load=$(cut -d' ' -f1 "$LOADAVG")
 if ! awk -v l="$load" 'BEGIN { exit !(l < 1.0) }'; then
@@ -29,6 +30,7 @@ need test -s "$CLIP"
 need test -s "$YOLO_ENGINE"
 need test -s "$RESNET_ENGINE"
 need test -f "$DEEPSTREAM_INCLUDE/nvdsinfer_custom_impl.h"
+need test -f "$CUDA_INCLUDE/cuda_runtime_api.h"
 for element in nvurisrcbin nvv4l2decoder nvstreammux nvinfer nvvideoconvert identity tee queue fakesink appsink; do
     need gst-inspect-1.0 "$element"
 done
@@ -38,7 +40,7 @@ need python3 -c 'import numpy'
 [ "$missing" = 0 ] || exit 1
 
 export YOLOV8_PARSER_LIB=$SCRATCH/libyolov8_parser.so
-g++ -std=c++20 -O2 -Wall -shared -fPIC -I"$DEEPSTREAM_INCLUDE" "$HERE/arms/c/yolov8_parser.cpp" -o "$YOLOV8_PARSER_LIB"
+g++ -std=c++20 -O2 -Wall -shared -fPIC -I"$DEEPSTREAM_INCLUDE" -I"$CUDA_INCLUDE" "$HERE/arms/c/yolov8_parser.cpp" -o "$YOLOV8_PARSER_LIB"
 
 for mode in capacity realtime; do
     WORK=$SCRATCH/$mode ARM=c MODE=$mode "$HERE/arm_bench.sh"
