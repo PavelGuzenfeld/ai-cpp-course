@@ -238,24 +238,31 @@ The question is which of a neighbour's choices actually reaches you.
 [`stream_contention_probe.cu`](stream_contention_probe.cu) runs two components
 at once — B is latency-sensitive and short, A is a long-running throughput
 stage — and varies only what A does. B's per-call latency over 2000 calls, four
-runs, on a Jetson AGX Orin (JetPack 6.2). The idea came from a first run on a
-smaller Orin; the numbers below are from the AGX only. Reproduce them with
+runs, on a Jetson AGX Orin (16 SMs, JetPack 6.2, CUDA 12.6), idle at the start.
+Each cell is the range across the four runs. The idea came from a first run on
+a smaller Orin; the numbers below are from the AGX only. Reproduce them with
 [`stream_contention_bench.sh`](stream_contention_bench.sh), which builds the
 probe in a scratch directory, runs it four times and prints this table:
 
 | A's behaviour | B p50 (ms) | B p99 (ms) | B p99 vs alone |
 |---|---|---|---|
-| no neighbour at all | pending | pending | — |
-| own stream, `cudaStreamSynchronize` | pending | pending | pending |
-| own stream, `cudaDeviceSynchronize` | pending | pending | pending |
-| **the legacy default stream** | pending | pending | pending |
+| no neighbour at all | 0.0151–0.0154 | 0.0175–0.0179 | — |
+| own stream, `cudaStreamSynchronize` | 0.0152–0.0155 | 0.0185–0.0193 | ×1.0–1.1 |
+| own stream, `cudaDeviceSynchronize` | 0.0152–0.0156 | 0.0188–0.0206 | ×1.1–1.2 |
+| **the legacy default stream** | 1.5367–1.5438 | **1.5506–1.5549** | **×86.8–88.6** |
 
-What to look at is which of A's choices reaches B. `cudaDeviceSynchronize()`
-blocks *A's host thread*, and blocking a thread you do not own should cost B
-nothing. The legacy default stream is different: it implicitly synchronises
-with every other blocking stream in the process, so A launching into it can
-serialise B's launches behind A's kernels. A did not call a "device-wide"
-anything; it just failed to create a stream.
+Only one of A's choices reaches B in a way you would notice.
+`cudaDeviceSynchronize()` blocks *A's host thread*, and B's p99 moved by about
+10–20% (×1.1–1.2), a small cost next to the default stream. What costs
+×86.8–88.6 at p99 is A launching into the legacy default stream: it implicitly
+synchronises with every other blocking stream in the process, so B's launches
+serialise behind A's kernels. B's median moves too, from about 0.015 ms to
+about 1.54 ms. A did not call a "device-wide" anything; it just failed to
+create a stream.
+
+Not measured: the power mode and clocks were not read, this is one board and
+one set of four runs, and nothing else was loading the GPU. Treat the ranges
+as what this setup did, not as a property of the Orin family.
 
 So the rule is not "avoid `cudaDeviceSynchronize`". It is:
 
@@ -263,8 +270,8 @@ So the rule is not "avoid `cudaDeviceSynchronize`". It is:
 stream is a latency bug for everyone else in the process, and it will not
 show up in that library's own benchmark.**
 
-That last clause is the reason this is hard to catch. A's own latency does not
-change between rows — A is fine. The damage is entirely in someone else's p99,
+That last clause is the reason this is hard to catch. A's code is the same in
+every row and A is fine. The damage is entirely in someone else's p99,
 and neither team is measuring the pair.
 
 Report p50 and p99 both. Contention that only shows in the tail is the common
