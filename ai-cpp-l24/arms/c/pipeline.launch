@@ -3,4 +3,4 @@ nvurisrcbin uri={uri} file-loop=true ! identity name=source sync={pace}
   ! tee name=front
 front. ! queue name=queue_P1 {queue} ! nvinfer name=infer_P1 config-file-path={p1} ! fakesink name=sink_P1 sync=false async=false
 front. ! queue name=queue_P2 {queue} ! nvinfer name=infer_P2 config-file-path={p2} ! fakesink name=sink_P2 sync=false async=false
-front. ! queue name=queue_P3 {queue} ! nvvideoconvert ! video/x-raw,format=GRAY8 ! appsink name=sink_P3 emit-signals=true max-buffers=1 drop=false sync=false
+front. ! queue name=queue_P3 {queue} ! nvvideoconvert copy-hw=2 ! video/x-raw,format=GRAY8 ! appsink name=sink_P3 emit-signals=true max-buffers=1 drop=false sync=false

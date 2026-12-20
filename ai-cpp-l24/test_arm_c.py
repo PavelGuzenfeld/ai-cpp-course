@@ -160,6 +160,12 @@ def test_launch_loops_the_clip_and_feeds_every_branch_from_one_tee():
     assert "config-file-path=/o/p1.txt" in description and "config-file-path=/o/p2.txt" in description
 
 
+def test_p3_copies_nvmm_to_grey_system_memory_on_vic_in_both_modes():
+    for mode in arm_c.MODES:
+        description = launch(mode)
+        assert "! nvvideoconvert copy-hw=2 ! video/x-raw,format=GRAY8 ! appsink name=sink_P3" in description
+
+
 class FakeSession:
     def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None):
         self.clock, self.recorder = clock, recorder
