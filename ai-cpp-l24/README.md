@@ -23,6 +23,9 @@ table says nothing about contention. That is the next step of the lesson.
 | [test_arm_a.py](test_arm_a.py) | Slice test: arm A entry with a fake capture, fake models and a fake clock, no board |
 | [arms/b/run](arms/b/run) | Arm B, the same three processes on FP16 TensorRT engines, see [Arm B](#arm-b-tensorrt-fp16) |
 | [test_arm_b.py](test_arm_b.py) | Slice test: arm B entry with a fake capture, fake engines and a fake clock, no board |
+| [arms/c/run](arms/c/run) | Arm C, DeepStream 7.1 with the repo's YOLOv8 parser, see [Arm C](#arm-c-deepstream-71) |
+| [arm_c_board.sh](arm_c_board.sh) | Runs on the board: builds the parser into a scratch directory and runs arm C in both modes through the driver |
+| [test_arm_c.py](test_arm_c.py) | Arm C off the board: the parser's decode on synthetic YOLOv8 heads, the configs, the entry point on a fake session |
 
 ```bash
 pytest ai-cpp-l24/ -v
@@ -245,3 +248,60 @@ only valid on a board with that DLA, so build on the board that runs it.
 copied back; P3 counts 0. It does not count what TensorRT does inside the engine, including the GPU to DLA hand-off at the fallback layers.
 
 Test it with `pytest ai-cpp-l24/test_arm_b.py`.
+
+## Arm C: DeepStream 7.1
+
+`arms/c/run` is DeepStream 7.1 on the same two engines as arm B, set up with documented config keys only and no custom plugins.
+It is one process running the launch description in [arms/c/pipeline.launch](arms/c/pipeline.launch):
+
+```
+nvurisrcbin (nvv4l2decoder, file-loop) -> identity -> nvstreammux (batch 1) -> tee
+    tee -> queue -> nvinfer P1 (YOLOv8s engine, GPU, repo parser) -> fakesink
+    tee -> queue -> nvinfer P2 (ResNet50 engine, DLA core 0)        -> fakesink
+    tee -> queue -> nvvideoconvert -> GRAY8 in system memory -> appsink -> P3
+```
+
+- Decode happens once on NVDEC. `nvurisrcbin` loops the clip with `file-loop=true`.
+- P1: [p1_yolov8.txt](arms/c/p1_yolov8.txt). Arm B's 640x640 stretch with no letterbox, RGB scaled by 1/255. The YOLOv8 head goes through the repo parser,
+  then nvinfer's own NMS (`cluster-mode=2`) at arm B's thresholds: 0.25 confidence, 0.7 IoU, at most 300 boxes, as Ultralytics' `max_det` does.
+- P2: [p2_resnet50.txt](arms/c/p2_resnet50.txt). The DLA engine on core 0 as a classifier on the full frame.
+  nvinfer takes per-channel means (`offsets`) but only one scale factor, so ImageNet's three standard deviations become their mean, 0.226. Arm B divides per channel.
+- P3: arm A's Lucas-Kanade (15x15 window, 4 levels, 1000 grid points) on the CPU. `nvvideoconvert` does the grey conversion that arm A does in OpenCV.
+
+The parser is [arms/c/yolov8_parser.cpp](arms/c/yolov8_parser.cpp), loaded through nvinfer's `custom-lib-path` and `parse-bbox-func-name`.
+The decode is in [arms/c/yolov8_decode.hpp](arms/c/yolov8_decode.hpp). It reads the 84x8400 head attribute-major and keeps the best class per anchor
+when its score is strictly above that class's threshold, as Ultralytics does. The parser counts in the arm two ways. P1's latency ends after nvinfer has
+parsed and clustered, so the parser's time is in it. The head nvinfer copies to the host for the parser (84 x 8400 x 4 bytes a frame)
+is in `bytes_copied`, from a counter in the parser.
+
+How the arm maps to the interface:
+
+- Capacity: `identity sync=false`, so the source free-runs. Each branch queue holds 2 buffers and blocks when full.
+- Real-time: `identity sync=true` paces the source at the clip's timestamps, 30 fps. The branch queues are `leaky=downstream`, so they drop the oldest frame,
+  and each queue `overrun` in the window counts as one drop for that branch.
+- Latency: from the frame reaching the tee (decoded and muxed) to the end of the branch: the `fakesink` after nvinfer for P1 and P2, and
+  the end of the flow for P3. Frames are matched by buffer timestamp. Decode is not in it, as in arms A and B.
+- `frames_in`: buffers through the tee in the window.
+- `bytes_copied`: the appsink buffers (the NVMM-to-CPU grey copy, 1920x1080 bytes a frame) plus the parser's head bytes. It does not count
+  P2's 1000 scores copied to the host for nvinfer's stock classifier parser, which has no counter in this repo. It also skips the copy the arm keeps of each grey frame
+  for the next flow step, and anything inside nvinfer, TensorRT or the DLA hand-off.
+- `window_start` is created once a frame has left all three branches (engines loaded) and `WARMUP_S` has passed.
+- CPU cores include the arm's Python pad probes and `overrun` callbacks, which run inside the measured process.
+
+Needs DeepStream 7.1, the GStreamer 1.0 Python bindings (`gi`), OpenCV and numpy. It also needs `YOLO_ENGINE`, `RESNET_ENGINE` and
+`YOLOV8_PARSER_LIB` (the built parser) in the environment. `arm_c_board.sh` does all of that on the board.
+It needs `CLIP`, `YOLO_ENGINE` and `RESNET_ENGINE`: the clip transcoded off-board as in [Clip](#clip), and the two engines `stage_bench.sh` builds in its `WORK`.
+
+```bash
+CLIP=clip.mp4 YOLO_ENGINE=yolov8_gpu.engine RESNET_ENGINE=resnet50_dla.engine ai-cpp-l24/arm_c_board.sh
+```
+
+It refuses to start unless the load is below 1.0. It writes only to one `mktemp -d` directory under `/tmp`, removed on exit, with the config and cache
+directories pointed into it. It builds the parser there with `g++`, runs both modes through `arm_bench.sh`, and prints each log without its
+`frame` lines, then the table. When a repeat does not run, it also prints the arm's output.
+
+Arm C numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345). A one-repeat smoke run on an Orin AGX built the parser and ran both modes without a failure.
+That run dropped no frames, so whether every `overrun` is one dropped frame is still untried.
+`nvurisrcbin` logs "Got data flow before segment event" on its decoder's sink pad during the run; it did not stop the pipeline.
+
+Test it with `pytest ai-cpp-l24/test_arm_c.py`. It needs `g++` for the decode tests.
