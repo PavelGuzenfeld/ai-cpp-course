@@ -334,3 +334,45 @@ def test_board_script_passes_the_load_check_just_below_one(tmp_path):
     result = board(tmp_path, "0.99")
     assert "is not below" not in result.stderr
     assert "missing:" in result.stderr
+
+
+DIAGNOSE_SCRIPT = LESSON / "arm_c_diagnose.sh"
+
+
+def diagnose(tmp_path, load, **overrides):
+    loadavg = tmp_path / "loadavg"
+    loadavg.write_text(f"{load} 0.50 0.50 1/100 1234\n")
+    scratch_parent = tmp_path / "tmp"
+    scratch_parent.mkdir(exist_ok=True)
+    env = {"PATH": "/usr/bin:/bin", "TMPDIR": str(scratch_parent), "LOADAVG": str(loadavg),
+           "CLIP": "/c.mp4", "YOLO_ENGINE": "/y.engine", "RESNET_ENGINE": "/r.engine"} | overrides
+    return subprocess.run([str(DIAGNOSE_SCRIPT)], env=env, capture_output=True, text=True)
+
+
+def test_diagnose_script_refuses_to_start_at_a_load_of_one(tmp_path):
+    result = diagnose(tmp_path, "1.00")
+    assert result.returncode != 0
+    assert "load 1.00 is not below 1.0" in result.stderr
+
+
+def test_diagnose_script_passes_the_load_check_just_below_one(tmp_path):
+    result = diagnose(tmp_path, "0.99")
+    assert "is not below" not in result.stderr
+    assert "missing: test -s /c.mp4" in result.stderr
+
+
+def test_diagnose_script_rejects_an_unknown_experiment_before_touching_the_board(tmp_path):
+    result = diagnose(tmp_path, "0.50", EXPERIMENTS="baseline_capacity no_such_thing")
+    assert result.returncode != 0
+    assert "unknown experiment: no_such_thing" in result.stderr
+    assert "missing:" not in result.stderr
+
+
+def test_diagnose_script_removes_its_scratch_directory_on_exit(tmp_path):
+    result = diagnose(tmp_path, "0.50")
+    assert "missing:" in result.stderr
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
+def test_diagnose_script_is_executable():
+    assert DIAGNOSE_SCRIPT.stat().st_mode & stat.S_IXUSR
