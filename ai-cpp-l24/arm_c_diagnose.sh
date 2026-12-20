@@ -3,8 +3,9 @@ set -u
 
 ROUND_TWO="bench_baseline p2_gpu_engine p2_private_copy p2_scaling_gpu p3_compute_gpu mux_pool_16"
 ROUND_THREE="after_gpu_load after_dla_load after_arm_b"
-KNOWN_EXPERIMENTS="baseline_capacity baseline_realtime no_p2 no_p1 no_parser blocking $ROUND_TWO $ROUND_THREE"
-EXPERIMENTS=${EXPERIMENTS:-$ROUND_THREE}
+ROUND_FOUR="pre_baseline pre_p3_copy_vic pre_p3_compute_gpu pre_p3_leaky_queue pre_appsink_drop pre_decoder_extra_surfaces"
+KNOWN_EXPERIMENTS="baseline_capacity baseline_realtime no_p2 no_p1 no_parser blocking $ROUND_TWO $ROUND_THREE $ROUND_FOUR"
+EXPERIMENTS=${EXPERIMENTS:-$ROUND_FOUR}
 for experiment in $EXPERIMENTS; do
     case " $KNOWN_EXPERIMENTS " in
         *" $experiment "*) ;;
@@ -72,7 +73,7 @@ need python3 -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository
 need python3 -c 'import cv2'
 need python3 -c 'import numpy'
 case " $EXPERIMENTS " in
-    *" after_gpu_load "* | *" after_dla_load "*) need test -x "$TRTEXEC" ;;
+    *" after_gpu_load "* | *" after_dla_load "* | *" pre_"*) need test -x "$TRTEXEC" ;;
 esac
 case " $EXPERIMENTS " in
     *" after_arm_b "*) [ -n "${ARM_B_SITE:-}" ] || need python3 -m pip --version ;;
@@ -135,6 +136,11 @@ prepare_arms() {
             ;;
         p2_scaling_gpu) replace "$dir/c/p2_resnet50.txt" 'enable-dla=1' $'enable-dla=1\nscaling-compute-hw=1' ;;
         p3_compute_gpu) replace "$dir/c/pipeline.launch" 'queue name=queue_P3 {queue} ! nvvideoconvert !' 'queue name=queue_P3 {queue} ! nvvideoconvert compute-hw=1 !' ;;
+        pre_p3_copy_vic) replace "$dir/c/pipeline.launch" 'queue name=queue_P3 {queue} ! nvvideoconvert !' 'queue name=queue_P3 {queue} ! nvvideoconvert copy-hw=2 !' ;;
+        pre_p3_compute_gpu) replace "$dir/c/pipeline.launch" 'queue name=queue_P3 {queue} ! nvvideoconvert !' 'queue name=queue_P3 {queue} ! nvvideoconvert compute-hw=1 !' ;;
+        pre_p3_leaky_queue) replace "$dir/c/pipeline.launch" 'queue name=queue_P3 {queue} !' 'queue name=queue_P3 {queue} leaky=downstream !' ;;
+        pre_appsink_drop) replace "$dir/c/pipeline.launch" 'max-buffers=1 drop=false' 'max-buffers=1 drop=true' ;;
+        pre_decoder_extra_surfaces) replace "$dir/c/pipeline.launch" 'nvurisrcbin uri={uri} file-loop=true' 'nvurisrcbin uri={uri} file-loop=true num-extra-surfaces=8' ;;
         mux_pool_16) replace "$dir/c/pipeline.launch" 'nvstreammux name=mux batch-size=1' 'nvstreammux name=mux batch-size=1 buffer-pool-size=16' ;;
     esac || return 1
     echo "$dir"
@@ -317,7 +323,7 @@ prelude() {
     local name=$1 status=0 out=$SCRATCH/runs/prelude.$1.out
     mkdir -p "$SCRATCH/runs"
     case $name in
-        after_gpu_load)
+        after_gpu_load | pre_*)
             echo "--- prelude: trtexec on the YOLOv8 GPU engine for ${LOAD_S}s"
             run_child timeout -k 10 "$((LOAD_S + 120))" "$TRTEXEC" --loadEngine="$YOLO_ENGINE" --duration="$LOAD_S" >"$out" 2>&1 || status=$?
             ;;
@@ -372,7 +378,7 @@ echo "experiments: $EXPERIMENTS"
 prelude_s=0
 for experiment in $EXPERIMENTS; do
     case $experiment in
-        after_gpu_load | after_dla_load) prelude_s=$((prelude_s + LOAD_S)) ;;
+        after_gpu_load | after_dla_load | pre_*) prelude_s=$((prelude_s + LOAD_S)) ;;
         after_arm_b) prelude_s=$((prelude_s + ARM_B_REPEATS * (WARMUP_S + MEASURE_S + 30) + 300)) ;;
     esac
 done

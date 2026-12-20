@@ -374,6 +374,12 @@ def test_diagnose_script_names_a_missing_trtexec_when_a_load_experiment_needs_it
     assert "missing: test -x /no/trtexec" in result.stderr
 
 
+def test_diagnose_script_names_a_missing_trtexec_for_an_experiment_behind_the_gpu_load_prelude(tmp_path):
+    result = diagnose(tmp_path, "0.50", EXPERIMENTS="pre_p3_copy_vic", TRTEXEC="/no/trtexec")
+    assert result.returncode != 0
+    assert "missing: test -x /no/trtexec" in result.stderr
+
+
 def test_diagnose_script_does_not_ask_for_trtexec_when_no_experiment_needs_it(tmp_path):
     result = diagnose(tmp_path, "0.50", EXPERIMENTS="p2_gpu_engine", TRTEXEC="/no/trtexec")
     assert "missing:" in result.stderr
