@@ -466,8 +466,8 @@ namespace
         std::mutex generation_lock;
         std::condition_variable generation_changed;
         std::vector<double> latency(samples);
-        std::vector<int> waiter_slept_on(samples);
-        std::vector<int> waiter_ran_on(samples);
+        std::vector<int> waiter_slept_on(total);
+        std::vector<int> waiter_ran_on(total);
         PinnedPair pair;
         pair.pong = std::thread(
             [&]
@@ -502,11 +502,11 @@ namespace
                         break;
                     }
                     auto const woke_at = now_ns();
+                    waiter_slept_on[round] = slept_on;
+                    waiter_ran_on[round] = sched_getcpu();
                     if (round >= WARMUP_HANDOFFS)
                     {
                         latency[round - WARMUP_HANDOFFS] = static_cast<double>(woke_at - stamped_at.load(std::memory_order_relaxed));
-                        waiter_slept_on[round - WARMUP_HANDOFFS] = slept_on;
-                        waiter_ran_on[round - WARMUP_HANDOFFS] = sched_getcpu();
                     }
                 }
             });
@@ -559,6 +559,7 @@ NB_MODULE(sched_native, m)
 {
     m.attr("UNPINNED") = UNPINNED;
     m.attr("NOT_FIFO") = NOT_FIFO;
+    m.attr("WARMUP_HANDOFFS") = WARMUP_HANDOFFS;
     m.attr("ARM_SETTLE_US") = std::chrono::microseconds(ARM_SETTLE).count();
     m.def("pinned_thread_cpu", &pinned_thread_cpu, nb::arg("cpu"), nb::call_guard<nb::gil_scoped_release>(),
           "Pin a std::thread through native_handle(); return (errno, cpu it then ran on).");
@@ -585,5 +586,5 @@ NB_MODULE(sched_native, m)
           nb::arg("samples"), nb::call_guard<nb::gil_scoped_release>(),
           "Waker stamps steady_clock just before it publishes a new value and wakes the waiter through the wait kind "
           "('spin', 'futex', 'condvar' or 'atomic'); the waiter stamps just after its wait returns. waiter_cpu -1 "
-          "leaves the waiter unpinned. Return (errno, one-way ns, cpu the waiter armed on, cpu it woke on).");
+          "leaves the waiter unpinned. Return (errno, one-way ns per timed handoff, cpu the waiter armed on, cpu it woke on); the cpu lists also cover the WARMUP_HANDOFFS warm-up handoffs first, so the first entry is the thread's first cpu.");
 }
