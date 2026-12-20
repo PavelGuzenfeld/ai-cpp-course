@@ -588,24 +588,29 @@ nearest rank, as the median of 5 sets. Run it on an otherwise idle board: it
 refuses to start at a load average of 1.0 or more, and it saturates cores.
 It changes no clocks, governors or power mode.
 
-Orin AGX, JetPack 6.2, power mode and clocks as found (pending), produced by
-the sweep on the board:
+Orin AGX, 12 cores online, JetPack 6.2, load average 0.07 at start, one run of
+the sweep with its defaults:
 
-| Busy CPU threads | Copy time p99 | vs idle | Copies/s (calculated) |
+| Busy CPU threads | Copy time p99 | vs idle | Copies/s (calculated from p99) |
 |---|---|---|---|
-| 0 | pending | 1.00x | pending |
-| 2 | pending | pending | pending |
-| 4 | pending | pending | pending |
-| 6 | pending | pending | pending |
-| 8 | pending | pending | pending |
-| 10 | pending | pending | pending |
-| 12 | pending | pending | pending |
+| 0 | 888 µs | 1.00x | 1126 |
+| 2 | 942 µs | 1.06x | 1061 |
+| 4 | 1294 µs | 1.46x | 773 |
+| 6 (the knee) | 2013 µs | 2.27x | 497 |
+| 8 | 2114 µs | 2.38x | 473 |
+| 10 | 2728 µs | 3.07x | 367 |
+| 12 | 2654 µs | 2.99x | 377 |
 
-Knee (first load where p99 passes 1.5x idle): pending.
+The knee, the first load where p99 passes 1.5x idle, is at 6 busy threads of 12
+cores. At 4 threads the copy is already at 1.46x, just under the line.
 
-Budget a stage with a latency deadline up to the knee, not up to the
-bandwidth plateau. The top rows also include scheduler noise, because the
-victim shares cores with the loaders, so do not read all of that rise as fabric.
+Not measured: this is one run. The power mode and clocks were not read. Only an
+8 MiB copy was tried, with no other GPU load. The 10 and 12 thread rows are
+about equal, so the table shows no trend beyond 10. The top rows also include
+scheduler noise, because the victim shares cores with the loaders, so do not
+read all of that rise as fabric.
+
+Budget a stage with a latency deadline up to the knee.
 
 ### OFA, and knowing what your test proves
 
