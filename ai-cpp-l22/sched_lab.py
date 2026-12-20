@@ -396,6 +396,14 @@ def handoff_placements(types):
     return placements
 
 
+DIRECTIONS = ("P to E", "E to P", "P to P", "E to E", "other")
+
+
+def direction(slept_cpu, woke_cpu, types):
+    classes = [{"P-core": "P", "E-core": "E"}.get(core_label(c, types)) for c in (slept_cpu, woke_cpu)]
+    return "other" if None in classes else " to ".join(classes)
+
+
 def core_shares(tally):
     return ", ".join(f"{k} {n} ({100 * n / tally.total():.0f}%)" for k, n in sorted(tally.items()))
 
@@ -412,6 +420,8 @@ def cmd_handoff(args):
           f"waiter stamps it just after its wait returns; "
           f"{args.samples} handoffs per repeat, {args.repeats} repeats, waker waits {sn.ARM_SETTLE_US} µs after the waiter is armed")
     placement = {}
+    first_cpus = {}
+    changes = {}
 
     def measure(wait, waiter, waker, label):
         try:
@@ -421,11 +431,18 @@ def cmd_handoff(args):
         if err:
             fail(f"{wait} waiter on cpu {waiter}, waker on cpu {waker} failed: {os.strerror(err)}")
         if waiter == sn.UNPINNED:
+            warmup_slept, slept_on = slept_on[:sn.WARMUP_HANDOFFS], slept_on[sn.WARMUP_HANDOFFS:]
+            warmup_woke, woke_on = woke_on[:sn.WARMUP_HANDOFFS], woke_on[sn.WARMUP_HANDOFFS:]
             slept, woke, stayed = placement.setdefault(label, (collections.Counter(), collections.Counter(), [0, 0]))
             slept.update(core_label(c, types) for c in slept_on)
             woke.update(core_label(c, types) for c in woke_on)
             stayed[0] += sum(a == b for a, b in zip(slept_on, woke_on))
             stayed[1] += len(woke_on)
+            first_cpus.setdefault(label, collections.Counter())[core_label(warmup_slept[0], types)] += 1
+            moved, warmup_moved = changes.setdefault(label, (collections.Counter(), [0, 0]))
+            moved.update(direction(a, b, types) for a, b in zip(slept_on, woke_on) if a != b)
+            warmup_moved[0] += sum(a != b for a, b in zip(warmup_slept, warmup_woke))
+            warmup_moved[1] += len(warmup_woke)
         return p50_p99_max_us(latency)
 
     configs = []
@@ -447,6 +464,16 @@ def cmd_handoff(args):
         print_table(["config", "armed on", "woke on", "woke on the cpu it armed on"],
                     [[label, core_shares(slept), core_shares(woke), f"{stayed} of {total}"]
                      for label, (slept, woke, (stayed, total)) in placement.items()])
+        print()
+        print("first cpu of each unpinned waiter thread:")
+        print_table(["config", "core class of the first cpu, one thread per repeat"],
+                    [[label, core_shares(tally)] for label, tally in first_cpus.items()])
+        print()
+        print("wakeups that changed cpu, by direction of the core class change:")
+        print_table(["config", "timed wakeups that changed cpu", "warm-up wakeups that changed cpu", "timed, by direction"],
+                    [[label, f"{sum(moved.values())} of {placement[label][2][1]}", f"{warmup_moved} of {warmup_total}",
+                      ", ".join(f"{name} {moved[name]}" for name in DIRECTIONS)]
+                     for label, (moved, (warmup_moved, warmup_total)) in changes.items()])
 
 
 def main():
