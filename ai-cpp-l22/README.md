@@ -595,7 +595,7 @@ waker stores the value under the mutex, unlocks, then calls `notify_one`, so
 its figure includes the waiter taking the mutex back. `atomic` is
 `std::atomic<uint32_t>::wait` and `notify_one` (libstdc++ 16). For each
 unpinned wakeup the probe also records the cpu the waiter was on just before
-it armed, read with `sched_getcpu()` before it calls the wait.
+it armed, read with `sched_getcpu()` before it calls the wait. It also records each waiter thread's first cpu and the 100 warm-up wakeups, and splits the wakeups that changed cpu by direction (P to E, E to P, P to P, E to E). Those figures are pending: they are not measured yet on the hybrid-core x86 laptop (P and E cores), and the tables below predate them.
 
 ```
 $ python3 sched_lab.py handoff --wait futex condvar atomic --repeats 5
@@ -642,8 +642,8 @@ What it shows:
   waiter woke on the cpu it was on just before it armed, which is where the
   previous wakeup put it: the waiter runs only microseconds between the two
   reads. So the core class changed in at most 0.2-1.4% of wakeups, or before
-  the first timed one. Each repeat starts a fresh thread, and its first cpu and
-  the 100 warm-up wakeups are not recorded.
+  the first timed one. Each repeat starts a fresh thread; `handoff --wait` now
+  reports its first cpu and the warm-up wakeups, but the batches above did not.
 - **`condition_variable` had the higher median when pinned**: 1.78-2.21 against
   1.54-1.67 µs for `atomic::wait` on cpu 6, and 3.10-3.30 against 2.59-2.77 µs
   on cpu 16. The ranges do not touch in either pair. Against the direct futex
@@ -658,14 +658,15 @@ What it shows:
 What the data does not explain:
 
 - **Which scheduler decision put the waiter on an E-core.** The probe reads the
-  cpu at two points per round; it does not see the thread's first placement,
-  the warm-up wakeups, or the scheduler's reason. The data does not tell
-  whether a wakeup in that unrecorded stretch moved the thread or it started
-  there. Answering it needs `sched:sched_wakeup`, `sched_migrate_task`
+  cpu at two points per round; it did not see the thread's first placement
+  or the warm-up wakeups in the batches above, nor does it see the scheduler's
+  reason. Those batches do not tell whether a wakeup in that stretch moved the
+  thread or it started there; the first-cpu and warm-up tables answer that once
+  measured. Answering it needs `sched:sched_wakeup`, `sched_migrate_task`
   and `sched_switch` trace events, which this container cannot enable (see
   [Which task held the cpu](#which-task-held-the-cpu-not-identified-here)).
 - **The 0.2-1.4% of wakeups that did change cpu.** Not split by direction or
-  cause.
+  cause in the batches above; the probe now splits them by direction, pending a measured run.
 - **What `atomic::wait` and `condition_variable` call underneath.** The image
   has no `strace`, so we did not confirm that both end in `FUTEX_WAIT` on this
   libstdc++, or whether `atomic::wait` spins before blocking. The 200 µs gap

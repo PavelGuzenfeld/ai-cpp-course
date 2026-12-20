@@ -16,6 +16,7 @@ LAB = pathlib.Path(__file__).resolve().parent / "sched_lab.py"
 CAP_SYS_NICE = 23
 CAP_IPC_LOCK = 14
 EIGHT_MIB = 8 << 20
+WARMUP_HANDOFFS = 100
 
 
 def lab(*args):
@@ -253,13 +254,33 @@ class TestThreadToThreadHandoff:
         result = lab("handoff", "--wait", *waits, "--samples", str(samples), "--repeats", "1")
         assert result.returncode == 0, result.stderr
         assert {row.split("|")[1].split(",")[0].strip() for row in table_rows(result.stdout)} == set(waits)
-        placement = result.stdout.split("where the unpinned waiter slept and woke:")[1]
+        placement = result.stdout.split("where the unpinned waiter slept and woke:")[1].split("first cpu of each unpinned waiter thread:")[0]
         rows = [line.split("|")[1:-1] for line in placement.splitlines() if ", unpinned," in line]
         assert {row[0].split(",")[0].strip() for row in rows} == set(waits)
         for _, slept_on, woke_on, stayed in rows:
             assert sum(int(n) for n in re.findall(r"(\d+) \(\d+%\)", slept_on)) == samples
             assert sum(int(n) for n in re.findall(r"(\d+) \(\d+%\)", woke_on)) == samples
             assert int(stayed.split(" of ")[0]) <= samples == int(stayed.split(" of ")[1])
+
+    @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
+    def test_unpinned_waiters_report_each_threads_first_cpu_and_split_changed_wakeups_by_direction(self):
+        samples, repeats, waits = 20, 2, ["futex", "condvar", "atomic"]
+        result = lab("handoff", "--wait", *waits, "--samples", str(samples), "--repeats", str(repeats))
+        assert result.returncode == 0, result.stderr
+        first = result.stdout.split("first cpu of each unpinned waiter thread:")[1].split("wakeups that changed cpu, by direction")[0]
+        first_rows = [line.split("|")[1:-1] for line in first.splitlines() if ", unpinned," in line]
+        assert {row[0].split(",")[0].strip() for row in first_rows} == set(waits)
+        for _, classes in first_rows:
+            assert sum(int(n) for n in re.findall(r"(\d+) \(\d+%\)", classes)) == repeats
+        changed = result.stdout.split("wakeups that changed cpu, by direction of the core class change:")[1]
+        changed_rows = [line.split("|")[1:-1] for line in changed.splitlines() if ", unpinned," in line]
+        assert {row[0].split(",")[0].strip() for row in changed_rows} == set(waits)
+        for _, count, warmup, directions in changed_rows:
+            counts = {name: int(n) for name, n in re.findall(r"(P to E|E to P|P to P|E to E|other) (\d+)", directions)}
+            assert set(counts) == {"P to E", "E to P", "P to P", "E to E", "other"}
+            assert sum(counts.values()) == int(count.split(" of ")[0])
+            assert int(count.split(" of ")[1]) == samples * repeats
+            assert int(warmup.split(" of ")[1]) == WARMUP_HANDOFFS * repeats
 
     def test_an_unknown_wait_mode_is_refused_naming_the_choices(self):
         result = lab("handoff", "--wait", "sleep")
