@@ -370,11 +370,10 @@ CLIP=clip.mp4 YOLO_ENGINE=yolov8_gpu.engine RESNET_ENGINE=resnet50_dla.engine ai
 It follows `arm_c_board.sh`'s rules: it refuses to start unless the load is below 1.0, writes only to one `mktemp -d` directory under
 `/tmp` that is removed on exit, points config and cache directories into it, and prints each log without its `frame` lines, then the table.
 
-Arm D numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345).
-
-Not verified off the board: the board code passes a g++ 11.4 syntax check and the kernel an nvcc 12.6 compile, on x86 against the JetPack 6.2
-TensorRT, VPI and Multimedia API headers. It has not been linked or run. Untried: the EGL route out of the decoder's surfaces, the loop by seek,
-VPI wrapping mapped pinned memory, the DLA engine writing to mapped pinned memory.
+Arm D numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345). A one-repeat smoke run on an Orin AGX
+built the arm and ran both modes without a failure, with one ingest copy and no copy after ingest per frame. Its 20 s window never reached the end
+of the clip, so the loop by seek is still untried. In capacity mode the decoder printed `cbAllocPictureBuffer ErrorInfo = VideoErrorInfo_OutputBufferUnavailable`
+once; it did not stop the run. Capacity latencies include the time a slot waits in full queues, so they are not per-stage compute times.
 
 Test it with `pytest ai-cpp-l24/test_arm_d.py`. It needs `g++` with C++20 for the fixture and probes, and runs no CUDA.
 The fixture checks every frame a stage reads against the one its slot was published with, so a slot reused while referenced fails the run.
