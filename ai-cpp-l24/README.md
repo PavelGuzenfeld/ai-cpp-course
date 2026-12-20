@@ -350,10 +350,11 @@ How the arm maps to the interface:
 - Real-time: ingest paces frame `k` to `k/30` s in the arm's own code. A full queue drops its oldest slot index, and each drop counts one for that pipeline.
 - Latency: from the slot being published (decoded and copied in) to the end of the pipeline's last stage. Decode is not in it, as in arms A to C.
 - `frames_in`: frames ingested in the window.
-- `bytes_copied`: the ingest copies plus any copy a stage reports to the copy counter after ingest. On the board no stage copies pixels:
+- `bytes_copied`: the ingest copies plus any copy a stage reports to the copy counter after ingest. The arm's own code copies no pixels after ingest:
   the kernel reads the slot in place, VPI wraps the luma plane in place, and the engines write their outputs to mapped pinned memory
-  that the CPU lane reads in place. It does not count what TensorRT does inside an engine (including the GPU to DLA hand-off),
-  or anything VPI does inside its pyramid and LK. P3 keeps the previous frame's pyramid, not the previous slot.
+  that the CPU lane reads in place. Not counted, as in arms A to C: what TensorRT does inside an engine (including the GPU to DLA hand-off),
+  and VPI's Gaussian pyramid, which copies its input into level 0 on the device (1920x1080 bytes a frame, per VPI's documentation).
+  P3 keeps the previous frame's pyramid, not the previous slot.
 - An extra line, `copies ingest=<n> after_ingest=<n>`, splits the counter. The driver ignores it.
 - `window_start` is created once a frame has left all three pipelines (engines loaded) and `WARMUP_S` has passed.
 - A stage or ingest that fails makes the arm exit non-zero without `window_end`. So does a slot still referenced at exit.
@@ -371,9 +372,9 @@ It follows `arm_c_board.sh`'s rules: it refuses to start unless the load is belo
 
 Arm D numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345).
 
-Not verified off the board: the board code compiles with g++ 11.4 and nvcc 12.6 against the JetPack 6.2 TensorRT, VPI and Multimedia API
-headers, but has not been linked or run. Untried: the EGL route out of the decoder's surfaces, the loop by seek, VPI wrapping mapped pinned
-memory, the DLA engine writing to mapped pinned memory.
+Not verified off the board: the board code passes a g++ 11.4 syntax check and the kernel an nvcc 12.6 compile, on x86 against the JetPack 6.2
+TensorRT, VPI and Multimedia API headers. It has not been linked or run. Untried: the EGL route out of the decoder's surfaces, the loop by seek,
+VPI wrapping mapped pinned memory, the DLA engine writing to mapped pinned memory.
 
 Test it with `pytest ai-cpp-l24/test_arm_d.py`. It needs `g++` with C++20 for the fixture and probes, and runs no CUDA.
 The fixture checks every frame a stage reads against the one its slot was published with, so a slot reused while referenced fails the run.

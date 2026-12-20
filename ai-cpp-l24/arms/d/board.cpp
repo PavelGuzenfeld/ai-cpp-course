@@ -41,6 +41,7 @@ constexpr int resnet_dla_core = 0;
 constexpr int pyramid_levels = 4;
 constexpr int grid_columns = 40;
 constexpr int grid_rows = 25;
+constexpr int max_empty_pulls = 10;
 constexpr float imagenet_mean[3] = {0.485f, 0.456f, 0.406f};
 constexpr float imagenet_std[3] = {0.229f, 0.224f, 0.225f};
 
@@ -221,7 +222,7 @@ public:
 private:
     GstSample* next_sample()
     {
-        while (true) {
+        for (int empty_pulls = 0; empty_pulls < max_empty_pulls; ++empty_pulls) {
             if (auto* sample = gst_app_sink_try_pull_sample(sink_, GST_SECOND)) {
                 return sample;
             }
@@ -238,6 +239,7 @@ private:
                 throw std::runtime_error("decoder: seek back to the start failed");
             }
         }
+        throw std::runtime_error("decoder: no frame for " + std::to_string(max_empty_pulls) + " pulls of 1 s");
     }
 
     static void copy_surface(NvBufSurface& surface, std::span<std::byte> slot)
