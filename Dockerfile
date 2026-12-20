@@ -19,7 +19,7 @@ RUN apt-get update && \
     python-is-python3 autoconf autoconf-archive automake libtool python3-dev \
     libjson-glib-dev nlohmann-json3-dev \
     gdb mold ccache libopencv-dev pybind11-dev \
-    g++-16 libxsimd-dev libmsgsl-dev linux-tools-generic \
+    g++-16 libxsimd-dev libmsgsl-dev linux-tools-generic strace \
     && update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-16 60 --slave /usr/bin/g++ g++ /usr/bin/g++-16 \
     && rm -rf /var/lib/apt/lists/*
 
