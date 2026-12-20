@@ -7,10 +7,12 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -427,24 +429,44 @@ namespace
         return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
     }
 
-    std::tuple<int, std::vector<double>, std::vector<int>> handoff_latency_ns(std::string const& wait, int waiter_cpu,
-                                                                              int waker_cpu, std::size_t samples)
+    enum class WaitKind
+    {
+        spin,
+        futex,
+        condvar,
+        atomic
+    };
+
+    WaitKind parse_wait_kind(std::string const& wait)
+    {
+        for (auto const [name, kind] : {std::pair{"spin", WaitKind::spin}, std::pair{"futex", WaitKind::futex},
+                                        std::pair{"condvar", WaitKind::condvar}, std::pair{"atomic", WaitKind::atomic}})
+        {
+            if (wait == name)
+            {
+                return kind;
+            }
+        }
+        throw nb::value_error("wait must be 'spin', 'futex', 'condvar' or 'atomic'");
+    }
+
+    std::tuple<int, std::vector<double>, std::vector<int>, std::vector<int>>
+    handoff_latency_ns(std::string const& wait, int waiter_cpu, int waker_cpu, std::size_t samples)
     {
         if (waiter_cpu != UNPINNED)
         {
             require_cpu_in_set_range(waiter_cpu);
         }
         require_cpu_in_set_range(waker_cpu);
-        if (wait != "spin" && wait != "futex")
-        {
-            throw nb::value_error("wait must be 'spin' or 'futex'");
-        }
-        bool const spin = wait == "spin";
+        WaitKind const kind = parse_wait_kind(wait);
         std::size_t const total = samples + WARMUP_HANDOFFS;
         alignas(64) std::atomic<std::uint32_t> armed{0};
         alignas(64) std::atomic<std::uint32_t> generation{0};
         alignas(64) std::atomic<std::int64_t> stamped_at{0};
+        std::mutex generation_lock;
+        std::condition_variable generation_changed;
         std::vector<double> latency(samples);
+        std::vector<int> waiter_slept_on(samples);
         std::vector<int> waiter_ran_on(samples);
         PinnedPair pair;
         pair.pong = std::thread(
@@ -453,25 +475,37 @@ namespace
                 pair.released.wait(false);
                 for (std::uint32_t round = 0; round < total && !pair.aborted; ++round)
                 {
+                    int const slept_on = sched_getcpu();
                     armed.store(round + 1, std::memory_order_release);
-                    if (spin)
+                    switch (kind)
                     {
+                    case WaitKind::spin:
                         while (generation.load(std::memory_order_acquire) == round)
                         {
                             _mm_pause();
                         }
-                    }
-                    else
-                    {
+                        break;
+                    case WaitKind::futex:
                         while (generation.load(std::memory_order_acquire) == round)
                         {
                             futex_call(generation, FUTEX_WAIT, round);
                         }
+                        break;
+                    case WaitKind::condvar:
+                    {
+                        std::unique_lock held(generation_lock);
+                        generation_changed.wait(held, [&] { return generation.load(std::memory_order_acquire) != round; });
+                        break;
+                    }
+                    case WaitKind::atomic:
+                        generation.wait(round, std::memory_order_acquire);
+                        break;
                     }
                     auto const woke_at = now_ns();
                     if (round >= WARMUP_HANDOFFS)
                     {
                         latency[round - WARMUP_HANDOFFS] = static_cast<double>(woke_at - stamped_at.load(std::memory_order_relaxed));
+                        waiter_slept_on[round - WARMUP_HANDOFFS] = slept_on;
                         waiter_ran_on[round - WARMUP_HANDOFFS] = sched_getcpu();
                     }
                 }
@@ -492,15 +526,32 @@ namespace
                         _mm_pause();
                     }
                     stamped_at.store(now_ns(), std::memory_order_relaxed);
-                    generation.store(round + 1, std::memory_order_release);
-                    if (!spin)
+                    switch (kind)
                     {
+                    case WaitKind::spin:
+                        generation.store(round + 1, std::memory_order_release);
+                        break;
+                    case WaitKind::futex:
+                        generation.store(round + 1, std::memory_order_release);
                         futex_call(generation, FUTEX_WAKE, 1);
+                        break;
+                    case WaitKind::condvar:
+                    {
+                        std::unique_lock held(generation_lock);
+                        generation.store(round + 1, std::memory_order_release);
+                        held.unlock();
+                        generation_changed.notify_one();
+                        break;
+                    }
+                    case WaitKind::atomic:
+                        generation.store(round + 1, std::memory_order_release);
+                        generation.notify_one();
+                        break;
                     }
                 }
             });
         int const err = pair.run(waker_cpu, waiter_cpu);
-        return {err, std::move(latency), std::move(waiter_ran_on)};
+        return {err, std::move(latency), std::move(waiter_slept_on), std::move(waiter_ran_on)};
     }
 }
 
@@ -532,7 +583,7 @@ NB_MODULE(sched_native, m)
           "Cache-line ping-pong between two pinned spinning threads; return (errno, one-way ns per batch).");
     m.def("handoff_latency_ns", &handoff_latency_ns, nb::arg("wait"), nb::arg("waiter_cpu"), nb::arg("waker_cpu"),
           nb::arg("samples"), nb::call_guard<nb::gil_scoped_release>(),
-          "Waker stamps steady_clock just before a store (and a FUTEX_WAKE when wait is 'futex'); the waiter, spinning "
-          "or in FUTEX_WAIT, stamps just after it returns. waiter_cpu -1 leaves the waiter unpinned. "
-          "Return (errno, one-way ns per handoff, cpu the waiter woke on).");
+          "Waker stamps steady_clock just before it publishes a new value and wakes the waiter through the wait kind "
+          "('spin', 'futex', 'condvar' or 'atomic'); the waiter stamps just after its wait returns. waiter_cpu -1 "
+          "leaves the waiter unpinned. Return (errno, one-way ns, cpu the waiter armed on, cpu it woke on).");
 }

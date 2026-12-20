@@ -57,6 +57,7 @@ python3 sched_lab.py wakeup --mlockall  # about 50 s
 python3 sched_lab.py switch     # about 10 s
 python3 sched_lab.py core2core  # about 5 s
 python3 sched_lab.py handoff    # about 25 s
+python3 sched_lab.py handoff --wait futex condvar atomic
 pytest -v -rs .
 ```
 
@@ -571,21 +572,106 @@ What it shows:
   pair, and the unpinned futex p99 range on the P-core (41-73 µs) sits inside
   the pinned one (27-569 µs).
 - **The unpinned futex waiter mostly woke on an E-core even with the waker on
-  a P-core.** We did not measure why, so the unpinned rows mix core types and
-  are not a P-core or E-core result.
+  a P-core.** The unpinned rows mix core types and are not a P-core or E-core
+  result. What a later run shows about it is in the next subsection.
 
 The spin waiter burns its core the whole time it waits; the futex waiter
 sleeps. That is the other side of this trade and it is not timed here.
 
 Not measured: `SCHED_FIFO` waiters or wakers, isolated cores or `nohz_full`,
-other kernels or CPUs, `std::condition_variable` or `std::atomic::wait`
-(`FUTEX_WAIT` is called directly), the waker's gap other than 200 µs, a waiter
+other kernels or CPUs, the waker's gap other than 200 µs, a waiter
 that is not asleep when the waker fires, and power or idle-state control (which
 we cannot set from a container; a futex waiter's core may have been in an
 idle state). The three batches that ran under higher load gave the same
 spin-against-futex ordering of the medians, but the tails moved (pinned
 P-core futex p99 up to 802 µs), so treat the tail ranges as a baseline that
 drifts.
+
+### futex, condition_variable and atomic::wait, and where an unpinned waiter wakes
+
+Same probe, three blocking waiters. `futex` calls `FUTEX_WAIT`/`FUTEX_WAKE`
+directly. `condvar` waits on a `std::condition_variable` with a predicate; the
+waker stores the value under the mutex, unlocks, then calls `notify_one`, so
+its figure includes the waiter taking the mutex back. `atomic` is
+`std::atomic<uint32_t>::wait` and `notify_one` (libstdc++ 16). For each
+unpinned wakeup the probe also records the cpu the waiter was on just before
+it armed, read with `sched_getcpu()` before it calls the wait.
+
+```
+$ python3 sched_lab.py handoff --wait futex condvar atomic --repeats 5
+```
+
+Two batches in a row, each five repeats of 2000 handoffs after 100 warm-up
+ones, the three waiters interleaved, so ten repeats per condition; ranges are
+min-max over the ten. Load average 0.82 at the start of the first batch and
+0.85 at the start of the second (1.07 and 0.90 when they ended), no other
+container running. The waker is pinned as above.
+
+| Waiter | Core | p50 µs | p99 µs | max µs |
+|---|---|---|---|---|
+| futex, pinned cpu 6 | P-core | 1.48-1.93 | 13.61-637.82 | 39.23-3504.37 |
+| condvar, pinned cpu 6 | P-core | 1.78-2.21 | 15.99-176.31 | 31.28-3181.40 |
+| atomic, pinned cpu 6 | P-core | 1.54-1.67 | 14.70-143.16 | 258.55-3388.29 |
+| futex, unpinned | P-core waker | 1.80-2.63 | 16.10-60.59 | 25.59-168.33 |
+| condvar, unpinned | P-core waker | 2.84-3.00 | 20.49-60.12 | 47.30-166.37 |
+| atomic, unpinned | P-core waker | 1.73-2.56 | 16.58-57.69 | 50.37-184.26 |
+| futex, pinned cpu 16 | E-core | 2.52-3.85 | 15.90-216.83 | 23.42-2966.85 |
+| condvar, pinned cpu 16 | E-core | 3.10-3.30 | 19.39-531.28 | 33.91-4094.43 |
+| atomic, pinned cpu 16 | E-core | 2.59-2.77 | 15.55-17.96 | 18.25-2861.14 |
+| futex, unpinned | E-core waker | 1.84-2.79 | 16.00-58.88 | 22.04-281.13 |
+| condvar, unpinned | E-core waker | 2.41-3.30 | 20.79-68.62 | 53.80-2819.42 |
+| atomic, unpinned | E-core waker | 2.44-2.84 | 16.61-57.12 | 48.95-148.66 |
+
+Where the unpinned waiter woke, each batch 10000 wakeups per row:
+
+| Waiter | Woke on an E-core, batch 1, 2 | Woke on the cpu it armed on |
+|---|---|---|
+| futex, P-core waker | 90%, 74% | 98.7%, 99.5% |
+| condvar, P-core waker | 95%, 88% | 99.2%, 99.6% |
+| atomic, P-core waker | 63%, 100% | 99.0%, 99.8% |
+| futex, E-core waker | 78%, 72% | 98.7%, 99.7% |
+| condvar, E-core waker | 75%, 69% | 98.6%, 99.4% |
+| atomic, E-core waker | 82%, 99% | 98.7%, 99.5% |
+
+What it shows:
+
+- **All three blocking waiters mostly woke on an E-core when unpinned**, 63-100%
+  of wakeups, with the waker on either core type. The share is not a property
+  of the waiter type: `atomic` gave 63% in one batch and 100% in the next.
+- **Consecutive wakeups landed on the same cpu.** In 98.6-99.8% of wakeups the
+  waiter woke on the cpu it was on just before it armed, which is where the
+  previous wakeup put it: the waiter runs only microseconds between the two
+  reads. So the core class changed in at most 0.2-1.4% of wakeups, or before
+  the first timed one. Each repeat starts a fresh thread, and its first cpu and
+  the 100 warm-up wakeups are not recorded.
+- **`condition_variable` had the higher median when pinned**: 1.78-2.21 against
+  1.54-1.67 µs for `atomic::wait` on cpu 6, and 3.10-3.30 against 2.59-2.77 µs
+  on cpu 16. The ranges do not touch in either pair. Against the direct futex
+  they overlap on both cpus. Unpinned with a P-core waker, `condition_variable`
+  was above both others (2.84-3.00 against at most 2.63 µs); with an E-core
+  waker all three overlap.
+- **The tails mostly do not rank.** Every pinned row reached a max of 2.9-4.1 ms
+  in some repeat, for all three waiters. The p99 ranges overlap in every pair
+  but one: pinned on cpu 16, `atomic::wait` stayed at 15.55-17.96 µs against
+  19.39-531.28 µs for `condition_variable`.
+
+What the data does not explain:
+
+- **Which scheduler decision put the waiter on an E-core.** The probe reads the
+  cpu at two points per round; it does not see the thread's first placement,
+  the warm-up wakeups, or the scheduler's reason. The data does not tell
+  whether a wakeup in that unrecorded stretch moved the thread or it started
+  there. Answering it needs `sched:sched_wakeup`, `sched_migrate_task`
+  and `sched_switch` trace events, which this container cannot enable (see
+  [Which task held the cpu](#which-task-held-the-cpu-not-identified-here)).
+- **The 0.2-1.4% of wakeups that did change cpu.** Not split by direction or
+  cause.
+- **What `atomic::wait` and `condition_variable` call underneath.** The image
+  has no `strace`, so we did not confirm that both end in `FUTEX_WAIT` on this
+  libstdc++, or whether `atomic::wait` spins before blocking. The 200 µs gap
+  is meant to leave every waiter asleep, but that was not observed either.
+- **Why the E-core share moves between batches.** Two batches about a minute
+  apart gave 63% and 100% for the same row.
 
 ## Part 4: Isolation — not measured here
 
@@ -658,6 +744,8 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
   a cache line between two cores 22-71 ns, closest between HT siblings
 - The idle `SCHED_OTHER` p99 tail (up to 2 ms) is not timer slack. It goes away when
   the thread is not pinned or the HT sibling is busy: mostly run-queue wait on the pinned cpu
+- An unpinned blocking waiter woke on the cpu it went to sleep on 99% of the time;
+  here that was mostly an E-core, for futex, `condition_variable` and `atomic::wait` alike
 - `isolcpus`, `nohz_full`, cpusets and `PREEMPT_RT` remove what `SCHED_FIFO`
   cannot. They need kernel or host changes, so measure them where you may
   make those
@@ -687,7 +775,7 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
 
 | File | Description |
 |------|-------------|
-| [sched_native.cpp](sched_native.cpp) | Pinning by native handle, `SCHED_FIFO`, `mlockall`, the timed workload, the wake-up probe, the context-switch and core-to-core ping-pongs, the spin and futex handoff |
+| [sched_native.cpp](sched_native.cpp) | Pinning by native handle, `SCHED_FIFO`, `mlockall`, the timed workload, the wake-up probe, the context-switch and core-to-core ping-pongs, the spin, futex, `condition_variable` and `atomic::wait` handoff |
 | [sched_lab.py](sched_lab.py) | The CLI: `topology`, `pin`, `fifo`, `mlock`, `cores`, `wakeup`, `switch`, `core2core`, `handoff` |
 | [cpu_topology.py](cpu_topology.py) | P/E split and power state from sysfs, read-only |
 | [CMakeLists.txt](CMakeLists.txt) | Build configuration (`NOMINSIZE` so `-O3` is not overridden) |
@@ -730,9 +818,9 @@ between them costs.
 
 **3. Wake a thread: condition variable or spin on a flag?** The expected
 shape: a spin on a shared flag hands off faster than a condition variable
-wake, and the waiting core burns 100% while it waits. `handoff --wait spin` and
-`--wait futex` time it (Part 3), with a futex wait, not a condition variable;
-run both and compare p50 and p99 on your machine.
+wake, and the waiting core burns 100% while it waits. `handoff --wait spin
+condvar` times it (Part 3); add `futex` and `atomic` to compare the other
+blocking waits. Compare p50 and p99 on your machine.
 
 **Where to look.** The `core type` column of `cores` for where the unpinned
 runs went. `p99` and `max` for the tail, not only p50. `ps -L -o tid,psr,comm`
