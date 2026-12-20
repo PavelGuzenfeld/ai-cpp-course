@@ -1,8 +1,9 @@
 #!/bin/bash
 set -u
 
-KNOWN_EXPERIMENTS="baseline_capacity baseline_realtime no_p2 no_p1 no_parser blocking"
-EXPERIMENTS=${EXPERIMENTS:-$KNOWN_EXPERIMENTS}
+ROUND_TWO="bench_baseline p2_gpu_engine p2_private_copy p2_scaling_gpu p3_compute_gpu mux_pool_16"
+KNOWN_EXPERIMENTS="baseline_capacity baseline_realtime no_p2 no_p1 no_parser blocking $ROUND_TWO"
+EXPERIMENTS=${EXPERIMENTS:-$ROUND_TWO}
 for experiment in $EXPERIMENTS; do
     case " $KNOWN_EXPERIMENTS " in
         *" $experiment "*) ;;
@@ -19,7 +20,7 @@ DEEPSTREAM_INCLUDE=${DEEPSTREAM_INCLUDE:-/opt/nvidia/deepstream/deepstream/sourc
 CUDA_INCLUDE=${CUDA_INCLUDE:-/usr/local/cuda/include}
 WARMUP_S=${WARMUP_S:-10}
 MEASURE_S=${MEASURE_S:-60}
-REPEATS=${REPEATS:-3}
+REPEATS=${REPEATS:-5}
 QUIET_WAIT_S=${QUIET_WAIT_S:-900}
 HANG_MARGIN_S=${HANG_MARGIN_S:-120}
 
@@ -109,6 +110,21 @@ prepare_arms() {
                 replace "$dir/c/p1_yolov8.txt" 'custom-lib-path={parser_lib}' '' &&
                 replace "$dir/c/p1_yolov8.txt" 'parse-bbox-func-name=NvDsInferParseYoloV8' ''
             ;;
+        p2_gpu_engine)
+            if [ ! -s "${RESNET_GPU_ENGINE:-}" ]; then
+                echo "p2_gpu_engine needs RESNET_GPU_ENGINE, the ResNet50 FP16 GPU engine stage_bench.sh builds" >&2
+                false
+            else
+                replace "$dir/c/p2_resnet50.txt" 'enable-dla=1' 'enable-dla=0'
+            fi
+            ;;
+        p2_private_copy)
+            replace "$dir/c/pipeline.launch" 'queue name=queue_P2 {queue} ! nvinfer' \
+                'queue name=queue_P2 {queue} ! nvvideoconvert ! video/x-raw(memory:NVMM),format=RGBA ! nvinfer'
+            ;;
+        p2_scaling_gpu) replace "$dir/c/p2_resnet50.txt" 'enable-dla=1' $'enable-dla=1\nscaling-compute-hw=1' ;;
+        p3_compute_gpu) replace "$dir/c/pipeline.launch" 'queue name=queue_P3 {queue} ! nvvideoconvert !' 'queue name=queue_P3 {queue} ! nvvideoconvert compute-hw=1 !' ;;
+        mux_pool_16) replace "$dir/c/pipeline.launch" 'nvstreammux name=mux batch-size=1' 'nvstreammux name=mux batch-size=1 buffer-pool-size=16' ;;
     esac || return 1
     echo "$dir"
 }
@@ -123,8 +139,25 @@ mode_of() {
 environment_of() {
     case $1 in
         blocking) echo CUDA_LAUNCH_BLOCKING=1 ;;
+        p2_gpu_engine) echo "RESNET_ENGINE=$RESNET_GPU_ENGINE" ;;
         *) echo PYTHONUNBUFFERED=1 ;;
     esac
+}
+
+FIRST_ERROR='Failed in mem copy\|illegal memory access\|cudaErrorIllegalAddress'
+
+show_failure() {
+    local file=$1 error_line=$2
+    if [ -n "$error_line" ]; then
+        echo "--- from 15 lines before to 40 lines after the first CUDA error"
+        sed -n "$((error_line > 15 ? error_line - 15 : 1)),$((error_line + 40))p" "$file"
+        echo "--- nvinfer and bus errors"
+        grep 'infer_P[12]\|ERROR\|error' "$file" | grep -v 'cudaErrorIllegalAddress\|illegal memory access' | tail -n 20
+    fi
+    echo "--- last 25 lines"
+    tail -n 25 "$file"
+    echo "--- kernel log, GPU and DLA lines"
+    { dmesg 2>/dev/null || journalctl -k -n 400 --no-pager 2>&1; } | grep -i 'ga10b\|nvgpu\|mmu\|fault\|nvdla\|engine\|journal' | tail -n 40
 }
 
 wait_quiet() {
@@ -153,7 +186,7 @@ run_repeat() {
     child=""
     wait
     [ -e "$out/window_start" ] && window_start=$(seconds_since "$start" "$(stat -c %.6Y "$out/window_start" | tr -d .,)")
-    error_line=$(grep -m1 -n 'illegal memory access\|cudaErrorIllegalAddress' "$out/arm.out" | cut -d: -f1)
+    error_line=$(grep -m1 -n "$FIRST_ERROR" "$out/arm.out" | cut -d: -f1)
     [ -z "$error_line" ] || first_error=$(sed -n "${error_line}p" "$out/arm.out" | awk '{ print $1 }')
     frames=$(grep -o 'frames_in count=[0-9]*' "$out/arm.out" | cut -d= -f2)
     if [ -n "$error_line" ]; then
@@ -165,29 +198,53 @@ run_repeat() {
     else
         verdict=ok
     fi
-    echo "status=$status verdict=$verdict window_start_s=$window_start first_illegal_access_s=$first_error window_end=$([ -e "$out/window_end" ] && echo yes || echo no) frames_in=${frames:--}"
+    echo "status=$status verdict=$verdict window_start_s=$window_start first_error_s=$first_error window_end=$([ -e "$out/window_end" ] && echo yes || echo no) frames_in=${frames:--}"
     echo "decoder_buffer_unavailable=$(grep -c 'OutputBufferUnavailable' "$out/arm.out") segment_warnings=$(grep -c 'data flow before segment event' "$out/arm.out")"
     grep 'data flow before segment event\|OutputBufferUnavailable' "$out/arm.out" | awk '{ print "  at " $1 "s: " (/segment/ ? "segment warning" : "decoder buffer unavailable") }' | tail -n 12
     if [ "$verdict" != ok ]; then
-        if [ -n "$error_line" ]; then
-            echo "--- from 15 lines before to 40 lines after the first illegal access"
-            sed -n "$((error_line > 15 ? error_line - 15 : 1)),$((error_line + 40))p" "$out/arm.out"
-            echo "--- nvinfer and bus errors"
-            grep 'infer_P[12]\|ERROR\|error' "$out/arm.out" | grep -v 'cudaErrorIllegalAddress\|illegal memory access' | tail -n 20
-        fi
-        echo "--- last 25 lines"
-        tail -n 25 "$out/arm.out"
-        echo "--- kernel log tail"
-        { dmesg 2>/dev/null || journalctl -k -n 20 --no-pager 2>&1; } | tail -n 20
+        show_failure "$out/arm.out" "$error_line"
         failed_repeat=1
     fi
     rows+=("$name $mode $repeat $verdict $status $window_start $first_error ${frames:--}")
+}
+
+run_through_driver() {
+    local arms=$1 work=$SCRATCH/runs/bench_baseline repeat out verdict error_line frames
+    echo "=== bench_baseline: arm_bench.sh, capacity, $REPEATS repeats, no stop at the first failure"
+    WORK=$work ARMS_DIR=$arms ARM=c MODE=capacity REPEATS=$REPEATS WARMUP_S=$WARMUP_S MEASURE_S=$MEASURE_S CLIP=$CLIP \
+        timeout -k 10 "$((REPEATS * (WARMUP_S + MEASURE_S + 300 + QUIET_WAIT_S)))" "$HERE/arm_bench.sh" &
+    child=$!
+    wait "$child"
+    echo "driver_status=$?"
+    child=""
+    for repeat in $(seq 1 "$REPEATS"); do
+        out=$work/arm.$repeat/arm.out
+        [ -e "$out" ] || continue
+        error_line=$(grep -m1 -n "$FIRST_ERROR" "$out" | cut -d: -f1)
+        frames=$(grep -o 'frames_in count=[0-9]*' "$out" | cut -d= -f2)
+        if [ -n "$error_line" ]; then
+            verdict=illegal_access
+        elif grep -A1 "^@@ arm=c mode=capacity repeat=$repeat " "$work/arm.log" | grep -q '^NOT_RUN'; then
+            verdict=failed
+        else
+            verdict=ok
+        fi
+        echo "repeat=$repeat verdict=$verdict frames_in=${frames:--}"
+        [ "$verdict" = ok ] || show_failure "$out" "$error_line"
+        rows+=("bench_baseline capacity $repeat $verdict - - - ${frames:--}")
+    done
+    grep '^NOT_RUN' "$work/arm.log"
+    python3 "$HERE/arm_table.py" "$work/arm.log"
 }
 
 run_experiment() {
     local name=$1 arms repeat
     if ! arms=$(prepare_arms "$name"); then
         rows+=("$name $(mode_of "$name") - not_built - - - -")
+        return 0
+    fi
+    if [ "$name" = bench_baseline ]; then
+        run_through_driver "$arms"
         return 0
     fi
     for repeat in $(seq 1 "$REPEATS"); do
@@ -214,6 +271,6 @@ for experiment in $EXPERIMENTS; do
 done
 
 echo "=== summary"
-for row in "experiment mode repeat verdict status window_start_s first_illegal_access_s frames_in" "${rows[@]}"; do
+for row in "experiment mode repeat verdict status window_start_s first_error_s frames_in" "${rows[@]}"; do
     printf '%-18s %-9s %-6s %-14s %-6s %-14s %-22s %s\n' $row
 done
