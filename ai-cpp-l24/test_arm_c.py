@@ -313,6 +313,23 @@ def test_relative_engine_and_parser_paths_reach_nvinfer_absolute(tmp_path, monke
     assert p2["model-engine-file"] == str(tmp_path / "resnet.engine")
 
 
+@pytest.mark.parametrize(("choice", "element"), [
+    ("copy_vic", "! nvvideoconvert copy-hw=2 ! video/x-raw,format=GRAY8"),
+    ("compute_gpu", "! nvvideoconvert compute-hw=1 ! video/x-raw,format=GRAY8"),
+    ("stock", "! nvvideoconvert ! video/x-raw,format=GRAY8"),
+])
+def test_p3_conversion_is_chosen_by_environment_and_keeps_the_grey_system_memory_output(tmp_path, monkeypatch, choice, element):
+    monkeypatch.setenv("P3_CONVERT", choice)
+    _, _, _, fake = run_arm(tmp_path, "capacity")
+    assert element in fake.description
+
+
+def test_unknown_p3_conversion_stops_the_arm_before_the_session_opens(tmp_path, monkeypatch):
+    monkeypatch.setenv("P3_CONVERT", "cpu")
+    with pytest.raises(SystemExit, match="P3_CONVERT must be one of copy_vic, compute_gpu, stock, got cpu"):
+        run_arm(tmp_path, "capacity")
+
+
 def test_run_script_is_executable():
     assert (ARM_DIR / "run").stat().st_mode & stat.S_IXUSR
 

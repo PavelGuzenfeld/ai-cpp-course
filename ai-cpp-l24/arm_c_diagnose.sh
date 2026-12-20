@@ -117,7 +117,7 @@ prepare_arms() {
     cp -r "$HERE/arms/a" "$HERE/arms/c" "$dir/" || return 1
     case $1 in
         *_fixed) ;;
-        *) replace "$dir/c/pipeline.launch" 'nvvideoconvert copy-hw=2 !' 'nvvideoconvert !' || return 1 ;;
+        *) replace "$dir/c/pipeline.launch" 'nvvideoconvert{p3_convert} !' 'nvvideoconvert !' || return 1 ;;
     esac
     case $1 in
         no_p1) replace "$dir/c/pipeline.launch" 'nvinfer name=infer_P1 config-file-path={p1}' 'identity name=infer_P1' ;;
