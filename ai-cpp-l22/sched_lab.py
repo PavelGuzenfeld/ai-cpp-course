@@ -396,29 +396,36 @@ def handoff_placements(types):
     return placements
 
 
+def core_shares(tally):
+    return ", ".join(f"{k} {n} ({100 * n / tally.total():.0f}%)" for k, n in sorted(tally.items()))
+
+
 def cmd_handoff(args):
     types = core_types()
     placements = handoff_placements(types)
     if not placements:
         fail("need two cpus on different cores in this process's affinity mask")
-    waits = [args.wait] if args.wait else ["spin", "futex"]
+    waits = args.wait or ["spin", "futex"]
     print_context()
-    print(f"waker thread and waiter thread; the waker stamps the clock just before it stores the flag (futex: and calls "
-          f"FUTEX_WAKE), the waiter stamps it just after it sees the flag or returns from FUTEX_WAIT; "
+    print(f"waker thread and waiter thread; the waker stamps the clock just before it publishes the new value and wakes "
+          f"the waiter (futex: FUTEX_WAKE, condvar: store under the mutex then notify_one, atomic: notify_one), the "
+          f"waiter stamps it just after its wait returns; "
           f"{args.samples} handoffs per repeat, {args.repeats} repeats, waker waits {sn.ARM_SETTLE_US} µs after the waiter is armed")
-    ran_on = {}
+    placement = {}
 
     def measure(wait, waiter, waker, label):
         try:
-            err, latency, cpus = sn.handoff_latency_ns(wait, waiter, waker, args.samples)
+            err, latency, slept_on, woke_on = sn.handoff_latency_ns(wait, waiter, waker, args.samples)
         except ValueError as e:
             fail(f"{wait} waiter on cpu {waiter} refused: {e}")
         if err:
             fail(f"{wait} waiter on cpu {waiter}, waker on cpu {waker} failed: {os.strerror(err)}")
         if waiter == sn.UNPINNED:
-            tally = ran_on.setdefault(label, {})
-            for c in cpus:
-                tally[core_label(c, types)] = tally.get(core_label(c, types), 0) + 1
+            slept, woke, stayed = placement.setdefault(label, (collections.Counter(), collections.Counter(), [0, 0]))
+            slept.update(core_label(c, types) for c in slept_on)
+            woke.update(core_label(c, types) for c in woke_on)
+            stayed[0] += sum(a == b for a, b in zip(slept_on, woke_on))
+            stayed[1] += len(woke_on)
         return p50_p99_max_us(latency)
 
     configs = []
@@ -434,12 +441,12 @@ def cmd_handoff(args):
     print("one-way thread-to-thread wake latency (columns: waiter cpu, waker cpu):")
     print_table(["config", "waiter,waker cpus", "core types", "repeat", "p50 µs", "p99 µs", "max µs"], rows)
     print_summary(results, digits=2)
-    if ran_on:
+    if placement:
         print()
-        print("where the unpinned waiter woke:")
-        print_table(["config", "waiter woke on"],
-                    [[label, ", ".join(f"{k} {100 * n / sum(t.values()):.0f}%" for k, n in sorted(t.items()))]
-                     for label, t in ran_on.items()])
+        print("where the unpinned waiter slept and woke:")
+        print_table(["config", "armed on", "woke on", "woke on the cpu it armed on"],
+                    [[label, core_shares(slept), core_shares(woke), f"{stayed} of {total}"]
+                     for label, (slept, woke, (stayed, total)) in placement.items()])
 
 
 def main():
@@ -485,8 +492,10 @@ def main():
     core2core.add_argument("--repeats", type=int, default=3)
     core2core.add_argument("--all-e-pairs", action="store_true", help="every distinct pair of E-cores instead of one")
     core2core.set_defaults(run=cmd_core2core)
-    handoff = sub.add_parser("handoff", help="thread-to-thread wake latency, waiter spinning or blocked on a futex")
-    handoff.add_argument("--wait", choices=["spin", "futex"], help="one wait mode only; default measures both")
+    handoff = sub.add_parser("handoff", help="thread-to-thread wake latency, waiter spinning or blocked in a futex, "
+                                             "condition_variable or atomic::wait")
+    handoff.add_argument("--wait", nargs="+", choices=["spin", "futex", "condvar", "atomic"],
+                         help="wait modes to interleave; default spin and futex")
     handoff.add_argument("--samples", type=int, default=2000)
     handoff.add_argument("--repeats", type=int, default=3)
     handoff.set_defaults(run=cmd_handoff)

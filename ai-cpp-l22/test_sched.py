@@ -219,7 +219,7 @@ class TestCoreToCore:
 
 class TestThreadToThreadHandoff:
     @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
-    @pytest.mark.parametrize("wait", ["spin", "futex"])
+    @pytest.mark.parametrize("wait", ["spin", "futex", "condvar", "atomic"])
     def test_each_wait_mode_gives_rows_with_ordered_nonnegative_percentiles(self, wait):
         result = lab("handoff", "--wait", wait, "--samples", "20", "--repeats", "1")
         assert result.returncode == 0, result.stderr
@@ -247,10 +247,24 @@ class TestThreadToThreadHandoff:
             waiter, waker = (c.strip() for c in row.split("|")[2].split(","))
             assert waiter != waker
 
+    @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
+    def test_blocking_waiters_in_one_run_each_report_where_every_unpinned_wakeup_slept_and_landed(self):
+        samples, waits = 20, ["futex", "condvar", "atomic"]
+        result = lab("handoff", "--wait", *waits, "--samples", str(samples), "--repeats", "1")
+        assert result.returncode == 0, result.stderr
+        assert {row.split("|")[1].split(",")[0].strip() for row in table_rows(result.stdout)} == set(waits)
+        placement = result.stdout.split("where the unpinned waiter slept and woke:")[1]
+        rows = [line.split("|")[1:-1] for line in placement.splitlines() if ", unpinned," in line]
+        assert {row[0].split(",")[0].strip() for row in rows} == set(waits)
+        for _, slept_on, woke_on, stayed in rows:
+            assert sum(int(n) for n in re.findall(r"(\d+) \(\d+%\)", slept_on)) == samples
+            assert sum(int(n) for n in re.findall(r"(\d+) \(\d+%\)", woke_on)) == samples
+            assert int(stayed.split(" of ")[0]) <= samples == int(stayed.split(" of ")[1])
+
     def test_an_unknown_wait_mode_is_refused_naming_the_choices(self):
         result = lab("handoff", "--wait", "sleep")
         assert result.returncode != 0
-        assert "spin" in result.stderr and "futex" in result.stderr
+        assert all(wait in result.stderr for wait in ("spin", "futex", "condvar", "atomic"))
 
 
 class TestEveryEcorePair:
