@@ -85,10 +85,17 @@ run_repeat() {
     require_quiet
     "$ARMS_DIR/$ARM/run" "$MODE" "$CLIP" "$WARMUP_S" "$MEASURE_S" "$out" >"$out/arm.out" 2>&1 &
     local pid=$!
-    if ! wait_for_file "$out/window_start" "$pid"; then
+    wait_for_file "$out/window_start" "$pid" || status=$?
+    if [ "$status" -eq "$ARM_EXITED" ]; then
+        local arm_status=0
+        wait "$pid" || arm_status=$?
+        not_run "$repeat" "arm $ARM exited with status $arm_status before window_start"
+        return 0
+    elif [ "$status" -ne 0 ]; then
         abandon "$pid" "$repeat" "no window_start from arm $ARM within ${WINDOW_WAIT_S}s"
         return 0
     fi
+    status=0
     before=$(busy_jiffies)
     wait_for_file "$out/window_end" "$pid" || status=$?
     if [ "$status" -eq "$ARM_EXITED" ]; then
