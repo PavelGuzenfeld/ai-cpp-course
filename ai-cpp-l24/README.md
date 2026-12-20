@@ -300,8 +300,8 @@ It refuses to start unless the load is below 1.0. It writes only to one `mktemp 
 directories pointed into it. It builds the parser there with `g++`, runs both modes through `arm_bench.sh`, and prints each log without its
 `frame` lines, then the table. When a repeat does not run, it also prints the arm's output.
 
-Arm C numbers: pending, not run on a board yet. Nothing in this section has run on an Orin AGX.
-Untried there: two nvinfer branches sharing one batch through a tee, the timestamps `file-loop` produces under `identity sync=true`, and whether
-every `overrun` is one dropped frame.
+Arm C numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345). A one-repeat smoke run on an Orin AGX built the parser and ran both modes without a failure.
+That run dropped no frames, so whether every `overrun` is one dropped frame is still untried.
+`nvurisrcbin` logs "Got data flow before segment event" on its decoder's sink pad during the run; it did not stop the pipeline.
 
 Test it with `pytest ai-cpp-l24/test_arm_c.py`. It needs `g++` for the decode tests.
