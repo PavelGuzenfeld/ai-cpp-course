@@ -226,6 +226,14 @@ def test_engines_only_builds_the_three_engines_and_times_nothing(tmp_path):
     assert "--loadEngine" not in trace.read_text()
 
 
+def test_p3_convert_reaches_the_arm_c_board_script_untouched_and_is_not_set_by_default(rig):
+    record = f'echo "[${{P3_CONVERT-unset}}]" >>{rig.tmp_path}/p3\n'
+    rig.board_script("c", record + board_arm_body("c", rig.order, rig.tmp_path))
+    rig.run()
+    rig.run(P3_CONVERT="compute_gpu")
+    assert (rig.tmp_path / "p3").read_text().split() == ["[unset]", "[compute_gpu]"]
+
+
 def results_section():
     return README.read_text().split("\n## Results\n", 1)[1].split("\n## ", 1)[0]
 
