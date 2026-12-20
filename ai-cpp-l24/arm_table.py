@@ -136,11 +136,16 @@ def not_run_row(arm, runs):
 def table(mode, groups):
     lines = [f"### {mode}", "", "| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
     for arm, runs in groups.items():
-        if any(r.not_run for r in runs):
-            rows = [not_run_row(arm, [r for r in runs if r.not_run])]
+        completed = [r for r in runs if not r.not_run]
+        failed = [r for r in runs if r.not_run]
+        if not completed:
+            rows = [not_run_row(arm, failed)]
         else:
-            pipelines = sorted({p for r in runs for p in r.latencies})
-            rows = [aggregate_row(arm, runs)] + [pipeline_row(arm, mode, p, runs) for p in pipelines]
+            pipelines = sorted({p for r in completed for p in r.latencies})
+            rows = [aggregate_row(arm, completed)] + [pipeline_row(arm, mode, p, completed) for p in pipelines]
+        if completed and failed:
+            reasons = "; ".join(sorted({r.not_run for r in failed}))
+            rows[0][-1] += f"; {len(failed)} of {len(runs)} not run: {reasons}"
         lines += ["| " + " | ".join(cells) + " |" for cells in rows]
     return "\n".join(lines)
 
