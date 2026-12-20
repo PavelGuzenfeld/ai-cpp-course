@@ -237,22 +237,32 @@ on its own and harmful in composition.
 The question is which of a neighbour's choices actually reaches you.
 [`stream_contention_probe.cu`](stream_contention_probe.cu) runs two components
 at once — B is latency-sensitive and short, A is a long-running throughput
-stage — and varies only what A does. Measured on an Orin NX 16GB Super (8 SMs, JP6.2, 40W, CUDA 12.6, g++ 14.3), B's
-per-call latency over 2000 calls, four runs:
+stage — and varies only what A does. B's per-call latency over 2000 calls, four
+runs, on a Jetson AGX Orin (16 SMs, JetPack 6.2, CUDA 12.6), idle at the start.
+Each cell is the range across the four runs. The idea came from a first run on
+a smaller Orin; the numbers below are from the AGX only. Reproduce them with
+[`stream_contention_bench.sh`](stream_contention_bench.sh), which builds the
+probe in a scratch directory, runs it four times and prints this table:
 
 | A's behaviour | B p50 (ms) | B p99 (ms) | B p99 vs alone |
 |---|---|---|---|
-| no neighbour at all | 0.0152 | 0.0177–0.0185 | — |
-| own stream, `cudaStreamSynchronize` | 0.0153 | 0.0176–0.0196 | ×0.95–1.11 |
-| own stream, `cudaDeviceSynchronize` | 0.0152 | 0.0179–0.0190 | ×0.97–1.05 |
-| **the legacy default stream** | 1.5649 | **1.5717–1.5779** | **×85–89** |
+| no neighbour at all | 0.0151–0.0154 | 0.0175–0.0179 | — |
+| own stream, `cudaStreamSynchronize` | 0.0152–0.0155 | 0.0185–0.0193 | ×1.0–1.1 |
+| own stream, `cudaDeviceSynchronize` | 0.0152–0.0156 | 0.0188–0.0206 | ×1.1–1.2 |
+| **the legacy default stream** | 1.5367–1.5438 | **1.5506–1.5549** | **×86.8–88.6** |
 
-The result is not the one the folklore predicts. `cudaDeviceSynchronize()` in
-a neighbour is nearly free here — it blocks *A's host thread*, and blocking a
-thread you do not own costs you nothing. What costs 85–89× is A launching into
-the legacy default stream, because that stream implicitly synchronises with
-every other blocking stream in the process. A did not call a "device-wide"
-anything; it just failed to create a stream.
+Only one of A's choices reaches B in a way you would notice.
+`cudaDeviceSynchronize()` blocks *A's host thread*, and B's p99 moved by about
+10–20% (×1.1–1.2), a small cost next to the default stream. What costs
+×86.8–88.6 at p99 is A launching into the legacy default stream: it implicitly
+synchronises with every other blocking stream in the process, so B's launches
+serialise behind A's kernels. B's median moves too, from about 0.015 ms to
+about 1.54 ms. A did not call a "device-wide" anything; it just failed to
+create a stream.
+
+Not measured: the power mode and clocks were not read, this is one board and
+one set of four runs, and nothing else was loading the GPU. Treat the ranges
+as what this setup did, not as a property of the Orin family.
 
 So the rule is not "avoid `cudaDeviceSynchronize`". It is:
 
@@ -260,14 +270,12 @@ So the rule is not "avoid `cudaDeviceSynchronize`". It is:
 stream is a latency bug for everyone else in the process, and it will not
 show up in that library's own benchmark.**
 
-That last clause is the reason this is hard to catch. A's numbers are
-unchanged in all four rows — A is fine. The damage is entirely in someone
-else's p99, and neither team is measuring the pair.
+That last clause is the reason this is hard to catch. A's code is the same in
+every row and A is fine. The damage is entirely in someone else's p99,
+and neither team is measuring the pair.
 
-Note the p50/p99 split: in the default-stream row B's *median* is already
-1.56 ms, so here the tail and the middle move together. Report both anyway —
-contention that only shows in the tail is the common case, and a mean would
-have hidden the 0.0177 → 0.0196 row entirely.
+Report p50 and p99 both. Contention that only shows in the tail is the common
+case, and a mean would hide it.
 
 ### The same bug wearing a library's clothes
 
@@ -464,9 +472,9 @@ python3 ai-cpp-l7/gpu_pipeline_demo.py
 6. Build and run `cuda_basics.cu` — compare unified memory vs explicit pinned memory performance
 7. Run the CUDA IPC demo: start `cuda_ipc_producer` in one terminal, `cuda_ipc_consumer` in another. Compare the IPC path vs copy-through-CPU numbers
 8. Run `benchmark_cuda_ipc.py` to see the transfer overhead comparison across data sizes
-9. Build and run `stream_contention_probe.cu` on your own device. Do you
-   reproduce the 85–89× default-stream penalty, and is `cudaDeviceSynchronize`
-   as cheap for you as it is on an Orin NX? Then give A enough blocks to fill
+9. Build and run `stream_contention_probe.cu` on your own device. Run
+   `stream_contention_bench.sh`. Is there a default-stream penalty on your
+   device, and is `cudaDeviceSynchronize` cheap? Then give A enough blocks to fill
    every SM and re-run: all four rows collapse to the same number. Explain
    why that version of the experiment cannot answer the question, and write
    the verdict using [L17](../ai-cpp-l17/)'s template.
@@ -482,9 +490,9 @@ python3 ai-cpp-l7/gpu_pipeline_demo.py
 - CUDA IPC shares GPU memory across processes without CPU round-trips — essential for multi-process GPU pipelines
 - A component measured alone can be harmful in composition, and the damage
   lands in someone else's p99 — so the pair has to be measured, not each half
-- Every component owns a stream: launching into the legacy default stream cost
-  a neighbour 85–89× on an Orin NX, while a neighbour's `cudaDeviceSynchronize`
-  cost it essentially nothing
+- Every component owns a stream: launching into the legacy default stream
+  synchronises with every other blocking stream in the process, and the cost
+  lands in a neighbour's p99
 - A library call that sets process-global state is a composition hazard; ask
   what a dependency sets that you do not own
 
@@ -505,6 +513,9 @@ python3 ai-cpp-l7/gpu_pipeline_demo.py
 | [benchmark_gpu.py](benchmark_gpu.py) | CPU vs GPU performance comparison |
 | [benchmark_cuda_ipc.py](benchmark_cuda_ipc.py) | IPC vs CPU-mediated transfer benchmark |
 | [stream_contention_probe.cu](stream_contention_probe.cu) | Two components sharing a device; what a neighbour's stream choice costs (host `nvcc`, not in the CMake build) |
+| [stream_contention_bench.sh](stream_contention_bench.sh) | Builds and runs the probe four times in a scratch directory and prints the table above |
+| [stream_contention_table.py](stream_contention_table.py) | Folds the probe runs into one table with ranges |
+| [test_stream_contention.py](test_stream_contention.py) | Driver and table tests with a fake `nvcc` (no GPU) |
 | [CMakeLists.txt](CMakeLists.txt) | CMake build configuration with CUDA support |
 | [test_gpu.py](test_gpu.py) | Unit tests for preprocess and allocator |
 | [test_integration_gpu.py](test_integration_gpu.py) | Full pipeline and batch inference tests |
