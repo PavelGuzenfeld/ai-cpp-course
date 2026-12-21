@@ -30,6 +30,8 @@ table says nothing about contention. That is the next step of the lesson.
 | [arm_d_board.sh](arm_d_board.sh) | Runs on the board: builds arm D into a scratch directory with `nvcc` and `g++` and runs it in both modes through the driver |
 | [arm_d_fixture.cpp](arm_d_fixture.cpp) | Arm D's core on a fixture backend: no CUDA, used by the tests as a fake arm D |
 | [test_arm_d.py](test_arm_d.py) | Arm D off the board: pool, refcounts, index queues and the copy counter on fixtures, NMS and softmax, the driver run, the board script's guards |
+| [full_runs_board.sh](full_runs_board.sh) | Runs on the board: builds the engines and arm A to D once, runs the four arms one at a time in both modes, prints one table |
+| [test_full_runs.py](test_full_runs.py) | The full-run script on fake arms: guards, arm order, a failing arm, plus the Results section contract |
 
 ```bash
 pytest ai-cpp-l24/ -v
@@ -310,7 +312,7 @@ It refuses to start unless the load is below 1.0. It writes only to one `mktemp 
 directories pointed into it. It builds the parser there with `g++`, runs both modes through `arm_bench.sh`, and prints each log without its
 `frame` lines, then the table. When a repeat does not run, it also prints the arm's output.
 
-Arm C numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345). A one-repeat smoke run on an Orin AGX built the parser and ran both modes without a failure. The first protocol run then hit the P3 copy fault above.
+Arm C numbers: see [Results](#results). A one-repeat smoke run on an Orin AGX built the parser and ran both modes without a failure. The first protocol run then hit the P3 copy fault above.
 That run dropped no frames, so whether every `overrun` is one dropped frame is still untried.
 `nvurisrcbin` logs "Got data flow before segment event" on its decoder's sink pad during the run; it did not stop the pipeline.
 
@@ -376,10 +378,93 @@ CLIP=clip.mp4 YOLO_ENGINE=yolov8_gpu.engine RESNET_ENGINE=resnet50_dla.engine ai
 It follows `arm_c_board.sh`'s rules: it refuses to start unless the load is below 1.0, writes only to one `mktemp -d` directory under
 `/tmp` that is removed on exit, points config and cache directories into it, and prints each log without its `frame` lines, then the table.
 
-Arm D numbers: pending the full protocol runs in [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345). A one-repeat smoke run on an Orin AGX
+Arm D numbers: see [Results](#results). A one-repeat smoke run on an Orin AGX
 built the arm and ran both modes without a failure, with one ingest copy and no copy after ingest per frame. Its 20 s window never reached the end
 of the clip, so the loop by seek is still untried. In capacity mode the decoder printed `cbAllocPictureBuffer ErrorInfo = VideoErrorInfo_OutputBufferUnavailable`
 once; it did not stop the run. Capacity latencies include the time a slot waits in full queues, so they are not per-stage compute times.
 
 Test it with `pytest ai-cpp-l24/test_arm_d.py`. It needs `g++` with C++20 for the fixture and probes, and runs no CUDA.
 The fixture checks every frame a stage reads against the one its slot was published with, so a slot reused while referenced fails the run.
+
+## Results
+
+Full protocol from [#338](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/338) on one Orin AGX, JetPack 6.2, MAXN as found: every arm in both modes,
+3 repeats of 10 s warm-up and 60 s measured, median with range. One session, from the tree at the head of [#384](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/384), for [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345). All 24 repeats completed.
+
+```bash
+CLIP=clip.mp4 YOLO_ONNX=yolov8s.onnx RESNET_ONNX=resnet50-v1-12.onnx YOLO_WEIGHTS=yolov8s.pt RESNET_WEIGHTS=resnet50-11ad3fa6.pth \
+    ai-cpp-l24/full_runs_board.sh
+```
+
+It builds the YOLOv8s FP16 GPU engine and the ResNet50 FP16 DLA engine once, installs arm A and B's Python packages into its scratch directory,
+and runs arms a, b, c, d in that order, one at a time, waiting for the load to drop below 1.0 between runs. A failing arm is reported and the next one still runs.
+It writes only to one `mktemp -d` directory under `/tmp`, removed on exit, and prints one table at the end.
+
+### Capacity
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | 155.0 (154.9-155.1) | - | - | - | 7.16 (7.14-7.18) | 417241 (413864-420899) | 3 | stable |
+| a | P1 | - | 32.8 (32.6-32.9) | 36.6 (36.2-37.3) | - | - | - | 3 | stable |
+| a | P2 | - | 20.2 (20.0-20.3) | 23.8 (22.8-24.0) | - | - | - | 3 | stable |
+| a | P3 | - | 5.3 (5.2-5.3) | 11.4 (11.1-11.8) | - | - | - | 3 | stable |
+| b | all | 180.9 (180.8-181.3) | - | - | - | 6.74 (6.71-6.78) | 764697 (759248-765388) | 3 | stable |
+| b | P1 | - | 13.4 (13.4-13.4) | 15.2 (15.2-15.3) | - | - | - | 3 | stable |
+| b | P2 | - | 20.9 (20.9-20.9) | 25.8 (25.7-25.9) | - | - | - | 3 | stable |
+| b | P3 | - | 5.1 (5.0-5.1) | 11.2 (10.7-11.2) | - | - | - | 3 | stable |
+| c | all | 83.8 (83.8-83.9) | - | - | - | 1.28 (1.27-1.30) | 4902930 (4902928-4902932) | 3 | stable |
+| c | P1 | - | 13.4 (13.3-16.3) | 23.1 (23.0-40.7) | - | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| c | P2 | - | 52.9 (52.9-53.0) | 53.7 (53.6-53.7) | - | - | - | 3 | stable |
+| c | P3 | - | 16.7 (15.1-16.8) | 19.1 (18.8-19.5) | - | - | - | 3 | unstable (p50 spread over 10%) |
+| d | all | 140.4 (139.9-140.5) | - | - | - | 0.35 (0.35-0.36) | 3110400 (3110400-3110400) | 3 | stable |
+| d | P1 | - | 48.1 (48.0-48.1) | 48.6 (48.5-48.7) | - | - | - | 3 | stable |
+| d | P2 | - | 64.5 (64.4-64.6) | 65.2 (65.0-65.3) | - | - | - | 3 | stable |
+| d | P3 | - | 64.8 (64.6-64.9) | 65.5 (65.2-65.5) | - | - | - | 3 | stable |
+
+### Real-time
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | 88.2 (88.1-88.3) | - | - | - | 4.01 (3.97-4.06) | 1310884 (1308152-1317031) | 3 | stable |
+| a | P1 | - | 30.0 (29.7-30.1) | 32.1 (32.0-32.3) | 107 (98-111) | - | - | 3 | unstable (drops spread over 10%) |
+| a | P2 | - | 19.4 (19.3-19.4) | 21.3 (21.0-21.4) | 0 (0-0) | - | - | 3 | stable |
+| a | P3 | - | 5.4 (5.3-5.4) | 12.7 (12.2-12.7) | 0 (0-0) | - | - | 3 | stable |
+| b | all | 90.0 (90.0-90.0) | - | - | - | 2.93 (2.93-3.00) | 1383967 (1383967-1383967) | 3 | stable |
+| b | P1 | - | 12.6 (12.5-12.6) | 13.4 (13.3-13.4) | 0 (0-0) | - | - | 3 | stable |
+| b | P2 | - | 20.4 (20.4-20.5) | 21.7 (21.6-21.8) | 0 (0-0) | - | - | 3 | stable |
+| b | P3 | - | 5.1 (5.1-5.1) | 11.4 (11.2-11.5) | 0 (0-0) | - | - | 3 | stable |
+| c | all | 90.0 (90.0-90.0) | - | - | - | 1.36 (1.35-1.43) | 4900000 (4900000-4900000) | 3 | stable |
+| c | P1 | - | 15.2 (11.2-15.3) | 20.4 (20.3-20.6) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c | P2 | - | 22.4 (22.3-27.4) | 32.0 (31.9-32.1) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c | P3 | - | 20.1 (20.0-20.3) | 21.9 (21.7-22.0) | 0 (0-0) | - | - | 3 | stable |
+| d | all | 90.0 (90.0-90.0) | - | - | - | 0.23 (0.19-0.30) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
+| d | P1 | - | 6.4 (6.4-6.4) | 6.6 (6.5-6.6) | 0 (0-0) | - | - | 3 | stable |
+| d | P2 | - | 18.0 (17.9-18.0) | 18.0 (18.0-18.1) | 0 (0-0) | - | - | 3 | stable |
+| d | P3 | - | 1.2 (1.1-1.2) | 1.3 (1.3-1.3) | 0 (0-0) | - | - | 3 | stable |
+
+One session, 3 repeats, 60 s windows. Spread above 10% of the median is labelled unstable, as in the table. Real-time fps of 90.0 is the cap (3 pipelines at 30 fps).
+Bytes/frame is counted per arm by the definitions in each arm's section above, so it compares what each arm's counter sees, not total memory traffic.
+
+### A to B
+
+Engine format alone, same three processes. In capacity B is faster, 180.9 against 155.0 fps, and P1 p50 falls from 32.8 to 13.4 ms.
+P2 p50 is slightly higher on B, 20.9 against 20.2 ms; B runs it on the DLA. P3 is the same CPU code and barely moves, 5.3 and 5.1 ms.
+In real-time A drops 107 P1 frames (98-111, unstable) and B drops none. Why bytes/frame is higher on B, 764697 against 417241: not measured.
+
+### B to D
+
+Convergence alone, same engines. D has the lowest CPU of the four arms, 0.35 cores in capacity and 0.23 in real-time (that figure unstable),
+and in real-time the lowest latencies: P1 6.4 ms against 12.6 on B, P2 18.0 against 20.4, P3 1.2 against 5.1, with no drops.
+D's capacity throughput is lower than A's and B's: 140.4 fps against 155.0 and 180.9. D does not win capacity.
+Its capacity P2 and P3 p99 sit near 65 ms. D's capacity latencies include the time a slot waits in full queues, so they are not per-stage costs.
+Why D's capacity fps is below B's: not measured. D's 3110400 bytes/frame is its one counted ingest copy; B's counter covers different copies.
+
+### B to C
+
+DeepStream at equal engines. C has the lowest capacity fps, 83.8 against 180.9 on B, and 1.28 CPU cores against 6.74.
+Its P1 and P3 capacity latencies are unstable across repeats (P1 p99 23.0 to 40.7 ms), and P2 p50 is 52.9 ms against 20.9 on B.
+C carries the VIC copy in P3 described under [Arm C](#arm-c-deepstream-71), measured earlier at about 7.7% of capacity fps; that does not explain the whole gap to B, and what does is not measured.
+In real-time all of B, C and D hold 90.0 fps with no drops. C's P1 and P2 p50 are unstable, and its P3 p50 is 20.1 ms against 5.1 on B.
+
+Not verified: DeepStream hand-tuning, INT8, power mode and clocks, the NX, accuracy, one board, one clip, other JetPack versions, repeats beyond 3, the clip-loop effect ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)), DLA layer placement ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
+
