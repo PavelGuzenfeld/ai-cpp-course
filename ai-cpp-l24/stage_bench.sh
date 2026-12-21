@@ -85,7 +85,7 @@ record_environment() {
 require_quiet
 : >"$LOG"
 record_environment
-build_probe
+[ "${ENGINES_ONLY:-0}" = 1 ] || build_probe
 if [ "$STAGES" = all ]; then
     : "${YOLO_ONNX:?YOLO_ONNX must name the YOLOv8 ONNX file}"
     : "${RESNET_ONNX:?RESNET_ONNX must name the ResNet50 ONNX file}"
@@ -93,6 +93,7 @@ if [ "$STAGES" = all ]; then
     build_engine resnet50_gpu "$RESNET_ONNX" --shapes=data:1x3x224x224
     build_engine resnet50_dla "$RESNET_ONNX" --shapes=data:1x3x224x224 --useDLACore=0 --allowGPUFallback || true
 fi
+[ "${ENGINES_ONLY:-0}" != 1 ] || exit 0
 
 for repeat in $(seq 1 "$REPEATS"); do
     for backend in cpu cuda vic; do
