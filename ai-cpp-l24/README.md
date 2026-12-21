@@ -5,8 +5,8 @@ Before running several pipelines together you need to know what each stage costs
 alone on each engine it can run on. This lesson measures that on an Orin AGX
 (JetPack 6.2, MAXN) and picks a placement per stage.
 
-Scope: stage-alone timings only. Nothing here runs two stages at once, so the
-table says nothing about contention. That is the next step of the lesson.
+Scope: stage-alone timings, plus one contention run of P3 next to P1 and P2. Every other stage pair
+is untimed together, so the other rows say nothing about contention.
 
 ## Files
 
@@ -16,6 +16,9 @@ table says nothing about contention. That is the next step of the lesson.
 | [stage_probe.cpp](stage_probe.cpp) | VPI probe for the non-TensorRT stages: resize + colour convert on CPU, GPU, VIC; P3 sparse LK on CPU, GPU, PVA; P3 dense flow on OFA |
 | [stage_table.py](stage_table.py) | Parses the log into the table below. Needs no board |
 | [test_stage_table.py](test_stage_table.py) | Slice test: fixture logs in, table out, no timing thresholds |
+| [contention_bench.sh](contention_bench.sh) | Runs on the board: times P1 and P2 on the GPU with and without P3 next to them on PVA, OFA, GPU or CPU, see [P3 next to P1 and P2](#p3-next-to-p1-and-p2) |
+| [contention_table.py](contention_table.py) | Parses that log into the side-by-side table. Needs no board |
+| [test_contention.py](test_contention.py) | Slice test: the bench on a fake `trtexec` and fake probe, then the table, no timing thresholds |
 | [arm_bench.sh](arm_bench.sh) | Runs on the board: fetches the clip, runs one arm in one mode 3 times, writes one log |
 | [arm_table.py](arm_table.py) | Parses that log into the arm table. Needs no board |
 | [test_arm_table.py](test_arm_table.py) | Slice test: fixture arm logs in, table out, driver run against a fake arm, no timing thresholds |
@@ -107,22 +110,59 @@ The PVA split for ticket [#397](https://github.com/PavelGuzenfeld/ai-cpp-course/
 | resize + convert | GPU | Fastest alone, 0.108 ms. VIC is 11x slower alone; whether it wins under a loaded GPU is the L7J question and is not measured here |
 | P1 YOLOv8s | GPU | Only engine measured, and the plan keeps P1 on the GPU |
 | P2 ResNet50 | DLA | The plan puts DLA in for P2. Alone it is about 15x slower than the GPU, so this is a bet that freeing the GPU for P1 pays; the contention step has to confirm it |
-| P3 optical flow | GPU | Fastest alone at window 11, 1.054 ms. PVA is 3.0x slower and the CPU 4.0x slower. If the GPU is the busy engine, PVA is the lane to try before the CPU (1.3x faster than the CPU alone, down from 1.9x at the CPU's window 15, so the margin over the CPU is small). Ratios are all at window 11; the window 15 CPU and GPU rows are kept for reference |
-| P3 optical flow on PVA | not chosen | PVA does not beat the GPU alone. Of the 3.136 ms pipeline, the two pyramid builds are 1.061 ms and the LK submit 2.292 ms, about two thirds; timed alone they sum to 3.353 ms, 0.217 above the pipeline, which matches the 0.215 ms submit floor. PVA LK is 6.2x the GPU LK and 1.26x faster than the CPU LK; PVA pyramids are 2.9x the GPU and 1.2x faster than the CPU. Window 7 is 13% faster than 11. Y8 and Y8_ER are refused for the LK pyramid and U16 is 23% slower than U8, so the image format does not explain the PVA time. It keeps both the GPU and the CPU free, but whether that pays is a contention question and is not measured |
-| P3 dense optical flow on OFA | not chosen | A different algorithm from the sparse LK in P3, so it replaces P3 only if the requirement changes to dense flow. Alone it is 2.2x slower than LK on the GPU at window 11 |
+| P3 optical flow | GPU | Fastest alone at window 11, 1.054 ms. PVA is 3.0x slower and the CPU 4.0x slower. If the GPU is the busy engine, PVA is the lane to try before the CPU for latency (1.3x faster than the CPU alone, down from 1.9x at the CPU's window 15, so the margin over the CPU is small). Ratios are all at window 11; the window 15 CPU and GPU rows are kept for reference |
+| P3 optical flow on PVA | not chosen | PVA does not beat the GPU alone. Of the 3.136 ms pipeline, the two pyramid builds are 1.061 ms and the LK submit 2.292 ms, about two thirds; timed alone they sum to 3.353 ms, 0.217 above the pipeline, which matches the 0.215 ms submit floor. PVA LK is 6.2x the GPU LK and 1.26x faster than the CPU LK; PVA pyramids are 2.9x the GPU and 1.2x faster than the CPU. Window 7 is 13% faster than 11. Y8 and Y8_ER are refused for the LK pyramid and U16 is 23% slower than U8, so the image format does not explain the PVA time. Next to P1 and P2 it keeps the GPU free (P1 +0.6%, P2 +0.4%, against +7.3% and +5.1% with P3 on the GPU), but it is not free on the CPU: the submit and wait loop costs 1.549 CPU ms per 3.400 ms frame, about 0.46 of a core, see [P3 next to P1 and P2](#p3-next-to-p1-and-p2) |
+| P3 dense optical flow on OFA | not chosen | A different algorithm from the sparse LK in P3, so it replaces P3 only if the requirement changes to dense flow. Alone it is 2.2x slower than LK on the GPU at window 11. Next to P1 and P2 it leaves the GPU free (+0.8% and +0.5%) and costs 0.210 CPU ms per 2.339 ms frame, about 0.09 of a core |
 
 Fastest alone is not the same as best placement. The table ranks each stage in isolation;
 a slower engine that leaves the GPU free can still win when stages share the board.
 
+## P3 next to P1 and P2
+
+[contention_bench.sh](contention_bench.sh) times P1 and P2 together on the GPU, with and without P3 running next to them on PVA, OFA, GPU or CPU.
+Same protocol: load below 1.0 before every cell, 3 repeats, median and range, one board job at a time.
+
+```bash
+WORK=/path/to/scratch YOLO_ONNX=yolov8s.onnx RESNET_ONNX=resnet50.onnx ./contention_bench.sh && python3 contention_table.py "$WORK/contention.log"
+```
+
+- The two TensorRT engines are the ones `stage_bench.sh` builds (`yolov8_gpu`, `resnet50_gpu`); they are built the same way when missing.
+- Each cell starts the P3 loop (`stage_probe --corun`), waits `SETTLE_S` (3 s) for it to warm up, then runs both engines at once with `trtexec` for `WINDOW_S` (10 s) and stops P3. `CORUNNERS` picks the cells, default `none pva ofa cuda cpu`.
+- The P3 rows on PVA, GPU and CPU run sparse LK at window 11 (`LK_WINDOW`), the one window all three accept. OFA runs dense flow, a different algorithm, and has no LK window. Its row compares load, not like-for-like flow.
+- Victim latency is the "GPU Compute Time" median. `vs none` is its change against the `none` cell.
+- CPU % is whole-system busy time from `/proc/stat` over the window, so it includes the two `trtexec` spin-waits; read it as a difference against `none`.
+- GPU % is the mean of the GPU load file, sampled every 0.2 s, read-only and without sudo: `/sys/devices/platform/bus@0/17000000.gpu/load` or `/sys/devices/platform/gpu.0/load` (override with `GPU_LOAD_FILE`). If none is readable the column says `n/a`.
+- P3 CPU ms/frame is the process CPU time of the P3 loop (submit, wait and any driver threads) divided by its frames. P3 frame ms is its wall time per frame while sharing the board.
+
+| Victim | P3 co-runner | Median ms | Range ms | vs none | Repeats | CPU % | GPU % | P3 frame ms | P3 CPU ms/frame | Status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| yolov8 | none | 7.991 | 7.970-8.004 | - | 3 | 16.8 | 94.8 | - | - | stable |
+| yolov8 | PVA | 8.037 | 8.024-8.040 | +0.6% | 3 | 21.1 | 94.6 | 3.400 | 1.549 | stable |
+| yolov8 | OFA (dense, different algorithm) | 8.058 | 8.032-8.060 | +0.8% | 3 | 17.6 | 94.8 | 2.339 | 0.210 | stable |
+| yolov8 | GPU | 8.574 | 8.558-8.585 | +7.3% | 3 | 17.6 | 96.0 | 2.710 | 0.640 | stable |
+| yolov8 | CPU | 8.025 | 8.023-8.036 | +0.4% | 3 | 66.5 | 92.2 | 5.419 | 39.874 | stable |
+| resnet50 | none | 3.495 | 3.492-3.504 | - | 3 | 16.8 | 94.8 | - | - | stable |
+| resnet50 | PVA | 3.507 | 3.505-3.510 | +0.4% | 3 | 21.1 | 94.6 | 3.400 | 1.549 | stable |
+| resnet50 | OFA (dense, different algorithm) | 3.512 | 3.505-3.518 | +0.5% | 3 | 17.6 | 94.8 | 2.339 | 0.210 | stable |
+| resnet50 | GPU | 3.673 | 3.668-3.684 | +5.1% | 3 | 17.6 | 96.0 | 2.710 | 0.640 | stable |
+| resnet50 | CPU | 3.508 | 3.501-3.509 | +0.4% | 3 | 66.5 | 92.2 | 5.419 | 39.874 | stable |
+
+Measured on one Orin AGX, JetPack 6.2, MAXN, one session, 3 repeats, a 10 s window per cell. CPU % and GPU % are per cell, so both victims share them.
+
+- P3 on PVA or OFA leaves P1 and P2 on the GPU within 0.8% of running alone. P3 on the GPU slows them by 7.3% and 5.1%. P3 on the CPU costs them 0.4%.
+- PVA's CPU price is the submit and wait loop: 1.549 CPU ms per 3.400 ms frame, about 0.46 of a core. OFA costs 0.210 ms per 2.339 ms frame (about 0.09 of a core) and the GPU backend 0.640 ms per 2.710 ms frame (about 0.24 of a core).
+- Whole-machine CPU load goes from 16.8% to 21.1% with PVA, 17.6% with OFA or GPU, and 66.5% with P3 on the CPU. This includes the `trtexec` spin-waits, so read it against `none`.
+- P3 frame times are with the co-runners busy. The OFA row is dense flow, a different algorithm, so it compares load, not like-for-like flow.
+
 ## What was not measured
 
 - YOLOv8s on DLA: not built, since the plan places P1 on the GPU.
-- Any stage running while another runs. No contention, no concurrency.
+- Any stage pair other than P3 next to P1 and P2: no other contention or concurrency.
 - ResNet50 DLA placement beyond one build (below). The engine is built with GPU fallback allowed, so any layer the DLA rejects runs on the GPU and the
   DLA time includes that hand-off. `stage_bench.sh` exports the engine's layer info next to its build log, and
   `python3 dla_placement.py resnet50_dla.layers.json resnet50_dla.build.log` counts the DLA subgraphs and GPU layers in it (a DLA entry is a fused subgraph, not one layer).
   `full_runs_board.sh` prints that line under the arm tables. Measured on one build, one session, one Orin AGX with JetPack 6.2 and TensorRT 10.3: `DLA 2 fused subgraphs, GPU 1 layers; build log: 9 layers switched to GPU`. The 2 are fused subgraphs, not 2 layers. The 9 fallbacks are the pool1 REDUCE, the shape, cast, constant, gather and shuffle ops and the dense0 weight and bias constants; the 1 GPU layer is the pooling layer between the two subgraphs. So P2 runs on the DLA with that GPU hand-off.
-- Whether PVA or OFA leaves the GPU and CPU free: the probe never ran next to another stage, and the CPU time spent submitting and waiting was not measured.
+- Contention beyond this one run: other P3 rates, more than two victims, power, other boards or JetPack versions, repeats beyond 3, windows longer than 10 s.
 - PVA at a 15 pixel window (not offered).
 - Why PVA LK is slower than GPU LK: engine compute throughput and the memory path were not measured. The fixed submit cost is 0.215 ms and is not the cause.
 - Other boards, other JetPack versions, and more than 3 repeats of the split rows.
