@@ -165,7 +165,7 @@ Measured on one Orin AGX, JetPack 6.2, MAXN, one session, 3 repeats, a 10 s wind
   DLA time includes that hand-off. `stage_bench.sh` exports the engine's layer info next to its build log, and
   `python3 dla_placement.py resnet50_dla.layers.json resnet50_dla.build.log` counts the DLA subgraphs and GPU layers in it (a DLA entry is a fused subgraph, not one layer).
   `full_runs_board.sh` prints that line under the arm tables. Measured on one build, one session, one Orin AGX with JetPack 6.2 and TensorRT 10.3: `DLA 2 fused subgraphs, GPU 1 layers; build log: 9 layers switched to GPU`. The 2 are fused subgraphs, not 2 layers. The 9 fallbacks are the pool1 REDUCE, the shape, cast, constant, gather and shuffle ops and the dense0 weight and bias constants; the 1 GPU layer is the pooling layer between the two subgraphs. So P2 runs on the DLA with that GPU hand-off.
-- Contention beyond this one run: other P3 rates, more than two victims, power, other boards or JetPack versions, repeats beyond 3, windows longer than 10 s.
+- Contention beyond this one run: other P3 rates, more than two victims, power, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, windows longer than 10 s.
 - PVA at a 15 pixel window (not offered).
 - Why PVA LK is slower than GPU LK: engine compute throughput and the memory path were not measured. The fixed submit cost is 0.215 ms and is not the cause.
 - Boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, and more than 3 repeats of the split rows.
@@ -652,10 +652,19 @@ The per-stage rows follow the layout of [Real-time](#real-time).
 
 ### NX contention
 
-| Case | Metric | Value | Range | Repeats | Status |
-|---|---|---|---|---|---|
-| contention bench | pending | pending | - | - | pending |
+| Victim | P3 co-runner | Median ms | Range ms | vs none | Repeats | CPU % | GPU % | P3 frame ms | P3 CPU ms/frame | Status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| yolov8 | none | pending | - | - | - | pending | pending | - | - | pending |
+| yolov8 | PVA | pending | - | pending | - | pending | pending | pending | pending | pending |
+| yolov8 | OFA (dense, different algorithm) | pending | - | pending | - | pending | pending | pending | pending | pending |
+| yolov8 | GPU | pending | - | pending | - | pending | pending | pending | pending | pending |
+| yolov8 | CPU | pending | - | pending | - | pending | pending | pending | pending | pending |
+| resnet50 | none | pending | - | - | - | pending | pending | - | - | pending |
+| resnet50 | PVA | pending | - | pending | - | pending | pending | pending | pending | pending |
+| resnet50 | OFA (dense, different algorithm) | pending | - | pending | - | pending | pending | pending | pending | pending |
+| resnet50 | GPU | pending | - | pending | - | pending | pending | pending | pending | pending |
+| resnet50 | CPU | pending | - | pending | - | pending | pending | pending | pending | pending |
 
-The rows follow the contention bench as run on the Orin AGX.
+Same columns and co-runner cells as [P3 next to P1 and P2](#p3-next-to-p1-and-p2).
 
 Not verified: everything in this section until the tables above are filled in.
