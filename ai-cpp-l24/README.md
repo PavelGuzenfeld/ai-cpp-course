@@ -592,7 +592,7 @@ Cells are 75 s clip then 480 s clip; `-` is not recorded here.
 - Arithmetic: at 83.9 fps the 70 s window reads about 5,900 frames, 2.6 passes through the 2,250-frame file, so C loops the file inside the window. At 168.7 fps on the 480 s clip it reads about 11,800 frames, about 393 s of content, so it does not loop. Why a file loop halves C's throughput: not measured.
 - The 480 s clip still repeats the 57 s source every 57 s, so this isolates the file-end loop, not repeated content.
 
-Not verified (Orin AGX tables above): DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why the file loop costs C this much, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
+Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why the file loop costs C this much, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
 
 
 ## Orin NX 16GB Super results
