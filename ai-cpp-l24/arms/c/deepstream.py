@@ -25,14 +25,14 @@ def build_p3_grey():
 
 
 class Session:
-    def __init__(self, description, recorder, parser_lib):
+    def __init__(self, description, recorder, parser_lib, loop_method):
         import gi
 
         gi.require_version("Gst", "1.0")
         from gi.repository import Gst
 
         Gst.init(None)
-        self.Gst, self.recorder, self.p3 = Gst, recorder, build_p3_grey()
+        self.Gst, self.recorder, self.loop_method, self.p3 = Gst, recorder, loop_method, build_p3_grey()
         self.parser = ctypes.CDLL(parser_lib)
         self.parser.yolov8_parser_bytes_read.restype = ctypes.c_uint64
         self.pipeline = Gst.parse_launch(description)
@@ -82,9 +82,18 @@ class Session:
         if message is None:
             return None
         if message.type == Gst.MessageType.EOS:
+            if self.loop_method == "seek":
+                return self.restart()
             return "end of stream: the clip did not loop"
         error, debug = message.parse_error()
         return f"{message.src.get_name()}: {error.message} ({debug})"
+
+    def restart(self):
+        Gst = self.Gst
+        self.recorder.loop_started()
+        if not self.pipeline.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0):
+            return "flushing seek to the start was refused"
+        return None
 
     def parser_bytes(self):
         return self.parser.yolov8_parser_bytes_read()
@@ -93,5 +102,5 @@ class Session:
         self.pipeline.set_state(self.Gst.State.NULL)
 
 
-def open_session(description, recorder):
-    return Session(description, recorder, str(Path(os.environ["YOLOV8_PARSER_LIB"]).resolve()))
+def open_session(description, recorder, loop_method):
+    return Session(description, recorder, str(Path(os.environ["YOLOV8_PARSER_LIB"]).resolve()), loop_method)

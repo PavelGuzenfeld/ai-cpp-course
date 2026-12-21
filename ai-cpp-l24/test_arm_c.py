@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 from pathlib import Path
 
 import numpy as np
@@ -168,9 +169,10 @@ def test_p3_copies_nvmm_to_grey_system_memory_on_vic_in_both_modes():
 
 
 class FakeSession:
-    def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None):
+    def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None, silent_polls=(), loop_at_poll=None):
         self.clock, self.recorder = clock, recorder
         self.loading_polls, self.overruns_per_poll, self.error_at_poll = loading_polls, overruns_per_poll, error_at_poll
+        self.silent_polls, self.loop_at_poll = set(silent_polls), loop_at_poll
         self.polls, self.parser_total, self.stopped = 0, 0, False
 
     def poll(self, timeout_s):
@@ -179,7 +181,9 @@ class FakeSession:
         if self.polls == self.error_at_poll:
             return "nvinfer: engine failed"
         start = self.clock.now
-        if self.polls > self.loading_polls:
+        if self.polls == self.loop_at_poll:
+            self.recorder.loop_started()
+        if self.polls > self.loading_polls and self.polls != self.loop_at_poll and self.polls not in self.silent_polls:
             self.recorder.ready(self.polls)
             for pipeline in sorted(COST_S, key=COST_S.get):
                 self.clock.now = start + COST_S[pipeline]
@@ -207,8 +211,8 @@ class FakeBackend:
         self.session_options = session_options
         self.sessions = []
 
-    def open_session(self, description, recorder):
-        self.description = description
+    def open_session(self, description, recorder, loop_method="file_loop"):
+        self.description, self.loop_method = description, loop_method
         self.sessions.append(FakeSession(self.clock, recorder, **self.session_options))
         return self.sessions[-1]
 
@@ -329,6 +333,103 @@ def test_unknown_p3_conversion_stops_the_arm_before_the_session_opens(tmp_path, 
     monkeypatch.setenv("P3_CONVERT", "cpu")
     with pytest.raises(SystemExit, match="P3_CONVERT must be one of copy_vic, compute_gpu, stock, got cpu"):
         run_arm(tmp_path, "capacity")
+
+
+def test_timeline_reports_frames_through_the_tee_for_every_second_of_the_window(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4)
+    assert lines_of(output, "timeline ") == [f"timeline second={second} frames=1" for second in range(4)]
+
+
+def test_a_second_with_no_frame_through_the_tee_shows_as_a_zero_in_the_timeline(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4, silent_polls={5})
+    assert lines_of(output, "timeline ") == ["timeline second=0 frames=1", "timeline second=1 frames=0", "timeline second=2 frames=1", "timeline second=3 frames=1"]
+
+
+def test_loop_restart_time_runs_from_the_restart_to_the_next_frame_through_the_tee(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4, loop_at_poll=4)
+    assert lines_of(output, "loop ") == ["loop restart_ms=1000.000"]
+
+
+def test_run_without_a_loop_restart_prints_no_loop_line(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity")
+    assert not lines_of(output, "loop ")
+
+
+def test_log_with_timeline_and_loop_lines_is_accepted_by_arm_table(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", loop_at_poll=4)
+    log = tmp_path / "arm.log"
+    log.write_text("@@ arm=c mode=capacity repeat=1 measured_s=4.00\n" + output + "cpu_cores=1.00\n")
+    result = subprocess.run([sys.executable, str(TABLE), str(log)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_seek_loop_method_turns_the_sources_own_loop_off_and_is_passed_to_the_session(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOOP_METHOD", "seek")
+    _, _, _, fake = run_arm(tmp_path, "capacity")
+    assert "nvurisrcbin uri=file:///clips/clip.mp4 file-loop=false" in fake.description
+    assert "file-loop=true" not in fake.description
+    assert fake.loop_method == "seek"
+
+
+def test_loop_method_defaults_to_the_sources_own_file_loop(tmp_path):
+    _, _, _, fake = run_arm(tmp_path, "capacity")
+    assert "file-loop=true" in fake.description
+    assert fake.loop_method == "file_loop"
+
+
+def test_unknown_loop_method_stops_the_arm_before_the_session_opens(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOOP_METHOD", "concat")
+    with pytest.raises(SystemExit, match="LOOP_METHOD must be one of file_loop, seek, got concat"):
+        run_arm(tmp_path, "capacity")
+
+
+class FakeBus:
+    def __init__(self, message):
+        self.message = message
+
+    def timed_pop_filtered(self, timeout, types):
+        return self.message
+
+
+def deepstream_session(loop_method, recorder, seek_result=True):
+    deepstream = importlib.import_module("deepstream")
+    gst = SimpleNamespace(
+        SECOND=1,
+        Format=SimpleNamespace(TIME="time"),
+        SeekFlags=SimpleNamespace(FLUSH="flush"),
+        MessageType=SimpleNamespace(ERROR=1, EOS=2),
+    )
+    pipeline = SimpleNamespace(seeks=[], seek_simple=lambda *args: pipeline.seeks.append(args) or seek_result)
+    session = object.__new__(deepstream.Session)
+    session.Gst, session.recorder, session.loop_method = gst, recorder, loop_method
+    session.pipeline, session.bus = pipeline, FakeBus(SimpleNamespace(type=2))
+    return session, pipeline
+
+
+@pytest.fixture
+def deepstream_on_path(monkeypatch):
+    monkeypatch.syspath_prepend(str(ARM_DIR))
+    monkeypatch.syspath_prepend(str(LESSON / "arms" / "a"))
+    sys.modules.pop("deepstream", None)
+
+
+def test_end_of_stream_with_the_seek_loop_flushes_back_to_the_start_and_marks_the_restart(deepstream_on_path):
+    recorder = arm_c.Recorder("capacity", FakeClock())
+    session, pipeline = deepstream_session("seek", recorder)
+    assert session.poll(0.1) is None
+    assert pipeline.seeks == [("time", "flush", 0)]
+    assert recorder.loop_pending_at is not None
+
+
+def test_end_of_stream_with_the_file_loop_method_still_means_the_clip_did_not_loop(deepstream_on_path):
+    session, pipeline = deepstream_session("file_loop", arm_c.Recorder("capacity", FakeClock()))
+    assert session.poll(0.1) == "end of stream: the clip did not loop"
+    assert pipeline.seeks == []
+
+
+def test_a_refused_seek_ends_the_run_with_an_error(deepstream_on_path):
+    session, _ = deepstream_session("seek", arm_c.Recorder("capacity", FakeClock()), seek_result=False)
+    assert session.poll(0.1) == "flushing seek to the start was refused"
 
 
 def test_run_script_is_executable():

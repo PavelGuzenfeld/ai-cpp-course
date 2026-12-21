@@ -1,5 +1,7 @@
 """Arm C: DeepStream 7.1, one decode, a tee into two nvinfer branches and a CPU P3 on an appsink. See the lesson README."""
 
+import collections
+import math
 import os
 import sys
 import threading
@@ -21,6 +23,7 @@ RESNET_SCORES_BYTES = 1000 * 4
 FIRST_FRAME_TIMEOUT_S = 300
 CONFIG_FILES = {"p1": "p1_yolov8.txt", "p2": "p2_resnet50.txt"}
 P3_CONVERSIONS = {"copy_vic": " copy-hw=2", "compute_gpu": " compute-hw=1", "stock": ""}
+LOOP_METHODS = {"file_loop": "true", "seek": "false"}
 
 
 @dataclass(frozen=True)
@@ -40,10 +43,11 @@ def config_paths(out_dir):
     return {name: str(Path(out_dir) / file) for name, file in CONFIG_FILES.items()}
 
 
-def launch_description(mode, clip, configs, p3_convert="copy_vic"):
+def launch_description(mode, clip, configs, p3_convert="copy_vic", loop_method="file_loop"):
     queue = f"leaky=downstream {QUEUE}" if mode == "realtime" else QUEUE
     return (HERE / "pipeline.launch").read_text().format(
         uri=Path(clip).resolve().as_uri(),
+        file_loop=LOOP_METHODS[loop_method],
         pace="true" if mode == "realtime" else "false",
         queue=queue,
         p1=configs["p1"],
@@ -63,6 +67,10 @@ class Recorder:
         self.recording = False
         self.frames_in = self.host_copy_bytes = 0
         self.latencies_ms = {name: [] for name in PIPELINES}
+        self.loop_pending_at = None
+        self.loop_restart_ms = []
+        self.window_started_at = self.window_s = 0
+        self.frames_per_second = collections.Counter()
         self.drops = dict.fromkeys(PIPELINES, 0)
 
     def ready(self, pts):
@@ -71,6 +79,10 @@ class Recorder:
             self.ready_at[pts] = now
             if self.recording:
                 self.frames_in += 1
+                self.frames_per_second[int(now - self.window_started_at)] += 1
+                if self.loop_pending_at is not None:
+                    self.loop_restart_ms.append((now - self.loop_pending_at) * 1000)
+            self.loop_pending_at = None
 
     def done(self, pipeline, pts):
         now = self.clock()
@@ -86,6 +98,11 @@ class Recorder:
             if self.recording:
                 self.host_copy_bytes += size
 
+    def loop_started(self):
+        now = self.clock()
+        with self.lock:
+            self.loop_pending_at = now
+
     def overrun(self, pipeline):
         with self.lock:
             if self.recording and self.mode == "realtime":
@@ -96,7 +113,12 @@ class Recorder:
             return self.finished == set(PIPELINES)
 
     def set_recording(self, recording):
+        now = self.clock()
         with self.lock:
+            if recording:
+                self.window_started_at = now
+            else:
+                self.window_s = now - self.window_started_at
             self.recording = recording
 
 
@@ -116,6 +138,10 @@ def report(recorder, parser_bytes, out):
     for name in PIPELINES:
         for latency in recorder.latencies_ms[name]:
             print(f"frame pipeline={name} latency_ms={latency:.3f}", file=out)
+    for second in range(math.ceil(recorder.window_s)):
+        print(f"timeline second={second} frames={recorder.frames_per_second[second]}", file=out)
+    for restart_ms in recorder.loop_restart_ms:
+        print(f"loop restart_ms={restart_ms:.3f}", file=out)
     print(f"frames_in count={recorder.frames_in}", file=out)
     print(f"bytes_copied total={recorder.host_copy_bytes + parser_bytes}", file=out)
     for name in PIPELINES:
@@ -138,6 +164,9 @@ def measure(session, recorder, clock, warmup_s, measure_s, out_dir):
 def main(argv, backend, out=sys.stdout):
     mode, clip, warmup_s, measure_s, out_dir = argv
     p3_convert = os.environ.get("P3_CONVERT", "copy_vic")
+    loop_method = os.environ.get("LOOP_METHOD", "file_loop")
+    if loop_method not in LOOP_METHODS:
+        sys.exit(f"LOOP_METHOD must be one of {', '.join(LOOP_METHODS)}, got {loop_method}")
     if p3_convert not in P3_CONVERSIONS:
         sys.exit(f"P3_CONVERT must be one of {', '.join(P3_CONVERSIONS)}, got {p3_convert}")
     if mode not in MODES:
@@ -148,7 +177,7 @@ def main(argv, backend, out=sys.stdout):
     for name, text in configs.items():
         Path(paths[name]).write_text(text)
     recorder = Recorder(mode, backend.clock)
-    session = backend.open_session(launch_description(mode, clip, paths, p3_convert), recorder)
+    session = backend.open_session(launch_description(mode, clip, paths, p3_convert, loop_method), recorder, loop_method)
     try:
         parser_bytes = measure(session, recorder, backend.clock, float(warmup_s), float(measure_s), out_dir)
     except RuntimeError as error:
