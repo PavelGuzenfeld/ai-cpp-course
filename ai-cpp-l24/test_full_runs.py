@@ -62,7 +62,8 @@ class Rig:
             executable(tmp_path / f"arm_{name}_board.sh", board_arm_body(name, self.order, tmp_path))
         executable(
             tmp_path / "stage_bench.sh",
-            f'echo engines >>{self.order}\necho e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\n',
+            f'echo engines >>{self.order}\necho e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\n'
+            'printf "[I] [TRT] [DlaLayer] {ForeignNode[a]}\\n[I] [TRT] [GpuLayer] pool\\n" >"$WORK/resnet50_dla.build.log"\n',
         )
         executable(
             tmp_path / "bin" / "python3",
@@ -144,6 +145,20 @@ def test_prints_all_four_arms_in_both_modes_in_one_table(rig):
     for mode in ("capacity", "realtime"):
         section = result.stdout.split(f"### {mode}")[1].split("###")[0]
         assert [line.split("|")[1].strip() for line in section.splitlines() if "| all |" in line] == list(ARMS)
+
+
+def test_prints_the_dla_placement_of_the_built_engine_after_the_arm_table(rig):
+    result = rig.run()
+    assert result.returncode == 0, result.stderr
+    placement = "ResNet50 DLA engine placement: DLA 1, GPU 1"
+    assert result.stdout.index("### realtime") < result.stdout.index(placement)
+
+
+def test_engine_build_log_without_placement_is_reported_and_fails_the_run(rig):
+    executable(rig.tmp_path / "stage_bench.sh", 'echo e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\necho none >"$WORK/resnet50_dla.build.log"\n')
+    result = rig.run()
+    assert result.returncode != 0
+    assert "no layer placement" in result.stderr
 
 
 def test_failing_arm_does_not_stop_later_arms_and_is_reported(rig):
