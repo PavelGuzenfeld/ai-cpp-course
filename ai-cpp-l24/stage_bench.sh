@@ -91,7 +91,8 @@ if [ "$STAGES" = all ]; then
     : "${RESNET_ONNX:?RESNET_ONNX must name the ResNet50 ONNX file}"
     build_engine yolov8_gpu "$YOLO_ONNX"
     build_engine resnet50_gpu "$RESNET_ONNX" --shapes=data:1x3x224x224
-    build_engine resnet50_dla "$RESNET_ONNX" --shapes=data:1x3x224x224 --useDLACore=0 --allowGPUFallback || true
+    build_engine resnet50_dla "$RESNET_ONNX" --shapes=data:1x3x224x224 --useDLACore=0 --allowGPUFallback \
+        --profilingVerbosity=detailed --exportLayerInfo="$WORK/resnet50_dla.layers.json" || true
 fi
 [ "${ENGINES_ONLY:-0}" != 1 ] || exit 0
 

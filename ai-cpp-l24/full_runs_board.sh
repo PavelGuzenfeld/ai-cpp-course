@@ -155,6 +155,10 @@ for mode in capacity realtime; do
 done
 [ "${#logs[@]}" -eq 0 ] || python3 "$HERE/arm_table.py" "${logs[@]}"
 
+if [ "$engines_ready" = 1 ]; then
+    python3 "$HERE/dla_placement.py" "$SCRATCH/engines/resnet50_dla.layers.json" "$SCRATCH/engines/resnet50_dla.build.log" || rejected=1
+fi
+
 not_run=0
 for log in "$LOGS"/*.log; do
     [ -e "$log" ] && grep -q '^NOT_RUN' "$log" || continue
