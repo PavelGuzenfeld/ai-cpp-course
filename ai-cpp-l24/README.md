@@ -19,8 +19,8 @@ table says nothing about contention. That is the next step of the lesson.
 | [arm_bench.sh](arm_bench.sh) | Runs on the board: fetches the clip, runs one arm in one mode 3 times, writes one log |
 | [arm_table.py](arm_table.py) | Parses that log into the arm table. Needs no board |
 | [test_arm_table.py](test_arm_table.py) | Slice test: fixture arm logs in, table out, driver run against a fake arm, no timing thresholds |
-| [dla_placement.py](dla_placement.py) | Counts the DLA and GPU entries in the ResNet50 DLA engine build log. Needs no board |
-| [test_dla_placement.py](test_dla_placement.py) | Slice test: synthetic build logs in, counts out |
+| [dla_placement.py](dla_placement.py) | Counts DLA vs GPU entries in the ResNet50 DLA engine layer-info JSON, plus the build log's fallback warnings. Needs no board |
+| [test_dla_placement.py](test_dla_placement.py) | Slice test: hand-written layer-info JSON and build logs in, counts out |
 | [arms/a/run](arms/a/run) | Arm A, stock PyTorch FP32 in three processes, see [Arm A](#arm-a-stock-pytorch-fp32) |
 | [test_arm_a.py](test_arm_a.py) | Slice test: arm A entry with a fake capture, fake models and a fake clock, no board |
 | [arms/b/run](arms/b/run) | Arm B, the same three processes on FP16 TensorRT engines, see [Arm B](#arm-b-tensorrt-fp16) |
@@ -98,7 +98,8 @@ a slower engine that leaves the GPU free can still win when stages share the boa
 - YOLOv8s on DLA: not built, since the plan places P1 on the GPU.
 - Any stage running while another runs. No contention, no concurrency.
 - Which ResNet50 layers ran on the DLA. The engine is built with GPU fallback allowed, so any layer the DLA rejects runs on the GPU and the
-  DLA time includes that hand-off. `python3 dla_placement.py resnet50_dla.build.log` counts the DLA and GPU entries in the build log, and
+  DLA time includes that hand-off. `stage_bench.sh` exports the engine's layer info next to its build log, and
+  `python3 dla_placement.py resnet50_dla.layers.json resnet50_dla.build.log` counts the DLA subgraphs and GPU layers in it (a DLA entry is a fused subgraph, not one layer).
   `full_runs_board.sh` prints that line under the arm tables. No such count is recorded here yet, so "P2 on DLA" means requested, not measured.
 - Whether PVA or OFA leaves the GPU and CPU free: the probe never ran next to another stage, and the CPU time spent submitting and waiting was not measured.
 - PVA at a 15 pixel window (not offered) and CPU or GPU at an 11 pixel window (not re-timed).
