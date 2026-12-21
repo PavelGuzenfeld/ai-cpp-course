@@ -183,10 +183,10 @@ ffmpeg -stream_loop LOOPS -i source.webm -t DURATION_S -vf scale=1920:1080,fps=3
 ```
 
 With this source the 57 s content seam stays, because the source is shorter than the window. The comparison then isolates the file-end
-loop (restarted decoder, encoder and flow state) and not repeated content. To also remove the repeated content, build the long clip
+loop and not repeated content. To also remove the repeated content, build the long clip
 from a source longer than `DURATION_S` and drop `-stream_loop`.
 
-Clip-loop effect: not measured ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)).
+Clip-loop effect: measured in [Results](#clip-loop) ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)). Arm C in capacity mode doubles from 83.9 to 168.7 fps without the file loop; arms A, B and D do not change and real-time does not change.
 
 ### Arm interface
 
@@ -500,10 +500,34 @@ Why D's capacity fps is below B's: not measured. D's 3110400 bytes/frame is its 
 
 ### B to C
 
-DeepStream at equal engines. C has the lowest capacity fps, 83.8 against 180.9 on B, and 1.28 CPU cores against 6.74.
+DeepStream at equal engines. On the 75 s clip C's capacity fps is 83.8 against 180.9 on B, and 1.28 CPU cores against 6.74.
+That figure was measured on a clip C loops inside the window; on the 480 s clip, with no loop in the window, C is 168.7 fps and 2.60 cores, see [Clip loop](#clip-loop). A, B and D did not change with the clip.
 Its P1 and P3 capacity latencies are unstable across repeats (P1 p99 23.0 to 40.7 ms), and P2 p50 is 52.9 ms against 20.9 on B.
-C carries the VIC copy in P3 described under [Arm C](#arm-c-deepstream-71), measured earlier at about 7.7% of capacity fps; that does not explain the whole gap to B, and what does is not measured.
+C carries the VIC copy in P3 described under [Arm C](#arm-c-deepstream-71), measured earlier at about 7.7% of capacity fps; that does not explain the whole gap to B, and the gap was mostly the file loop.
 In real-time all of B, C and D hold 90.0 fps with no drops. C's P1 and P2 p50 are unstable, and its P3 p50 is 20.1 ms against 5.1 on B.
 
-Not verified: DeepStream hand-tuning, INT8, power mode and clocks, the NX, accuracy, one board, one clip, other JetPack versions, repeats beyond 3, the clip-loop effect ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)), DLA placement on other boards, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
+### Clip loop
+
+[#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374): the 75 s clip above against a 480 s clip made with `-stream_loop 8`, one Orin AGX, JetPack 6.2, MAXN,
+3 repeats, median. Arms a and b ran in one board job and arms c and d in a second, each job rebuilding, so compare the two clips inside an arm, not across arms.
+Cells are 75 s clip then 480 s clip; `-` is not recorded here.
+
+| Mode | Arm | fps | CPU cores | P1 p50 ms | P2 p50 ms | P3 p50 ms |
+|---|---|---|---|---|---|---|
+| capacity | a | 155.3, 153.6 | 7.18, 7.21 | 32.9, 33.0 | 20.1, 20.2 | 5.2, 5.3 |
+| capacity | b | 181.8, 180.7 | 6.77, 6.80 | 13.4, 13.4 | 20.9, 20.9 | 5.0, 5.0 |
+| capacity | c | 83.9, 168.7 | 1.33, 2.60 | 13.0, 13.6 | 53.0, 53.0 | 16.5, 16.6 |
+| capacity | d | 140.7, 140.1 | 0.35, 0.33 | 48.0, 48.0 | 64.4, 64.3 | 64.7, 64.6 |
+| realtime | a | 88.1, 88.1 | 3.99, 4.03 | 30.2, 30.0 | 19.4, 19.3 | - |
+| realtime | b | 90.0, 90.0 | 2.96, 2.93 | 12.5, 12.5 | - | - |
+| realtime | c | 90.0, 90.0 | 1.41, 1.37 | 11.4, 15.2 | 27.3, 27.3 | 20.2, 20.1 |
+| realtime | d | 90.0, 90.0 | 0.20, 0.24 | 6.4, 6.4 | - | 1.2, 1.2 |
+
+- Arms a, b and d: no clip effect we can see in either mode. Capacity fps is within about 1% and the p50 latencies within 0.4 ms.
+- Real-time: no effect on any arm. The 75 s file ends after the 70 s window. C's real-time P1 p50 is bimodal, 11.2 to 15.4 ms across repeats on both clips, so that difference is not a clip effect; d's real-time CPU cores are unstable.
+- Arm C in capacity: fps doubles on the long clip, 83.9 to 168.7 (both stable), and CPU cores double, 1.33 to 2.60. P1 p99 goes 17.5 to 40.7 ms, and P1 is unstable on both clips (p99 range 17.4 to 40.7).
+- Arithmetic: at 83.9 fps the 70 s window reads about 5,900 frames, 2.6 passes through the 2,250-frame file, so C loops the file inside the window. At 168.7 fps on the 480 s clip it reads about 11,800 frames, about 393 s of content, so it does not loop. Why a file loop halves C's throughput: not measured.
+- The 480 s clip still repeats the 57 s source every 57 s, so this isolates the file-end loop, not repeated content.
+
+Not verified: DeepStream hand-tuning, INT8, power mode and clocks, the NX, accuracy, one board, one clip, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why the file loop costs C this much, DLA placement on other boards, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
 

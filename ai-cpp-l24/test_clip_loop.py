@@ -211,7 +211,7 @@ def test_unknown_arm_is_refused_before_anything_runs(rig):
     assert rig.called() == []
 
 
-def test_readme_documents_the_comparison_and_says_the_effect_is_not_measured():
+def test_readme_documents_the_comparison_and_records_the_measured_effect():
     text = README.read_text()
     assert "clip_loop_compare.sh" in text
-    assert "Clip-loop effect: not measured" in text
+    assert "Clip-loop effect: measured" in text
