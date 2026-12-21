@@ -79,12 +79,26 @@ pytest ai-cpp-l24/ -v
 | P3 optical flow, LK window 11 | CPU | 4.187 | 4.178-4.200 | 3 | stable |
 | P3 optical flow, LK window 11 | GPU | 1.054 | 1.051-1.055 | 3 | stable |
 | P3 optical flow, LK window 11 | PVA | 3.131 | 3.121-3.133 | 3 | stable |
+| P3 optical flow, LK window 7 | PVA | 2.763 | 2.755-2.764 | 3 | stable |
+| P3 optical flow, LK window 9 | PVA | 2.991 | 2.980-2.992 | 3 | stable |
+| P3 two pyramid builds, no LK | CPU | 1.247 | 1.236-1.256 | 3 | stable |
+| P3 two pyramid builds, no LK | GPU | 0.363 | 0.357-0.476 | 3 | unstable (spread 33% of median) |
+| P3 two pyramid builds, no LK | PVA | 1.061 | 1.054-1.063 | 3 | stable |
+| P3 LK submit only, window 11 | CPU | 2.896 | 2.891-2.896 | 3 | stable |
+| P3 LK submit only, window 11 | GPU | 0.369 | 0.365-0.371 | 3 | stable |
+| P3 LK submit only, window 11 | PVA | 2.292 | 2.287-2.293 | 3 | stable |
+| Empty submit plus sync (128x128 2-level pyramid stand-in) | PVA | 0.215 | 0.212-0.223 | 3 | stable |
+| P3 optical flow on Y8 images, window 11 | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| P3 optical flow on Y8_ER images, window 11 | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| P3 optical flow on U16 images, window 11 | PVA | 3.862 | 3.854-3.864 | 3 | stable |
 | P3 dense optical flow, different algorithm | OFA | 2.332 | 2.331-2.335 | 3 | stable |
 
 Reproduce a table from a log with `python3 stage_table.py stage.log`.
 Time only the P3 PVA and OFA rows with `STAGES="p3_flow:PVA p3_flow_dense:OFA"`; `STAGES` takes `stage:engine` pairs and skips the engine builds.
 Time only the P3 CPU and GPU rows at window 11 with `STAGES="p3_flow:CPU:11 p3_flow:GPU:11"`; a `stage:engine:window` triple selects one window, a pair selects both.
-The probe takes the LK window as an optional last argument (`stage_probe p3_flow cpu 11`) and uses the VPI default without it. `stage_table.py` shows the window of each P3 row and ranks within a window.
+The probe takes the LK window as an optional third argument (`stage_probe p3_flow cpu 11`) and uses the VPI default without it. `stage_table.py` shows the window of each P3 row and ranks within a window.
+
+The PVA split for ticket [#397](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/397) is timed by `STAGES="p3_pyramid:PVA p3_lk:PVA:11 p3_submit_floor:PVA p3_flow:PVA p3_flow_y8:PVA p3_flow_y8_er:PVA p3_flow_u16:PVA"`. `p3_pyramid` is the two pyramid builds with their own sync, `p3_lk` is the LK submit alone with its own sync (pyramids built once before timing), `p3_submit_floor` is a submit of a 128x128 2-level pyramid plus sync (fixed cost of one submit), and `p3_flow_y8`, `p3_flow_y8_er` and `p3_flow_u16` run the full P3 pipeline on that image format (`stage_probe p3_flow pva 11 Y8`). A part of the pipeline is never ranked against the full pipeline. The rows above are one session on an Orin AGX with JetPack 6.2 in MAXN, 3 repeats. The PVA window 11 row from the first run (3.131) and this session (3.136) are the same stage. The empty submit is a stand-in: a 128x128 2-level pyramid submit plus sync, not a literally empty submit.
 
 ## Chosen placement
 
@@ -94,7 +108,7 @@ The probe takes the LK window as an optional last argument (`stage_probe p3_flow
 | P1 YOLOv8s | GPU | Only engine measured, and the plan keeps P1 on the GPU |
 | P2 ResNet50 | DLA | The plan puts DLA in for P2. Alone it is about 15x slower than the GPU, so this is a bet that freeing the GPU for P1 pays; the contention step has to confirm it |
 | P3 optical flow | GPU | Fastest alone at window 11, 1.054 ms. PVA is 3.0x slower and the CPU 4.0x slower. If the GPU is the busy engine, PVA is the lane to try before the CPU (1.3x faster than the CPU alone, down from 1.9x at the CPU's window 15, so the margin over the CPU is small). Ratios are all at window 11; the window 15 CPU and GPU rows are kept for reference |
-| P3 optical flow on PVA | not chosen | PVA does not beat the GPU alone. It keeps both the GPU and the CPU free, but whether that pays is a contention question and is not measured |
+| P3 optical flow on PVA | not chosen | PVA does not beat the GPU alone. Of the 3.136 ms pipeline, the two pyramid builds are 1.061 ms and the LK submit 2.292 ms, about two thirds; timed alone they sum to 3.353 ms, 0.217 above the pipeline, which matches the 0.215 ms submit floor. PVA LK is 6.2x the GPU LK and 1.26x faster than the CPU LK; PVA pyramids are 2.9x the GPU and 1.2x faster than the CPU. Window 7 is 13% faster than 11. Y8 and Y8_ER are refused for the LK pyramid and U16 is 23% slower than U8, so the image format does not explain the PVA time. It keeps both the GPU and the CPU free, but whether that pays is a contention question and is not measured |
 | P3 dense optical flow on OFA | not chosen | A different algorithm from the sparse LK in P3, so it replaces P3 only if the requirement changes to dense flow. Alone it is 2.2x slower than LK on the GPU at window 11 |
 
 Fastest alone is not the same as best placement. The table ranks each stage in isolation;
@@ -110,6 +124,8 @@ a slower engine that leaves the GPU free can still win when stages share the boa
   `full_runs_board.sh` prints that line under the arm tables. Measured on one build, one session, one Orin AGX with JetPack 6.2 and TensorRT 10.3: `DLA 2 fused subgraphs, GPU 1 layers; build log: 9 layers switched to GPU`. The 2 are fused subgraphs, not 2 layers. The 9 fallbacks are the pool1 REDUCE, the shape, cast, constant, gather and shuffle ops and the dense0 weight and bias constants; the 1 GPU layer is the pooling layer between the two subgraphs. So P2 runs on the DLA with that GPU hand-off.
 - Whether PVA or OFA leaves the GPU and CPU free: the probe never ran next to another stage, and the CPU time spent submitting and waiting was not measured.
 - PVA at a 15 pixel window (not offered).
+- Why PVA LK is slower than GPU LK: engine compute throughput and the memory path were not measured. The fixed submit cost is 0.215 ms and is not the cause.
+- Other boards, other JetPack versions, and more than 3 repeats of the split rows.
 - OFA on real frames, other grid sizes or quality levels, and the quality of any flow field.
 - NVDEC decode, NVENC, INT8, power, batch sizes above 1.
 - Resize + convert with real frames, and any transfer in or out of the engine.
