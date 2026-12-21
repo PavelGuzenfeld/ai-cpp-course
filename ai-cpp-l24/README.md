@@ -34,6 +34,9 @@ table says nothing about contention. That is the next step of the lesson.
 | [test_arm_d.py](test_arm_d.py) | Arm D off the board: pool, refcounts, index queues and the copy counter on fixtures, NMS and softmax, the driver run, the board script's guards |
 | [full_runs_board.sh](full_runs_board.sh) | Runs on the board: builds the engines and arm A to D once, runs the four arms one at a time in both modes, prints one table |
 | [test_full_runs.py](test_full_runs.py) | The full-run script on fake arms: guards, arm order, a failing arm, plus the Results section contract |
+| [clip_loop_compare.sh](clip_loop_compare.sh) | Runs on the board: runs chosen arms in one mode on the normal clip and on a longer clip, prints the two side by side, see [Clip-loop comparison](#clip-loop-comparison) |
+| [clip_loop_table.py](clip_loop_table.py) | Parses those two sets of logs into the side-by-side table. Needs no board |
+| [test_clip_loop.py](test_clip_loop.py) | Slice test: fake bench and board scripts, fixture logs in, comparison table out, no timing thresholds |
 
 ```bash
 pytest ai-cpp-l24/ -v
@@ -152,6 +155,37 @@ of the numbers; the arm's status says how many and why, or the arm is listed as 
 - The ffmpeg image is a single linux/amd64 manifest with no linux/arm64 variant. On the board, transcode
   off-board with the same command and pass the result in with `CLIP`; the driver skips the fetch when `CLIP` exists.
   Running the driver on the AGX itself is not verified.
+
+### Clip-loop comparison
+
+What repeats in a run, from the code:
+
+- The clip repeats content inside the file. The transcode reads the 57 s source twice (`-stream_loop 1`) and cuts at 75 s,
+  so the source plays once and its first 18 s play again from second 57. That is 75 / 57, about 1.3 times, and the seam
+  falls before the end of the 70 s warm-up plus window in both modes.
+- The file ends after 75 s, which is 2250 frames at 30 fps. Arms A and B rewind it, arm C loops with `file-loop=true`, arm D with
+  a flushing seek. In real-time mode the source is paced at 30 fps, so the file end falls just after the window. In capacity mode an arm
+  that runs faster than 30 fps reads the 2250 frames in less than 75 s and loops inside the window.
+
+`clip_loop_compare.sh` runs the protocol on the normal clip and on a longer clip, one arm at a time, and prints the medians side by side
+with the difference (long minus normal). Arms C and D go through their board scripts, which run both modes; the table uses the chosen one.
+
+```
+MODE=capacity ARMS="a b" CLIP=clip.mp4 LONG_CLIP=clip_long.mp4 ai-cpp-l24/clip_loop_compare.sh
+```
+
+Make the long clip off-board with the command of [Clip](#clip) and a longer duration; it is not committed. `LOOPS` is the `-stream_loop`
+count and `DURATION_S` the length, at least warm-up plus measure times the fastest arm's capacity fps over 30, plus margin:
+
+```
+ffmpeg -stream_loop LOOPS -i source.webm -t DURATION_S -vf scale=1920:1080,fps=30,format=yuv420p -an -c:v libx264 -preset veryfast -crf 23 -g 30 clip_long.mp4
+```
+
+With this source the 57 s content seam stays, because the source is shorter than the window. The comparison then isolates the file-end
+loop (restarted decoder, encoder and flow state) and not repeated content. To also remove the repeated content, build the long clip
+from a source longer than `DURATION_S` and drop `-stream_loop`.
+
+Clip-loop effect: not measured ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)).
 
 ### Arm interface
 
