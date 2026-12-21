@@ -174,3 +174,27 @@ def test_stage_without_a_window_shows_a_dash_and_keeps_its_ranking_line(tmp_path
     result = run_tool(tmp_path, *three("resize_cvt", "GPU", stage_ms, [0.1, 0.1, 0.1]))
     assert "| resize_cvt | GPU | - |" in result.stdout
     assert "fastest alone: resize_cvt -> GPU" in result.stdout
+
+
+def test_split_stages_carry_a_label_saying_what_the_submit_covers(tmp_path):
+    rows = rows_for(
+        tmp_path,
+        *three("p3_pyramid", "PVA", stage_ms, [1.0, 1.0, 1.0]),
+        *three("p3_lk", "PVA", stage_ms, [1.0, 1.0, 1.0], window=11),
+        *three("p3_submit_floor", "PVA", stage_ms, [0.1, 0.1, 0.1]),
+        *three("p3_flow_u16", "PVA", stage_ms, [3.0, 3.0, 3.0], window=11),
+    )
+    assert "two pyramid builds, no LK" in rows[("p3_pyramid", "PVA")][-1]
+    assert "LK submit only" in rows[("p3_lk", "PVA", "11")][-1]
+    assert "empty submit plus sync" in rows[("p3_submit_floor", "PVA")][-1]
+    assert "U16 images" in rows[("p3_flow_u16", "PVA", "11")][-1]
+
+
+def test_a_part_of_the_pipeline_is_never_ranked_against_the_full_pipeline(tmp_path):
+    result = run_tool(
+        tmp_path,
+        *three("p3_flow", "GPU", stage_ms, [1.0, 1.0, 1.0], window=11),
+        *three("p3_pyramid", "PVA", stage_ms, [0.5, 0.5, 0.5]),
+    )
+    assert "fastest alone: p3_flow window 11 -> GPU" in result.stdout
+    assert "p3_flow window 11 -> PVA" not in result.stdout

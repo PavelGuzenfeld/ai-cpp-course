@@ -106,8 +106,19 @@ for repeat in $(seq 1 "$REPEATS"); do
     for backend in cpu cuda; do
         WINDOW=15 emit p3_flow "$(engine_label "$backend")" "$repeat" "$WORK/stage_probe" p3_flow "$backend" 15
     done
-    for backend in cpu cuda pva; do
+    for backend in cpu cuda; do
         WINDOW=11 emit p3_flow "$(engine_label "$backend")" "$repeat" "$WORK/stage_probe" p3_flow "$backend" 11
+    done
+    for window in 7 9 11; do
+        WINDOW=$window emit p3_flow PVA "$repeat" "$WORK/stage_probe" p3_flow pva "$window"
+    done
+    for backend in cpu cuda pva; do
+        emit p3_pyramid "$(engine_label "$backend")" "$repeat" "$WORK/stage_probe" p3_pyramid "$backend"
+        WINDOW=11 emit p3_lk "$(engine_label "$backend")" "$repeat" "$WORK/stage_probe" p3_lk "$backend" 11
+    done
+    emit p3_submit_floor PVA "$repeat" "$WORK/stage_probe" p3_submit_floor pva
+    for format in Y8 Y8_ER U16; do
+        WINDOW=11 emit "p3_flow_$(echo "$format" | tr A-Z a-z)" PVA "$repeat" "$WORK/stage_probe" p3_flow pva 11 "$format"
     done
     emit p3_flow_dense OFA "$repeat" "$WORK/stage_probe" p3_flow_dense ofa
 done

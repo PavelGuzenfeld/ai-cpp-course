@@ -9,6 +9,15 @@ from collections import defaultdict
 
 UNSTABLE_SPREAD = 0.10
 DIFFERENT_ALGORITHM = {"p3_flow_dense": "dense flow, different algorithm from p3_flow"}
+PIPELINE_VARIANT = {
+    "p3_pyramid": "two pyramid builds, no LK",
+    "p3_lk": "LK submit only, pyramids built beforehand",
+    "p3_submit_floor": "empty submit plus sync",
+    "p3_flow_y8": "full P3 pipeline on Y8 images",
+    "p3_flow_y8_er": "full P3 pipeline on Y8_ER images",
+    "p3_flow_u16": "full P3 pipeline on U16 images",
+}
+LABELS = DIFFERENT_ALGORITHM | PIPELINE_VARIANT
 HEADER = re.compile(r"^@@ stage=(\S+) engine=(\S+) repeat=\d+(?: window=(\d+))?$")
 TRTEXEC_MEDIAN = re.compile(r"GPU Compute Time:.*\bmedian = ([0-9.]+) ms")
 PROBE_MEDIAN = re.compile(r"^STAGE_MS median=([0-9.]+)$")
@@ -57,7 +66,7 @@ def read_runs(paths):
 
 
 def algorithm_note(stage):
-    return f" [{DIFFERENT_ALGORITHM[stage]}]" if stage in DIFFERENT_ALGORITHM else ""
+    return f" [{LABELS[stage]}]" if stage in LABELS else ""
 
 
 def row(stage, engine, window, values, reason):

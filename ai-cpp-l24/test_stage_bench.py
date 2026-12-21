@@ -50,6 +50,8 @@ def test_pair_selection_runs_window_15_for_cpu_and_gpu_and_window_11_for_all_thr
         "@@ stage=p3_flow engine=GPU repeat=1 window=15",
         "@@ stage=p3_flow engine=CPU repeat=1 window=11",
         "@@ stage=p3_flow engine=GPU repeat=1 window=11",
+        "@@ stage=p3_flow engine=PVA repeat=1 window=7",
+        "@@ stage=p3_flow engine=PVA repeat=1 window=9",
         "@@ stage=p3_flow engine=PVA repeat=1 window=11",
     ]
     assert calls.splitlines() == [
@@ -57,6 +59,8 @@ def test_pair_selection_runs_window_15_for_cpu_and_gpu_and_window_11_for_all_thr
         "probe p3_flow cuda 15",
         "probe p3_flow cpu 11",
         "probe p3_flow cuda 11",
+        "probe p3_flow pva 7",
+        "probe p3_flow pva 9",
         "probe p3_flow pva 11",
     ]
 
@@ -64,3 +68,36 @@ def test_pair_selection_runs_window_15_for_cpu_and_gpu_and_window_11_for_all_thr
 def test_stages_without_a_window_keep_a_header_without_one(tmp_path):
     log, _ = run_bench(tmp_path, "resize_cvt:CPU")
     assert "@@ stage=resize_cvt engine=CPU repeat=1\n" in log
+
+
+def test_pyramid_and_lk_submits_are_separate_stages_on_each_engine(tmp_path):
+    log, calls = run_bench(tmp_path, "p3_pyramid:PVA p3_lk:PVA:11 p3_lk:GPU:11")
+    assert "@@ stage=p3_pyramid engine=PVA repeat=1\n" in log
+    assert "@@ stage=p3_lk engine=PVA repeat=1 window=11" in log
+    assert calls.splitlines() == ["probe p3_lk cuda 11", "probe p3_pyramid pva", "probe p3_lk pva 11"]
+
+
+def test_empty_submit_floor_is_timed_on_pva(tmp_path):
+    log, calls = run_bench(tmp_path, "p3_submit_floor:PVA")
+    assert "@@ stage=p3_submit_floor engine=PVA repeat=1\n" in log
+    assert calls.splitlines() == ["probe p3_submit_floor pva"]
+
+
+def test_pva_window_sweep_runs_7_and_9(tmp_path):
+    _, calls = run_bench(tmp_path, "p3_flow:PVA:7 p3_flow:PVA:9")
+    assert calls.splitlines() == ["probe p3_flow pva 7", "probe p3_flow pva 9"]
+
+
+def test_each_alternative_image_format_is_its_own_stage_passed_to_the_probe(tmp_path):
+    log, calls = run_bench(tmp_path, "p3_flow_y8:PVA p3_flow_y8_er:PVA p3_flow_u16:PVA")
+    headers = [line for line in log.splitlines() if line.startswith("@@")]
+    assert headers == [
+        "@@ stage=p3_flow_y8 engine=PVA repeat=1 window=11",
+        "@@ stage=p3_flow_y8_er engine=PVA repeat=1 window=11",
+        "@@ stage=p3_flow_u16 engine=PVA repeat=1 window=11",
+    ]
+    assert calls.splitlines() == [
+        "probe p3_flow pva 11 Y8",
+        "probe p3_flow pva 11 Y8_ER",
+        "probe p3_flow pva 11 U16",
+    ]
