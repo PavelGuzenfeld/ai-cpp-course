@@ -66,6 +66,7 @@ g++ -std=c++20 -O2 -Wall -pthread -I"$HERE/arms/d" -I"$HERE/arms/c" -isystem "$C
 
 for mode in capacity realtime; do
     WORK=$SCRATCH/$mode ARM=d MODE=$mode "$HERE/arm_bench.sh"
+    [ -z "${LOG_COPY_DIR:-}" ] || cp "$SCRATCH/$mode/arm.log" "$LOG_COPY_DIR/d-$mode.log"
     grep -v "^frame " "$SCRATCH/$mode/arm.log" || true
     python3 "$HERE/arm_table.py" "$SCRATCH/$mode/arm.log" || true
     if grep -q '^NOT_RUN' "$SCRATCH/$mode/arm.log"; then
