@@ -79,12 +79,20 @@ pytest ai-cpp-l24/ -v
 | P3 optical flow, LK window 11 | CPU | 4.187 | 4.178-4.200 | 3 | stable |
 | P3 optical flow, LK window 11 | GPU | 1.054 | 1.051-1.055 | 3 | stable |
 | P3 optical flow, LK window 11 | PVA | 3.131 | 3.121-3.133 | 3 | stable |
+| P3 optical flow, LK window 7 | PVA | pending | - | 0 | pending board run |
+| P3 optical flow, LK window 9 | PVA | pending | - | 0 | pending board run |
+| P3 two pyramid builds, no LK | CPU, GPU, PVA | pending | - | 0 | pending board run |
+| P3 LK submit only, window 11 | CPU, GPU, PVA | pending | - | 0 | pending board run |
+| Empty submit plus sync | PVA | pending | - | 0 | pending board run |
+| P3 optical flow on Y8, Y8_ER or U16 images, window 11 | PVA | pending | - | 0 | pending board run |
 | P3 dense optical flow, different algorithm | OFA | 2.332 | 2.331-2.335 | 3 | stable |
 
 Reproduce a table from a log with `python3 stage_table.py stage.log`.
 Time only the P3 PVA and OFA rows with `STAGES="p3_flow:PVA p3_flow_dense:OFA"`; `STAGES` takes `stage:engine` pairs and skips the engine builds.
 Time only the P3 CPU and GPU rows at window 11 with `STAGES="p3_flow:CPU:11 p3_flow:GPU:11"`; a `stage:engine:window` triple selects one window, a pair selects both.
-The probe takes the LK window as an optional last argument (`stage_probe p3_flow cpu 11`) and uses the VPI default without it. `stage_table.py` shows the window of each P3 row and ranks within a window.
+The probe takes the LK window as an optional third argument (`stage_probe p3_flow cpu 11`) and uses the VPI default without it. `stage_table.py` shows the window of each P3 row and ranks within a window.
+
+The PVA split for ticket [#397](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/397) is timed by `STAGES="p3_pyramid:PVA p3_lk:PVA:11 p3_submit_floor:PVA p3_flow:PVA p3_flow_y8:PVA p3_flow_y8_er:PVA p3_flow_u16:PVA"`. `p3_pyramid` is the two pyramid builds with their own sync, `p3_lk` is the LK submit alone with its own sync (pyramids built once before timing), `p3_submit_floor` is a submit of a 128x128 2-level pyramid plus sync (fixed cost of one submit), and `p3_flow_y8`, `p3_flow_y8_er` and `p3_flow_u16` run the full P3 pipeline on that image format (`stage_probe p3_flow pva 11 Y8`). A part of the pipeline is never ranked against the full pipeline. The PVA row at window 11 above stays until these rows have numbers.
 
 ## Chosen placement
 

@@ -91,7 +91,23 @@ double resize_convert(uint64_t backend)
     return result;
 }
 
-void fill_texture(VPIImage image, int shift)
+struct PixelFormat {
+    VPIImageFormat format;
+    int bytes;
+};
+
+PixelFormat pixel_format(const std::string& name)
+{
+    if (name == "U8") return {VPI_IMAGE_FORMAT_U8, 1};
+    if (name == "Y8") return {VPI_IMAGE_FORMAT_Y8, 1};
+    if (name == "Y8_ER") return {VPI_IMAGE_FORMAT_Y8_ER, 1};
+    if (name == "U16") return {VPI_IMAGE_FORMAT_U16, 2};
+    throw std::runtime_error("unknown image format " + name);
+}
+
+enum class P3Part { Full, PyramidsOnly, LkOnly };
+
+void fill_texture(VPIImage image, int shift, int bytes)
 {
     VPIImageData data;
     check(vpiImageLockData(image, VPI_LOCK_WRITE, VPI_IMAGE_BUFFER_HOST_PITCH_LINEAR, &data),
@@ -99,7 +115,7 @@ void fill_texture(VPIImage image, int shift)
     auto* plane = static_cast<uint8_t*>(data.buffer.pitch.planes[0].data);
     const int pitch = data.buffer.pitch.planes[0].pitchBytes;
     for (int y = 0; y < kSrcHeight; ++y) {
-        for (int x = 0; x < kSrcWidth; ++x) {
+        for (int x = 0; x < kSrcWidth * bytes; ++x) {
             const int u = x - shift;
             plane[y * pitch + x] =
                 static_cast<uint8_t>(((u / 4) * 131 + (y / 4) * 17) ^ ((u / 16) * (y / 16)));
@@ -125,7 +141,7 @@ void fill_grid(VPIArray points, int shift)
     check(vpiArrayUnlock(points), "unlock points");
 }
 
-double optical_flow(uint64_t backend, int window)
+double optical_flow(uint64_t backend, int window, const PixelFormat& pixels, P3Part part)
 {
     constexpr int kPoints = kGridRows * kGridColumns;
     VPIStream stream = nullptr;
@@ -135,39 +151,49 @@ double optical_flow(uint64_t backend, int window)
     VPIPayload payload = nullptr;
     VPIOpticalFlowPyrLKParams params;
     check(vpiStreamCreate(backend, &stream), "stream");
-    check(vpiImageCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8, backend | VPI_BACKEND_CPU, &previous), "previous");
-    check(vpiImageCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8, backend | VPI_BACKEND_CPU, &current), "current");
-    check(vpiPyramidCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8, kPyramidLevels, 0.5f, backend,
+    check(vpiImageCreate(kSrcWidth, kSrcHeight, pixels.format, backend | VPI_BACKEND_CPU, &previous), "previous");
+    check(vpiImageCreate(kSrcWidth, kSrcHeight, pixels.format, backend | VPI_BACKEND_CPU, &current), "current");
+    check(vpiPyramidCreate(kSrcWidth, kSrcHeight, pixels.format, kPyramidLevels, 0.5f, backend,
                            &previous_pyramid),
           "previous pyramid");
-    check(vpiPyramidCreate(kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8, kPyramidLevels, 0.5f, backend,
+    check(vpiPyramidCreate(kSrcWidth, kSrcHeight, pixels.format, kPyramidLevels, 0.5f, backend,
                            &current_pyramid),
           "current pyramid");
     check(vpiArrayCreate(kPoints, VPI_ARRAY_TYPE_KEYPOINT_F32, 0, &previous_points), "points");
     check(vpiArrayCreate(kPoints, VPI_ARRAY_TYPE_KEYPOINT_F32, 0, &current_points), "points");
     check(vpiArrayCreate(kPoints, VPI_ARRAY_TYPE_U8, 0, &status), "status");
-    check(vpiCreateOpticalFlowPyrLK(backend, kSrcWidth, kSrcHeight, VPI_IMAGE_FORMAT_U8,
+    check(vpiCreateOpticalFlowPyrLK(backend, kSrcWidth, kSrcHeight, pixels.format,
                                     kPyramidLevels, 0.5f, &payload),
           "payload");
     check(vpiInitOpticalFlowPyrLKParams(backend, &params), "params");
     if (window != 0) {
         params.windowDimension = window;
     }
-    fill_texture(previous, 0);
-    fill_texture(current, kShiftPixels);
+    fill_texture(previous, 0, pixels.bytes);
+    fill_texture(current, kShiftPixels, pixels.bytes);
     fill_grid(previous_points, 0);
-    const auto one_frame = [&] {
+    const auto submit_pyramids = [&] {
         check(vpiSubmitGaussianPyramidGenerator(stream, backend, previous, previous_pyramid,
                                                 VPI_BORDER_CLAMP),
               "pyramid");
         check(vpiSubmitGaussianPyramidGenerator(stream, backend, current, current_pyramid,
                                                 VPI_BORDER_CLAMP),
               "pyramid");
-        check(vpiSubmitOpticalFlowPyrLK(stream, backend, payload, previous_pyramid, current_pyramid,
-                                        previous_points, current_points, status, &params),
-              "lk");
+    };
+    const auto one_frame = [&] {
+        if (part != P3Part::LkOnly) submit_pyramids();
+        if (part != P3Part::PyramidsOnly) {
+            check(vpiSubmitOpticalFlowPyrLK(stream, backend, payload, previous_pyramid,
+                                            current_pyramid, previous_points, current_points,
+                                            status, &params),
+                  "lk");
+        }
         check(vpiStreamSync(stream), "sync");
     };
+    if (part == P3Part::LkOnly) {
+        submit_pyramids();
+        check(vpiStreamSync(stream), "sync");
+    }
     const double result = median_ms(one_frame);
     vpiPayloadDestroy(payload);
     vpiArrayDestroy(status);
@@ -210,25 +236,53 @@ double optical_flow_dense(uint64_t backend)
     return result;
 }
 
+double submit_floor(uint64_t backend)
+{
+    constexpr int kTinySize = 128;
+    constexpr int kTinyLevels = 2;
+    VPIStream stream = nullptr;
+    VPIImage tiny = nullptr;
+    VPIPyramid pyramid = nullptr;
+    check(vpiStreamCreate(backend, &stream), "stream");
+    check(vpiImageCreate(kTinySize, kTinySize, VPI_IMAGE_FORMAT_U8, backend, &tiny), "tiny");
+    check(vpiPyramidCreate(kTinySize, kTinySize, VPI_IMAGE_FORMAT_U8, kTinyLevels, 0.5f, backend,
+                           &pyramid),
+          "tiny pyramid");
+    const auto one_frame = [&] {
+        check(vpiSubmitGaussianPyramidGenerator(stream, backend, tiny, pyramid, VPI_BORDER_CLAMP),
+              "pyramid");
+        check(vpiStreamSync(stream), "sync");
+    };
+    const double result = median_ms(one_frame);
+    vpiPyramidDestroy(pyramid);
+    vpiImageDestroy(tiny);
+    vpiStreamDestroy(stream);
+    return result;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
 {
-    if (argc != 3 && argc != 4) {
+    if (argc < 3 || argc > 5) {
         std::fprintf(stderr,
-                     "usage: stage_probe resize_cvt|p3_flow|p3_flow_dense cpu|cuda|vic|pva|ofa [lk_window]\n");
+                     "usage: stage_probe resize_cvt|p3_flow|p3_pyramid|p3_lk|p3_submit_floor|p3_flow_dense "
+                     "cpu|cuda|vic|pva|ofa [lk_window [U8|Y8|Y8_ER|U16]]\n");
         return 2;
     }
-    const int window = argc == 4 ? std::atoi(argv[3]) : 0;
+    const int window = argc >= 4 ? std::atoi(argv[3]) : 0;
     const std::string stage = argv[1];
     try {
         const uint64_t backend = backend_flag(argv[2]);
-        if (stage != "resize_cvt" && stage != "p3_flow" && stage != "p3_flow_dense") {
-            throw std::runtime_error("unknown stage " + stage);
-        }
-        const double ms = stage == "resize_cvt"  ? resize_convert(backend)
-                          : stage == "p3_flow" ? optical_flow(backend, window)
-                                               : optical_flow_dense(backend);
+        const PixelFormat pixels = pixel_format(argc == 5 ? argv[4] : "U8");
+        double ms = 0;
+        if (stage == "resize_cvt") ms = resize_convert(backend);
+        else if (stage == "p3_flow") ms = optical_flow(backend, window, pixels, P3Part::Full);
+        else if (stage == "p3_pyramid") ms = optical_flow(backend, window, pixels, P3Part::PyramidsOnly);
+        else if (stage == "p3_lk") ms = optical_flow(backend, window, pixels, P3Part::LkOnly);
+        else if (stage == "p3_submit_floor") ms = submit_floor(backend);
+        else if (stage == "p3_flow_dense") ms = optical_flow_dense(backend);
+        else throw std::runtime_error("unknown stage " + stage);
         std::printf("STAGE_MS median=%.6f\n", ms);
     } catch (const std::exception& error) {
         std::string reason = error.what();
