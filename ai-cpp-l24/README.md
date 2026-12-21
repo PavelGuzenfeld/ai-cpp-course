@@ -1,9 +1,11 @@
-# Lesson 24: Stage-by-Engine Placement on the Orin AGX
+# Lesson 24: Stage-by-Engine Placement on Orin AGX and Orin NX
 
 A Jetson has seven places to run a pipeline stage: CPU, GPU, DLA, PVA, OFA, VIC and NVDEC.
 Before running several pipelines together you need to know what each stage costs
 alone on each engine it can run on. This lesson measures that on an Orin AGX
-(JetPack 6.2, MAXN) and picks a placement per stage.
+(JetPack 6.2, MAXN) and picks a placement per stage. The Orin NX 16GB Super (JetPack 6.2) is run
+with the same scripts and recorded separately, see [Orin NX 16GB Super results](#orin-nx-16gb-super-results).
+Every number outside that section is from the Orin AGX.
 
 Scope: stage-alone timings, plus one contention run of P3 next to P1 and P2. Every other stage pair
 is untimed together, so the other rows say nothing about contention.
@@ -48,6 +50,7 @@ pytest ai-cpp-l24/ -v
 ## Method
 
 - Orin AGX, JetPack 6.2, MAXN as found. Load checked below 1.0 before every run; one job at a time.
+- Orin NX 16GB Super, JetPack 6.2, run as found with the same scripts: the power mode is not changed, and the load is checked below 1.0 before every run.
 - Engines: FP16 TensorRT, built with `trtexec` into a scratch directory and deleted afterwards.
   YOLOv8s at 640x640 on GPU. ResNet50 at 1x3x224x224 on GPU and on DLA core 0 with GPU fallback allowed.
 - TensorRT stages: `trtexec --noDataTransfers --useSpinWait`, 1000 ms warm-up, 500 iterations,
@@ -165,7 +168,7 @@ Measured on one Orin AGX, JetPack 6.2, MAXN, one session, 3 repeats, a 10 s wind
 - Contention beyond this one run: other P3 rates, more than two victims, power, other boards or JetPack versions, repeats beyond 3, windows longer than 10 s.
 - PVA at a 15 pixel window (not offered).
 - Why PVA LK is slower than GPU LK: engine compute throughput and the memory path were not measured. The fixed submit cost is 0.215 ms and is not the cause.
-- Other boards, other JetPack versions, and more than 3 repeats of the split rows.
+- Boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, and more than 3 repeats of the split rows.
 - OFA on real frames, other grid sizes or quality levels, and the quality of any flow field.
 - NVDEC decode, NVENC, INT8, power, batch sizes above 1.
 - Resize + convert with real frames, and any transfer in or out of the engine.
@@ -214,7 +217,7 @@ of the numbers; the arm's status says how many and why, or the arm is listed as 
 - It is fetched into the scratch directory and never committed. Set `CLIP` to use another file.
 - The ffmpeg image is a single linux/amd64 manifest with no linux/arm64 variant. On the board, transcode
   off-board with the same command and pass the result in with `CLIP`; the driver skips the fetch when `CLIP` exists.
-  Running the driver on the AGX itself is not verified.
+  Running the driver on a board itself is not verified.
 
 ### Clip-loop comparison
 
@@ -589,5 +592,70 @@ Cells are 75 s clip then 480 s clip; `-` is not recorded here.
 - Arithmetic: at 83.9 fps the 70 s window reads about 5,900 frames, 2.6 passes through the 2,250-frame file, so C loops the file inside the window. At 168.7 fps on the 480 s clip it reads about 11,800 frames, about 393 s of content, so it does not loop. Why a file loop halves C's throughput: not measured.
 - The 480 s clip still repeats the 57 s source every 57 s, so this isolates the file-end loop, not repeated content.
 
-Not verified: DeepStream hand-tuning, INT8, power mode and clocks, the NX, accuracy, one board, one clip, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why the file loop costs C this much, DLA placement on other boards, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
+Not verified (Orin AGX tables above): DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why the file loop costs C this much, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
 
+
+## Orin NX 16GB Super results
+
+Ticket [#401](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/401). Orin NX 16GB Super, JetPack 6.2, with the same scripts as the Orin AGX tables above and nothing tuned for the board.
+Protocol: every arm in both modes, 3 repeats of 10 s warm-up and 60 s measured, median with range. The board is run as found: the power mode is not changed and the load is checked below 1.0 before every run.
+Whatever the scripts do not support on this board (arm C, DLA or PVA placement, memory limits) is recorded here as it fails. All tables below are pending; no Orin NX number exists yet.
+
+### NX capacity
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | pending | - | - | - | pending | pending | - | pending |
+| b | all | pending | - | - | - | pending | pending | - | pending |
+| c | all | pending | - | - | - | pending | pending | - | pending |
+| d | all | pending | - | - | - | pending | pending | - | pending |
+
+The per-stage rows (P1, P2, P3) of each arm follow the layout of [Capacity](#capacity) once the run completes.
+
+### NX real-time
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | pending | - | - | - | pending | pending | - | pending |
+| b | all | pending | - | - | - | pending | pending | - | pending |
+| c | all | pending | - | - | - | pending | pending | - | pending |
+| d | all | pending | - | - | - | pending | pending | - | pending |
+
+The per-stage rows follow the layout of [Real-time](#real-time).
+
+### NX stage timings
+
+| Stage | Engine | Median ms | Range ms | Repeats | Status |
+|---|---|---|---|---|---|
+| resize + convert | CPU | pending | - | - | pending |
+| resize + convert | GPU | pending | - | - | pending |
+| resize + convert | VIC | pending | - | - | pending |
+| P1 YOLOv8s | GPU | pending | - | - | pending |
+| P2 ResNet50 | GPU | pending | - | - | pending |
+| P2 ResNet50 | DLA | pending | - | - | pending |
+| P3 optical flow | CPU | pending | - | - | pending |
+| P3 optical flow | GPU | pending | - | - | pending |
+| P3 optical flow | PVA | pending | - | - | pending |
+| P3 dense optical flow | OFA | pending | - | - | pending |
+
+### NX PVA split
+
+| Stage | Engine | Median ms | Range ms | Repeats | Status |
+|---|---|---|---|---|---|
+| p3_pyramid | PVA | pending | - | - | pending |
+| p3_lk (window 11) | PVA | pending | - | - | pending |
+| p3_submit_floor | PVA | pending | - | - | pending |
+| p3_flow | PVA | pending | - | - | pending |
+| p3_flow_y8 | PVA | pending | - | - | pending |
+| p3_flow_y8_er | PVA | pending | - | - | pending |
+| p3_flow_u16 | PVA | pending | - | - | pending |
+
+### NX contention
+
+| Case | Metric | Value | Range | Repeats | Status |
+|---|---|---|---|---|---|
+| contention bench | pending | pending | - | - | pending |
+
+The rows follow the contention bench as run on the Orin AGX.
+
+Not verified: everything in this section until the tables above are filled in.
