@@ -16,6 +16,7 @@ SCRIPT = LESSON / "full_runs_board.sh"
 STAGE_BENCH = LESSON / "stage_bench.sh"
 README = LESSON / "README.md"
 ARMS = ("a", "b", "c", "d")
+LAYER_INFO = '{"Layers": [{"Name": "fused", "LayerType": "DLA"}, {"Name": "pool", "LayerType": "CaskPooling"}, {"Name": "r", "LayerType": "Reformat"}]}'
 INPUTS = ("CLIP", "YOLO_ONNX", "RESNET_ONNX", "YOLO_WEIGHTS", "RESNET_WEIGHTS")
 WINDOW = 'touch -d @1000 "$5/window_start"\ntouch -d @1001 "$5/window_end"\n'
 ARM_OUTPUT = (
@@ -62,7 +63,9 @@ class Rig:
             executable(tmp_path / f"arm_{name}_board.sh", board_arm_body(name, self.order, tmp_path))
         executable(
             tmp_path / "stage_bench.sh",
-            f'echo engines >>{self.order}\necho e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\n',
+            f'echo engines >>{self.order}\necho e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\n'
+            f"echo '{LAYER_INFO}' >\"$WORK/resnet50_dla.layers.json\"\n"
+            "echo \"[W] [TRT] Layer 'pool' (REDUCE): Unsupported on DLA. Switching this layer's device type to GPU.\" >\"$WORK/resnet50_dla.build.log\"\n",
         )
         executable(
             tmp_path / "bin" / "python3",
@@ -146,6 +149,24 @@ def test_prints_all_four_arms_in_both_modes_in_one_table(rig):
         assert [line.split("|")[1].strip() for line in section.splitlines() if "| all |" in line] == list(ARMS)
 
 
+def test_prints_the_dla_placement_of_the_built_engine_after_the_arm_table(rig):
+    result = rig.run()
+    assert result.returncode == 0, result.stderr
+    placement = "ResNet50 DLA engine placement: DLA 1 fused subgraphs, GPU 1 layers"
+    assert result.stdout.index("### realtime") < result.stdout.index(placement)
+    assert "build log: 1 layers switched to GPU" in result.stdout
+
+
+def test_layer_info_without_placement_entries_is_reported_and_fails_the_run(rig):
+    executable(
+        rig.tmp_path / "stage_bench.sh",
+        'echo e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\necho \'{"Layers": []}\' >"$WORK/resnet50_dla.layers.json"\ntouch "$WORK/resnet50_dla.build.log"\n',
+    )
+    result = rig.run()
+    assert result.returncode != 0
+    assert "no placement entries" in result.stderr
+
+
 def test_failing_arm_does_not_stop_later_arms_and_is_reported(rig):
     rig.arm_run("b", bench_arm_body("b", rig.order, exit_code=1))
     result = rig.run()
@@ -224,6 +245,10 @@ def test_engines_only_builds_the_three_engines_and_times_nothing(tmp_path):
     assert result.returncode == 0, result.stderr
     assert sorted(p.name for p in work.glob("*.engine")) == ["resnet50_dla.engine", "resnet50_gpu.engine", "yolov8_gpu.engine"]
     assert "--loadEngine" not in trace.read_text()
+    dla_build = next(line for line in trace.read_text().splitlines() if "--useDLACore=0" in line)
+    assert "--profilingVerbosity=detailed" in dla_build
+    assert f"--exportLayerInfo={work}/resnet50_dla.layers.json" in dla_build
+    assert trace.read_text().count("--exportLayerInfo") == 1
 
 
 def test_p3_convert_reaches_the_arm_c_board_script_untouched_and_is_not_set_by_default(rig):
