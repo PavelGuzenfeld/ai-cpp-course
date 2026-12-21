@@ -15,7 +15,7 @@ STAGES=${STAGES:-all}
 selected() {
     [ "$STAGES" = all ] && return 0
     case " $STAGES " in
-        *" $1:$2 "*) return 0 ;;
+        *" $1:$2 "* | *" $1:$2:${3:-} "*) return 0 ;;
     esac
     return 1
 }
@@ -45,10 +45,10 @@ build_probe() {
 }
 
 emit() {
-    local stage=$1 engine=$2 repeat=$3
+    local stage=$1 engine=$2 repeat=$3 window=${WINDOW:-}
     shift 3
-    selected "$stage" "$engine" || return 0
-    printf '@@ stage=%s engine=%s repeat=%s\n' "$stage" "$engine" "$repeat" >>"$LOG"
+    selected "$stage" "$engine" "$window" || return 0
+    printf '@@ stage=%s engine=%s repeat=%s%s\n' "$stage" "$engine" "$repeat" "${window:+ window=$window}" >>"$LOG"
     require_quiet
     if ! "$@" >"$WORK/last.out" 2>&1; then
         printf 'NOT_RUN reason=%s exited non-zero\n' "$1" >>"$LOG"
@@ -103,8 +103,11 @@ for repeat in $(seq 1 "$REPEATS"); do
     emit yolov8 GPU "$repeat" trt_time yolov8_gpu
     emit resnet50 GPU "$repeat" trt_time resnet50_gpu
     emit resnet50 DLA "$repeat" trt_time resnet50_dla --useDLACore=0
+    for backend in cpu cuda; do
+        WINDOW=15 emit p3_flow "$(engine_label "$backend")" "$repeat" "$WORK/stage_probe" p3_flow "$backend" 15
+    done
     for backend in cpu cuda pva; do
-        emit p3_flow "$(engine_label "$backend")" "$repeat" "$WORK/stage_probe" p3_flow "$backend"
+        WINDOW=11 emit p3_flow "$(engine_label "$backend")" "$repeat" "$WORK/stage_probe" p3_flow "$backend" 11
     done
     emit p3_flow_dense OFA "$repeat" "$WORK/stage_probe" p3_flow_dense ofa
 done
