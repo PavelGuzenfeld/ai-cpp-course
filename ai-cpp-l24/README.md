@@ -169,6 +169,7 @@ What repeats in a run, from the code:
 
 `clip_loop_compare.sh` runs the protocol on the normal clip and on a longer clip, one arm at a time, and prints the medians side by side
 with the difference (long minus normal). Arms C and D go through their board scripts, which run both modes; the table uses the chosen one.
+Before every run it waits for the load to drop below `MAX_LOAD` (polling every `POLL_S`, up to `QUIET_WAIT_S`) and stops without a table if it never does.
 
 ```
 MODE=capacity ARMS="a b" CLIP=clip.mp4 LONG_CLIP=clip_long.mp4 ai-cpp-l24/clip_loop_compare.sh

@@ -36,6 +36,10 @@ class Rig:
         self.long.write_bytes(b"x")
         self.logs = tmp_path / "logs"
         self.logs.mkdir()
+        self.loadavg = tmp_path / "loadavg"
+        self.set_load("0.50")
+        self.load_seen = tmp_path / "load_seen"
+        executable(tmp_path / "bin" / "sleep", "")
         executable(
             tmp_path / "arm_bench.sh",
             f'echo "$ARM $MODE $(basename "$CLIP")" >>{self.calls}\n'
@@ -49,6 +53,9 @@ class Rig:
                 f'"$LOG_COPY_DIR/{arm}-$mode.log" || exit 1; done\n',
             )
 
+    def set_load(self, load):
+        self.loadavg.write_text(f"{load} 0.50 0.50 1/100 1234\n")
+
     def fixture(self, arm, mode, clip, text):
         (self.logs / f"{arm}-{mode}-{clip.name}.log").write_text(text)
 
@@ -58,7 +65,8 @@ class Rig:
 
     def run(self, **overrides):
         env = {
-            "PATH": f"/usr/bin:/bin:{Path(sys.executable).parent}",
+            "PATH": f"{self.tmp_path / 'bin'}:/usr/bin:/bin:{Path(sys.executable).parent}",
+            "LOADAVG": str(self.loadavg), "QUIET_WAIT_S": "0", "POLL_S": "1",
             "MODE": "capacity", "ARMS": "a", "CLIP": str(self.looped), "LONG_CLIP": str(self.long),
             "WORK": str(self.tmp_path / "work"), "ARM_BENCH": str(self.tmp_path / "arm_bench.sh"),
             "ARM_C_BOARD": str(self.tmp_path / "arm_c_board.sh"), "ARM_D_BOARD": str(self.tmp_path / "arm_d_board.sh"),
@@ -134,6 +142,45 @@ def test_arm_with_a_not_run_block_on_one_clip_is_not_run_and_fails_the_run(rig):
     result = rig.run()
     assert result.returncode != 0
     assert rows(result.stdout)[("a", "all", "fps")] == ["30.0", "not run", "-"]
+
+
+def lowering_sleep(rig):
+    executable(rig.tmp_path / "bin" / "sleep", f'echo "0.10 0.50 0.50 1/100 1234" >{rig.loadavg}\n')
+
+
+def test_load_that_starts_high_and_drops_is_waited_out_and_the_runs_go_ahead(rig):
+    rig.both("a", "capacity", log_for("a", "capacity", 100), log_for("a", "capacity", 100))
+    rig.set_load("5.19")
+    lowering_sleep(rig)
+    result = rig.run(QUIET_WAIT_S="100")
+    assert result.returncode == 0, result.stderr
+    assert rig.called() == ["a capacity looped.mp4", "a capacity long.mp4"]
+
+
+def test_load_that_stays_high_stops_before_the_first_run_and_records_nothing(rig):
+    rig.both("a", "capacity", log_for("a", "capacity", 100), log_for("a", "capacity", 100))
+    rig.set_load("5.19")
+    result = rig.run()
+    assert result.returncode != 0
+    assert "load 5.19 did not drop below 1.0 in 0s; stopping before arm a" in result.stderr
+    assert rig.called() == []
+    assert "not run" not in result.stdout
+
+
+def test_every_run_waits_for_a_quiet_board_first(rig):
+    for arm in ("a", "b"):
+        rig.both(arm, "capacity", log_for(arm, "capacity", 100), log_for(arm, "capacity", 100))
+    executable(
+        rig.tmp_path / "arm_bench.sh",
+        f'cut -d" " -f1 {rig.loadavg} >>{rig.load_seen}\n'
+        f'echo "$ARM $MODE $(basename "$CLIP")" >>{rig.calls}\n'
+        f'cp "{rig.logs}/$ARM-$MODE-$(basename "$CLIP").log" "$LOG"\n'
+        f'echo "5.19 0.50 0.50 1/100 1234" >{rig.loadavg}\n',
+    )
+    lowering_sleep(rig)
+    result = rig.run(ARMS="a b", QUIET_WAIT_S="100")
+    assert result.returncode == 0, result.stderr
+    assert rig.load_seen.read_text().split() == ["0.50", "0.10", "0.10", "0.10"]
 
 
 def test_same_file_for_both_clips_is_refused_before_anything_runs(rig):
