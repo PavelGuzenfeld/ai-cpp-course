@@ -52,7 +52,7 @@ pytest ai-cpp-l24/ -v
 - P3 is pyramidal Lucas-Kanade optical flow: two 4-level Gaussian pyramids of 1080p grey frames
   plus tracking 1000 grid points, on the same VPI backend. The PVA row uses the same pyramids, points and
   input. One parameter differs: the PVA backend only accepts a 7, 9 or 11 pixel LK window, so it runs the
-  VPI default of 11 where the CPU and GPU rows run the VPI default of 15. Iterations and the rest are defaults on all three.
+  window of 11 where the first CPU and GPU rows run the VPI default of 15. CPU and GPU are also timed at 11 so all three share one window. Iterations and the rest are defaults on all three.
 - P3 dense flow on OFA is a different algorithm: VPI dense optical flow, one level, grid size 4,
   medium quality, 1080p, output 480x270 motion vectors. The OFA only accepts block-linear input, so the
   frames are `NV12_ER_BL` images (the output is `2S16_BL`). The frames are uninitialised, so no flow quality is claimed.
@@ -71,13 +71,17 @@ pytest ai-cpp-l24/ -v
 | P1 YOLOv8s | DLA | not measured | - | 0 | see below |
 | P2 ResNet50 | GPU | 1.135 | 1.128-1.143 | 3 | stable |
 | P2 ResNet50 | DLA | 16.885 | 16.882-16.891 | 3 | stable |
-| P3 optical flow | CPU | 6.056 | 6.046-6.101 | 3 | stable |
-| P3 optical flow | GPU | 1.095 | 1.094-1.098 | 3 | stable |
-| P3 optical flow | PVA | 3.138 | 3.131-3.142 | 3 | stable |
+| P3 optical flow, LK window 15 | CPU | 6.056 | 6.046-6.101 | 3 | stable |
+| P3 optical flow, LK window 15 | GPU | 1.095 | 1.094-1.098 | 3 | stable |
+| P3 optical flow, LK window 11 | CPU | 4.187 | 4.178-4.200 | 3 | stable |
+| P3 optical flow, LK window 11 | GPU | 1.054 | 1.051-1.055 | 3 | stable |
+| P3 optical flow, LK window 11 | PVA | 3.131 | 3.121-3.133 | 3 | stable |
 | P3 dense optical flow, different algorithm | OFA | 2.332 | 2.331-2.335 | 3 | stable |
 
 Reproduce a table from a log with `python3 stage_table.py stage.log`.
 Time only the P3 PVA and OFA rows with `STAGES="p3_flow:PVA p3_flow_dense:OFA"`; `STAGES` takes `stage:engine` pairs and skips the engine builds.
+Time only the P3 CPU and GPU rows at window 11 with `STAGES="p3_flow:CPU:11 p3_flow:GPU:11"`; a `stage:engine:window` triple selects one window, a pair selects both.
+The probe takes the LK window as an optional last argument (`stage_probe p3_flow cpu 11`) and uses the VPI default without it. `stage_table.py` shows the window of each P3 row and ranks within a window.
 
 ## Chosen placement
 
@@ -86,9 +90,9 @@ Time only the P3 PVA and OFA rows with `STAGES="p3_flow:PVA p3_flow_dense:OFA"`;
 | resize + convert | GPU | Fastest alone, 0.108 ms. VIC is 11x slower alone; whether it wins under a loaded GPU is the L7J question and is not measured here |
 | P1 YOLOv8s | GPU | Only engine measured, and the plan keeps P1 on the GPU |
 | P2 ResNet50 | DLA | The plan puts DLA in for P2. Alone it is about 15x slower than the GPU, so this is a bet that freeing the GPU for P1 pays; the contention step has to confirm it |
-| P3 optical flow | GPU | Fastest alone, 1.095 ms. PVA is 2.9x slower and the CPU 5.5x slower. If the GPU is the busy engine, PVA is the lane to try before the CPU (1.9x faster than the CPU alone) |
+| P3 optical flow | GPU | Fastest alone at window 11, 1.054 ms. PVA is 3.0x slower and the CPU 4.0x slower. If the GPU is the busy engine, PVA is the lane to try before the CPU (1.3x faster than the CPU alone, down from 1.9x at the CPU's window 15, so the margin over the CPU is small). Ratios are all at window 11; the window 15 CPU and GPU rows are kept for reference |
 | P3 optical flow on PVA | not chosen | PVA does not beat the GPU alone. It keeps both the GPU and the CPU free, but whether that pays is a contention question and is not measured |
-| P3 dense optical flow on OFA | not chosen | A different algorithm from the sparse LK in P3, so it replaces P3 only if the requirement changes to dense flow. Alone it is 2.1x slower than LK on the GPU |
+| P3 dense optical flow on OFA | not chosen | A different algorithm from the sparse LK in P3, so it replaces P3 only if the requirement changes to dense flow. Alone it is 2.2x slower than LK on the GPU at window 11 |
 
 Fastest alone is not the same as best placement. The table ranks each stage in isolation;
 a slower engine that leaves the GPU free can still win when stages share the board.
@@ -102,7 +106,7 @@ a slower engine that leaves the GPU free can still win when stages share the boa
   `python3 dla_placement.py resnet50_dla.layers.json resnet50_dla.build.log` counts the DLA subgraphs and GPU layers in it (a DLA entry is a fused subgraph, not one layer).
   `full_runs_board.sh` prints that line under the arm tables. Measured on one build, one session, one Orin AGX with JetPack 6.2 and TensorRT 10.3: `DLA 2 fused subgraphs, GPU 1 layers; build log: 9 layers switched to GPU`. The 2 are fused subgraphs, not 2 layers. The 9 fallbacks are the pool1 REDUCE, the shape, cast, constant, gather and shuffle ops and the dense0 weight and bias constants; the 1 GPU layer is the pooling layer between the two subgraphs. So P2 runs on the DLA with that GPU hand-off.
 - Whether PVA or OFA leaves the GPU and CPU free: the probe never ran next to another stage, and the CPU time spent submitting and waiting was not measured.
-- PVA at a 15 pixel window (not offered) and CPU or GPU at an 11 pixel window (not re-timed).
+- PVA at a 15 pixel window (not offered).
 - OFA on real frames, other grid sizes or quality levels, and the quality of any flow field.
 - NVDEC decode, NVENC, INT8, power, batch sizes above 1.
 - Resize + convert with real frames, and any transfer in or out of the engine.
