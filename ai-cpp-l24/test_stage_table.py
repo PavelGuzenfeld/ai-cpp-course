@@ -20,12 +20,13 @@ def stage_ms(median_ms):
     return f"STAGE_MS median={median_ms}\n"
 
 
-def block(stage, engine, repeat, body):
-    return f"@@ stage={stage} engine={engine} repeat={repeat}\n{body}"
+def block(stage, engine, repeat, body, window=None):
+    suffix = "" if window is None else f" window={window}"
+    return f"@@ stage={stage} engine={engine} repeat={repeat}{suffix}\n{body}"
 
 
-def three(stage, engine, body_for, medians):
-    return [block(stage, engine, i + 1, body_for(m)) for i, m in enumerate(medians)]
+def three(stage, engine, body_for, medians, window=None):
+    return [block(stage, engine, i + 1, body_for(m), window) for i, m in enumerate(medians)]
 
 
 def run_tool(tmp_path, *blocks):
@@ -41,7 +42,8 @@ def rows_for(tmp_path, *blocks):
     for line in result.stdout.splitlines():
         cells = [cell.strip() for cell in line.strip("|").split("|")]
         if line.startswith("|") and cells[0] not in ("Stage",) and not set(cells[0]) <= {"-"}:
-            rows[(cells[0], cells[1])] = cells[2:]
+            key = (cells[0], cells[1]) if cells[2] == "-" else (cells[0], cells[1], cells[2])
+            rows[key] = cells[3:]
     return rows
 
 
@@ -133,3 +135,42 @@ def test_refused_dense_flow_engine_keeps_its_reason_and_the_different_algorithm_
 def test_sparse_lk_rows_carry_no_different_algorithm_label(tmp_path):
     rows = rows_for(tmp_path, *three("p3_flow", "PVA", stage_ms, [3.0, 3.0, 3.0]))
     assert "different algorithm" not in rows[("p3_flow", "PVA")][-1]
+
+
+def test_same_stage_and_engine_at_two_windows_gets_two_rows(tmp_path):
+    rows = rows_for(
+        tmp_path,
+        *three("p3_flow", "GPU", stage_ms, [1.0, 1.0, 1.0], window=15),
+        *three("p3_flow", "GPU", stage_ms, [0.8, 0.8, 0.8], window=11),
+    )
+    assert rows[("p3_flow", "GPU", "15")][:3] == ["1.000", "1.000-1.000", "3"]
+    assert rows[("p3_flow", "GPU", "11")][:3] == ["0.800", "0.800-0.800", "3"]
+
+
+def test_repeats_of_different_windows_are_never_pooled(tmp_path):
+    rows = rows_for(
+        tmp_path,
+        block("p3_flow", "CPU", 1, stage_ms(6.0), window=15),
+        block("p3_flow", "CPU", 2, stage_ms(6.0), window=15),
+        block("p3_flow", "CPU", 1, stage_ms(5.0), window=11),
+    )
+    assert rows[("p3_flow", "CPU", "15")][2] == "2"
+    assert rows[("p3_flow", "CPU", "11")][2] == "1"
+
+
+def test_fastest_is_ranked_within_a_window_only(tmp_path):
+    result = run_tool(
+        tmp_path,
+        *three("p3_flow", "GPU", stage_ms, [1.0, 1.0, 1.0], window=15),
+        *three("p3_flow", "CPU", stage_ms, [6.0, 6.0, 6.0], window=15),
+        *three("p3_flow", "CPU", stage_ms, [0.5, 0.5, 0.5], window=11),
+        *three("p3_flow", "PVA", stage_ms, [3.0, 3.0, 3.0], window=11),
+    )
+    assert "fastest alone: p3_flow window 15 -> GPU" in result.stdout
+    assert "fastest alone: p3_flow window 11 -> CPU" in result.stdout
+
+
+def test_stage_without_a_window_shows_a_dash_and_keeps_its_ranking_line(tmp_path):
+    result = run_tool(tmp_path, *three("resize_cvt", "GPU", stage_ms, [0.1, 0.1, 0.1]))
+    assert "| resize_cvt | GPU | - |" in result.stdout
+    assert "fastest alone: resize_cvt -> GPU" in result.stdout

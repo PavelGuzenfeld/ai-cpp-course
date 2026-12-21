@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <stdexcept>
@@ -124,7 +125,7 @@ void fill_grid(VPIArray points, int shift)
     check(vpiArrayUnlock(points), "unlock points");
 }
 
-double optical_flow(uint64_t backend)
+double optical_flow(uint64_t backend, int window)
 {
     constexpr int kPoints = kGridRows * kGridColumns;
     VPIStream stream = nullptr;
@@ -149,6 +150,9 @@ double optical_flow(uint64_t backend)
                                     kPyramidLevels, 0.5f, &payload),
           "payload");
     check(vpiInitOpticalFlowPyrLKParams(backend, &params), "params");
+    if (window != 0) {
+        params.windowDimension = window;
+    }
     fill_texture(previous, 0);
     fill_texture(current, kShiftPixels);
     fill_grid(previous_points, 0);
@@ -210,10 +214,12 @@ double optical_flow_dense(uint64_t backend)
 
 int main(int argc, char** argv)
 {
-    if (argc != 3) {
-        std::fprintf(stderr, "usage: stage_probe resize_cvt|p3_flow|p3_flow_dense cpu|cuda|vic|pva|ofa\n");
+    if (argc != 3 && argc != 4) {
+        std::fprintf(stderr,
+                     "usage: stage_probe resize_cvt|p3_flow|p3_flow_dense cpu|cuda|vic|pva|ofa [lk_window]\n");
         return 2;
     }
+    const int window = argc == 4 ? std::atoi(argv[3]) : 0;
     const std::string stage = argv[1];
     try {
         const uint64_t backend = backend_flag(argv[2]);
@@ -221,7 +227,7 @@ int main(int argc, char** argv)
             throw std::runtime_error("unknown stage " + stage);
         }
         const double ms = stage == "resize_cvt"  ? resize_convert(backend)
-                          : stage == "p3_flow" ? optical_flow(backend)
+                          : stage == "p3_flow" ? optical_flow(backend, window)
                                                : optical_flow_dense(backend);
         std::printf("STAGE_MS median=%.6f\n", ms);
     } catch (const std::exception& error) {
