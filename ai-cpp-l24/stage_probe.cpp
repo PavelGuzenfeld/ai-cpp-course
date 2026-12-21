@@ -11,10 +11,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -32,6 +34,36 @@ constexpr int kShiftPixels = 2;
 constexpr int kWarmup = 30;
 constexpr int kIterations = 300;
 constexpr int32_t kDenseGridSize = 4;
+
+volatile std::sig_atomic_t g_stop_requested = 0;
+bool g_corun = false;
+
+void request_stop(int) { g_stop_requested = 1; }
+
+double process_cpu_ms()
+{
+    timespec now;
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &now);
+    return now.tv_sec * 1e3 + now.tv_nsec / 1e6;
+}
+
+double run_until_stopped(const std::function<void()>& one_frame)
+{
+    for (int i = 0; i < kWarmup; ++i) one_frame();
+    const auto start = std::chrono::steady_clock::now();
+    const double cpu_start = process_cpu_ms();
+    long frames = 0;
+    while (!g_stop_requested) {
+        one_frame();
+        ++frames;
+    }
+    const std::chrono::duration<double, std::milli> wall = std::chrono::steady_clock::now() - start;
+    const double cpu_ms = process_cpu_ms() - cpu_start;
+    if (frames == 0) throw std::runtime_error("stopped before one frame finished");
+    std::printf("CORUN_STATS frames=%ld frame_ms=%.6f cpu_ms_per_frame=%.6f\n", frames,
+                wall.count() / frames, cpu_ms / frames);
+    return wall.count() / frames;
+}
 
 void check(VPIStatus status, const char* what)
 {
@@ -53,8 +85,9 @@ uint64_t backend_flag(const std::string& name)
     throw std::runtime_error("unknown backend " + name);
 }
 
-double median_ms(const std::function<void()>& one_frame)
+double measure_ms(const std::function<void()>& one_frame)
 {
+    if (g_corun) return run_until_stopped(one_frame);
     for (int i = 0; i < kWarmup; ++i) one_frame();
     std::vector<double> samples;
     for (int i = 0; i < kIterations; ++i) {
@@ -83,7 +116,7 @@ double resize_convert(uint64_t backend)
         check(vpiSubmitConvertImageFormat(stream, backend, resized, rgb, nullptr), "convert");
         check(vpiStreamSync(stream), "sync");
     };
-    const double result = median_ms(one_frame);
+    const double result = measure_ms(one_frame);
     vpiImageDestroy(rgb);
     vpiImageDestroy(resized);
     vpiImageDestroy(source);
@@ -194,7 +227,7 @@ double optical_flow(uint64_t backend, int window, const PixelFormat& pixels, P3P
         submit_pyramids();
         check(vpiStreamSync(stream), "sync");
     }
-    const double result = median_ms(one_frame);
+    const double result = measure_ms(one_frame);
     vpiPayloadDestroy(payload);
     vpiArrayDestroy(status);
     vpiArrayDestroy(current_points);
@@ -227,7 +260,7 @@ double optical_flow_dense(uint64_t backend)
         check(vpiSubmitOpticalFlowDense(stream, backend, payload, previous, current, vectors), "dense flow");
         check(vpiStreamSync(stream), "sync");
     };
-    const double result = median_ms(one_frame);
+    const double result = measure_ms(one_frame);
     vpiPayloadDestroy(payload);
     vpiImageDestroy(vectors);
     vpiImageDestroy(current);
@@ -253,7 +286,7 @@ double submit_floor(uint64_t backend)
               "pyramid");
         check(vpiStreamSync(stream), "sync");
     };
-    const double result = median_ms(one_frame);
+    const double result = measure_ms(one_frame);
     vpiPyramidDestroy(pyramid);
     vpiImageDestroy(tiny);
     vpiStreamDestroy(stream);
@@ -264,17 +297,31 @@ double submit_floor(uint64_t backend)
 
 int main(int argc, char** argv)
 {
-    if (argc < 3 || argc > 5) {
+    if (argc < 3 || argc > 6) {
         std::fprintf(stderr,
                      "usage: stage_probe resize_cvt|p3_flow|p3_pyramid|p3_lk|p3_submit_floor|p3_flow_dense "
-                     "cpu|cuda|vic|pva|ofa [lk_window [U8|Y8|Y8_ER|U16]]\n");
+                     "cpu|cuda|vic|pva|ofa [lk_window [U8|Y8|Y8_ER|U16]] [--corun]\n");
         return 2;
     }
-    const int window = argc >= 4 ? std::atoi(argv[3]) : 0;
+    std::vector<std::string> positional;
+    for (int i = 3; i < argc; ++i) {
+        if (std::string(argv[i]) == "--corun") {
+            g_corun = true;
+        } else {
+            positional.push_back(argv[i]);
+        }
+    }
+    if (positional.size() > 2) {
+        std::fprintf(stderr, "stage_probe: at most lk_window and one pixel format\n");
+        return 2;
+    }
+    const int window = positional.empty() ? 0 : std::atoi(positional[0].c_str());
+    const std::string pixel_name = positional.size() == 2 ? positional[1] : "U8";
+    std::signal(SIGTERM, request_stop);
     const std::string stage = argv[1];
     try {
         const uint64_t backend = backend_flag(argv[2]);
-        const PixelFormat pixels = pixel_format(argc == 5 ? argv[4] : "U8");
+        const PixelFormat pixels = pixel_format(pixel_name);
         double ms = 0;
         if (stage == "resize_cvt") ms = resize_convert(backend);
         else if (stage == "p3_flow") ms = optical_flow(backend, window, pixels, P3Part::Full);
