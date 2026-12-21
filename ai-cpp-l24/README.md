@@ -97,10 +97,10 @@ a slower engine that leaves the GPU free can still win when stages share the boa
 
 - YOLOv8s on DLA: not built, since the plan places P1 on the GPU.
 - Any stage running while another runs. No contention, no concurrency.
-- Which ResNet50 layers ran on the DLA. The engine is built with GPU fallback allowed, so any layer the DLA rejects runs on the GPU and the
+- ResNet50 DLA placement beyond one build (below). The engine is built with GPU fallback allowed, so any layer the DLA rejects runs on the GPU and the
   DLA time includes that hand-off. `stage_bench.sh` exports the engine's layer info next to its build log, and
   `python3 dla_placement.py resnet50_dla.layers.json resnet50_dla.build.log` counts the DLA subgraphs and GPU layers in it (a DLA entry is a fused subgraph, not one layer).
-  `full_runs_board.sh` prints that line under the arm tables. No such count is recorded here yet, so "P2 on DLA" means requested, not measured.
+  `full_runs_board.sh` prints that line under the arm tables. Measured on one build, one session, one Orin AGX with JetPack 6.2 and TensorRT 10.3: `DLA 2 fused subgraphs, GPU 1 layers; build log: 9 layers switched to GPU`. The 2 are fused subgraphs, not 2 layers. The 9 fallbacks are the pool1 REDUCE, the shape, cast, constant, gather and shuffle ops and the dense0 weight and bias constants; the 1 GPU layer is the pooling layer between the two subgraphs. So P2 runs on the DLA with that GPU hand-off.
 - Whether PVA or OFA leaves the GPU and CPU free: the probe never ran next to another stage, and the CPU time spent submitting and waiting was not measured.
 - PVA at a 15 pixel window (not offered) and CPU or GPU at an 11 pixel window (not re-timed).
 - OFA on real frames, other grid sizes or quality levels, and the quality of any flow field.
@@ -470,5 +470,5 @@ Its P1 and P3 capacity latencies are unstable across repeats (P1 p99 23.0 to 40.
 C carries the VIC copy in P3 described under [Arm C](#arm-c-deepstream-71), measured earlier at about 7.7% of capacity fps; that does not explain the whole gap to B, and what does is not measured.
 In real-time all of B, C and D hold 90.0 fps with no drops. C's P1 and P2 p50 are unstable, and its P3 p50 is 20.1 ms against 5.1 on B.
 
-Not verified: DeepStream hand-tuning, INT8, power mode and clocks, the NX, accuracy, one board, one clip, other JetPack versions, repeats beyond 3, the clip-loop effect ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)), the DLA placement count on a real build ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
+Not verified: DeepStream hand-tuning, INT8, power mode and clocks, the NX, accuracy, one board, one clip, other JetPack versions, repeats beyond 3, the clip-loop effect ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)), DLA placement on other boards, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
 
