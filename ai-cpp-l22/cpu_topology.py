@@ -52,3 +52,9 @@ def thread_siblings(cpu):
     """Logical cpus sharing a physical core with `cpu`, itself excluded; empty without SMT."""
     listed = _read(SYSFS_DEVICES / f"system/cpu/cpu{cpu}/topology/thread_siblings_list")
     return [c for c in parse_cpulist(listed) if c != cpu] if listed != "unreadable" else []
+
+
+def l2_groups(sysfs_devices=SYSFS_DEVICES):
+    """Logical cpus grouped by shared L2: a P-core's SMT pair or a four-cpu E-core cluster on Alder Lake."""
+    shared = (sysfs_devices / "system/cpu").glob("cpu[0-9]*/cache/index2/shared_cpu_list")
+    return sorted({tuple(parse_cpulist(path.read_text())) for path in shared})
