@@ -250,7 +250,7 @@ With this source the 57 s content seam stays, because the source is shorter than
 loop and not repeated content. To also remove the repeated content, build the long clip
 from a source longer than `DURATION_S` and drop `-stream_loop`.
 
-Clip-loop effect: measured in [Results](#clip-loop) ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)). Arm C in capacity mode reads 83.9 fps on the 75 s clip and 168.7 on the 480 s clip; the 83.9 is an artifact of arm C stopping at end of stream; arms A, B and D do not change and real-time does not change.
+Clip-loop effect: measured in [Results](#clip-loop) ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)). Arm C in capacity mode reads 83.9 fps on the 75 s clip and 168.7 on the 480 s clip; the 83.9 is an artifact of arm C stopping at end of stream, measured before the streamed-seconds label of [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408); arms A, B and D do not change and real-time does not change.
 
 ### Arm interface
 
@@ -380,7 +380,7 @@ nvurisrcbin (nvv4l2decoder, file-loop) -> identity -> nvstreammux (batch 1) -> t
   The grey frame reaches system memory through a VIC copy (`copy-hw=2`). `P3_CONVERT` picks `copy_vic` (the default), `compute_gpu` (`compute-hw=1`, conversion on the GPU)
   or `stock` (no property: nvvideoconvert's own GPU copy, `copy-hw=1`). `stock` can die with an illegal memory access: the GPU copy engine faults on a read of address 0,
   more often after other GPU work ([#385](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/385)). One session on an Orin AGX, JetPack 6.2, 3 repeats per mode:
-  `stock` failed 1 of 3 capacity repeats; `copy_vic` and `compute_gpu` completed 3 of 3 in both modes and cost about 7.7% of capacity fps against stock's 2 completed repeats (90.9 to 83.9 and 84.0); those figures come from 75 s clip capacity runs and carry the end-of-stream artifact described under Loop cost.
+  `stock` failed 1 of 3 capacity repeats; `copy_vic` and `compute_gpu` completed 3 of 3 in both modes and cost about 7.7% of capacity fps against stock's 2 completed repeats (90.9 to 83.9 and 84.0); those figures come from 75 s clip capacity runs and carry the end-of-stream artifact described under Loop cost, measured before the streamed-seconds label of [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408).
   `compute_gpu` had the faster P3 (capacity p50 6.2 ms against 16.5 ms) but the less steady P1 and P3 (capacity P1 p99 41.8 ms against 17.4 ms).
 
 The parser is [arms/c/yolov8_parser.cpp](arms/c/yolov8_parser.cpp), loaded through nvinfer's `custom-lib-path` and `parse-bbox-func-name`.
@@ -670,7 +670,7 @@ Why D's capacity fps is below B's: not measured. D's 3110400 bytes/frame is its 
 
 ### B to C
 
-DeepStream at equal engines. On the 75 s clip C's capacity row, 83.8 fps and 1.28 CPU cores against 180.9 and 6.74 on B, is an artifact: C stops delivering frames at end of stream about 29 s into the window and the fps divides by the full 60 s. On the 480 s clip C streams all 60 s and is 168.7 fps on 2.60 cores, see [Clip loop](#clip-loop). A, B and D did not change with the clip.
+DeepStream at equal engines. On the 75 s clip C's capacity row as measured here, 83.8 fps and 1.28 CPU cores against 180.9 and 6.74 on B, was an artifact: after [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408) such a row is computed over the streamed seconds and labelled, and the Orin NX second full session reads 187.6 fps labelled `stream stalled after 26 s` on the 75 s clip, see [Orin NX 16GB Super results](#orin-nx-16gb-super-results). C stopped delivering frames at end of stream about 29 s into the window and the fps divides by the full 60 s. On the 480 s clip C streams all 60 s and is 168.7 fps on 2.60 cores, see [Clip loop](#clip-loop). A, B and D did not change with the clip.
 Its P1 and P3 capacity latencies are unstable across repeats (P1 p99 23.0 to 40.7 ms), and P2 p50 is 52.9 ms against 20.9 on B.
 C carries the VIC copy in P3 described under [Arm C](#arm-c-deepstream-71), measured earlier at about 7.7% of capacity fps. On the 480 s clip C is 168.7 fps against 180.9 on B; the 75 s clip row is not a measure of C's capacity.
 In real-time all of B, C and D hold 90.0 fps with no drops. C's P1 and P2 p50 are unstable, and its P3 p50 is 20.1 ms against 5.1 on B.
@@ -760,7 +760,55 @@ Whatever the scripts do not support on this board (arm C, DLA or PVA placement, 
 
 One session, 3 repeats; the run is as found on the board, and DLA core 0 existed. The ResNet50 DLA placement line matched the Orin AGX: `DLA 2 fused subgraphs, GPU 1 layers (Reformat and NoOp not counted); build log: 9 layers switched to GPU`.
 
-In capacity the arms run at 110.0 (A), 137.0 (B), 187.2 (C, 480 s clip) and 149.8 (D) fps on 6.04, 5.78, 3.20 and 0.44 CPU cores. The capacity ranking is read from the 480 s clip row for arm C: 187.2 fps against A 110.0, B 137.0 and D 149.8. The 480 s clip repeats the 57 s source, and arms D, A and B were measured on the 75 s clip, so the comparison is not like for like on the clip; no cause is claimed. In real-time B, C and D hold 90.0 fps with 3.55, 1.48 (C, 480 s clip) and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p99 on the 480 s clip, C's real-time cpu and P1, P2 and P3 p50 on the 480 s clip, and on the 75 s clip C's capacity P1 p99 and P3 p50 and p99 and real-time P1 p50. The 80.8 fps arm C capacity row on the 75 s clip carries the same artifact as the Orin AGX 75 s clip row: arm C stops delivering frames at end of stream and the fps divides by the full window, see [Clip loop](#clip-loop).
+In capacity the first session ran at 110.0 (A), 137.0 (B), 187.2 (C, 480 s clip) and 149.8 (D) fps on 6.04, 5.78, 3.20 and 0.44 CPU cores. The second full session, all four arms on the 75 s clip, ran at 110.5 (A), 136.7 (B), 187.6 (C) and 142.7 (D) fps on 6.06, 5.79, 1.40 and 0.43 CPU cores. Arm C on the 75 s clip now agrees with the 480 s clip, 187.6 against 187.2, because the row is computed over the streamed seconds ([#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408)); on the NX the 75 s clip stops after 26 s of streaming. No cause is claimed for the stop. In the first session the capacity ranking is read from the 480 s clip row for arm C: 187.2 fps against A 110.0, B 137.0 and D 149.8. The 480 s clip repeats the 57 s source, and arms D, A and B were measured on the 75 s clip, so that comparison is not like for like on the clip; no cause is claimed. In the second session all four arms are on the same 75 s clip. In real-time B, C and D hold 90.0 fps with 3.55, 1.48 (C, 480 s clip) and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p99 on the 480 s clip, C's real-time cpu and P1, P2 and P3 p50 on the 480 s clip, and on the 75 s clip C's capacity P1 p99 and P3 p50 and p99 and real-time P1 p50. The 80.8 fps arm C capacity row on the 75 s clip in the first session was measured before [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408): arm C stops delivering frames at end of stream and the fps divided by the full window, see [Clip loop](#clip-loop). The second session labels that row `stream stalled after 26 s` and reads 187.6 fps.
+
+### NX second full session, fixed arm C
+
+Same board, JetPack 6.2 and scripts, run after [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408): all four arms on the 75 s clip, 3 repeats of 10 s warm-up and 60 s measured. Arm C capacity rows carry `window_truncated streamed_s=25.924 / 25.859 / 25.800 reason=stall`.
+
+#### Capacity
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | 110.5 (110.1-110.7) | - | - | - | 6.06 (6.05-6.07) | 460584 (460498-462990) | 3 | stable |
+| a | P1 | - | 45.2 (45.0-45.3) | 51.3 (50.4-52.0) | - | - | - | 3 | stable |
+| a | P2 | - | 25.4 (25.2-25.4) | 31.6 (30.9-32.2) | - | - | - | 3 | stable |
+| a | P3 | - | 9.1 (9.1-9.3) | 16.9 (16.7-17.2) | - | - | - | 3 | stable |
+| b | all | 136.7 (136.7-136.8) | - | - | - | 5.79 (5.78-5.80) | 862602 (860702-867005) | 3 | stable |
+| b | P1 | - | 18.7 (18.6-18.8) | 24.1 (23.9-24.2) | - | - | - | 3 | stable |
+| b | P2 | - | 19.3 (19.3-19.4) | 26.2 (24.9-26.4) | - | - | - | 3 | stable |
+| b | P3 | - | 9.0 (9.0-9.0) | 16.2 (16.2-16.3) | - | - | - | 3 | stable |
+| c | all | 187.6 (187.4-187.7) | - | - | - | 1.40 (1.40-1.41) | 4904318 (4903037-4904334) | 3 | stream stalled after 26 s |
+| c | P1 | - | 16.1 (16.0-17.0) | 18.0 (17.4-39.5) | - | - | - | 3 | stream stalled after 26 s |
+| c | P2 | - | 47.5 (47.3-47.6) | 48.7 (48.7-50.4) | - | - | - | 3 | stream stalled after 26 s |
+| c | P3 | - | 35.8 (19.7-36.0) | 39.1 (23.3-39.4) | - | - | - | 3 | stream stalled after 26 s |
+| d | all | 142.7 (141.9-143.6) | - | - | - | 0.43 (0.42-0.43) | 3110400 (3110400-3110400) | 3 | stable |
+| d | P1 | - | 50.0 (49.9-50.0) | 50.6 (50.6-50.7) | - | - | - | 3 | stable |
+| d | P2 | - | 63.7 (63.7-63.8) | 64.5 (64.4-64.7) | - | - | - | 3 | stable |
+| d | P3 | - | 64.1 (64.0-64.2) | 64.9 (64.8-65.0) | - | - | - | 3 | stable |
+
+#### Real-time
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | 79.8 (79.7-79.9) | - | - | - | 4.46 (4.40-4.51) | 965872 (964592-970056) | 3 | stable |
+| a | P1 | - | 43.3 (43.1-43.4) | 47.3 (47.3-47.7) | 611 (605-614) | - | - | 3 | stable |
+| a | P2 | - | 24.7 (24.6-24.9) | 27.6 (27.2-27.9) | 0 (0-1) | - | - | 3 | unstable (drops spread over 10%) |
+| a | P3 | - | 9.5 (9.5-9.5) | 21.2 (20.9-22.8) | 0 (0-0) | - | - | 3 | stable |
+| b | all | 90.0 (90.0-90.0) | - | - | - | 3.56 (3.52-3.72) | 1383967 (1383967-1383967) | 3 | stable |
+| b | P1 | - | 17.9 (17.9-18.0) | 24.2 (23.9-24.4) | 0 (0-0) | - | - | 3 | stable |
+| b | P2 | - | 18.9 (18.9-19.0) | 27.4 (26.7-27.4) | 0 (0-0) | - | - | 3 | stable |
+| b | P3 | - | 9.2 (9.2-9.2) | 17.3 (17.0-18.5) | 0 (0-0) | - | - | 3 | stable |
+| c | all | 90.0 (90.0-90.0) | - | - | - | 1.43 (1.42-1.66) | 4900000 (4898848-4900000) | 3 | unstable (cpu spread over 10%) |
+| c | P1 | - | 14.6 (14.2-18.9) | 23.5 (23.4-23.7) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c | P2 | - | 25.2 (20.7-25.3) | 29.7 (29.7-29.9) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c | P3 | - | 22.4 (22.1-22.5) | 24.8 (24.7-25.0) | 0 (0-0) | - | - | 3 | stable |
+| d | all | 90.0 (90.0-90.0) | - | - | - | 0.24 (0.23-0.33) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
+| d | P1 | - | 10.1 (7.3-10.2) | 10.4 (7.5-10.4) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| d | P2 | - | 15.9 (15.9-20.5) | 16.1 (16.0-20.6) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| d | P3 | - | 1.4 (1.4-7.0) | 1.6 (1.5-7.2) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
+
+Against the first session, no capacity cell of arms A, B and D differs by more than 10% of the median of the two sessions; the largest are D fps, 149.8 against 142.7 (4.9%), and B P2 p99 (3.1%). On arm C the fps differs, 80.8 (75 s clip, first session) against 187.6, because of the [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408) labelling, and 187.2 (480 s clip) against 187.6 agrees to 0.2%. The other arm C cells over 10% are P3 p50 and p99 on the 75 s clip, 19.8 against 35.8 and 22.5 against 39.1 ms, and against the 480 s clip row CPU cores, 3.20 against 1.40, P1 p99, 32.6 against 18.0, and P3 p50, 19.8 against 35.8 ms.
 
 ### NX stage timings
 
@@ -898,4 +946,4 @@ Two sessions, 3 repeats each. The contention numbers are from the 10 s cells. No
 
 On the NX the GPU is the fastest engine for every stage timed on more than one engine: resize + convert 0.171 ms against 3.700 (CPU) and 1.488 (VIC), ResNet50 1.619 ms against 14.040 on the DLA, and P3 at window 11 1.270 ms. For P3 at window 11, PVA takes 4.254 ms, between the GPU at 1.270 and the CPU at 7.184. P3 on Y8 and Y8_ER images is refused with `Pyramid format must have U8 or U16 format`, and U16 runs at 4.963 ms. In contention P3 on PVA or OFA moves P1 and P2 by +0.6%/+0.3% and +0.5%/+0.7%, P3 on the GPU by +8.4% and +6.0%, and P3 on the CPU by +0.1% and +0.3%. The p3_flow GPU rows are labelled unstable, with a spread of 24% of the median at both windows.
 
-Not verified: arm C on the 75 s clip until the end-of-stream fix lands, a second full four-arm session on the fixed arm C, the cause of anything unstable.
+Not verified: the cause of anything unstable.
