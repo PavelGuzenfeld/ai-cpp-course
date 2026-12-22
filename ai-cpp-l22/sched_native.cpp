@@ -36,6 +36,11 @@ namespace
     constexpr int UNPINNED = -1;
     constexpr int NOT_FIFO = 0;
 
+    char const* timed_thread_name(int cpu)
+    {
+        return cpu == UNPINNED ? "l22-unpinned" : "l22-timed";
+    }
+
     int pin(pthread_t thread, int cpu)
     {
         cpu_set_t set;
@@ -217,6 +222,7 @@ namespace
         std::thread sleeper(
             [&]
             {
+                pthread_setname_np(pthread_self(), timed_thread_name(cpu));
                 if (cpu != UNPINNED && (err = pin(pthread_self(), cpu)) != 0)
                 {
                     return;
@@ -472,6 +478,7 @@ namespace
         pair.pong = std::thread(
             [&]
             {
+                pthread_setname_np(pthread_self(), timed_thread_name(waiter_cpu));
                 pair.released.wait(false);
                 for (std::uint32_t round = 0; round < total && !pair.aborted; ++round)
                 {
