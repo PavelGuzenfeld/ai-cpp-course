@@ -215,7 +215,7 @@ of the numbers; the arm's status says how many and why, or the arm is listed as 
 - Second source: [Gau-Bischofsheim - Eine Minute an der L 415.webm](https://commons.wikimedia.org/wiki/File:Gau-Bischofsheim_-_Eine_Minute_an_der_L_415.webm)
   by ManuelB701 on Wikimedia Commons, taken on 3 December 2025: a fixed camera at a rural road junction, cars and trucks only.
   Licence: CC0 1.0, stated on the file page. 1080p at 30 fps AV1, 61.4 s.
-- The clip is the two sources one after the other, 118 s, so the 70 s warm-up plus window fits
+- The clip is the two sources one after the other, 118 s, so in real-time mode the 70 s warm-up plus window fits
   without a loop and without repeating content. The old clip looped one 57 s source to 75 s and so repeated its first 18 s.
 - The one scene cut, the seam, is at 56.6 s. There are pedestrians in the first 57 s only; the second half is vehicles only.
 - The driver checks each download against a pinned sha256 (`CLIP_A_SHA256`, `CLIP_B_SHA256`) and stops on a mismatch. It then transcodes in a docker container
@@ -231,11 +231,11 @@ of the numbers; the arm's status says how many and why, or the arm is listed as 
 What repeats in a run, from the code:
 
 - The clip no longer repeats content inside the file. The transcode concatenates two distinct sources, 56.6 s and 61.4 s, into 118 s
-  with no `-stream_loop`, so nothing plays twice inside the 70 s warm-up plus window; the one cut is at 56.6 s. The runs of 75 s and 480 s below
+  with no `-stream_loop`, so in real-time mode nothing plays twice inside the 70 s warm-up plus window; the one cut is at 56.6 s. The runs of 75 s and 480 s below
   were measured on the old clip, which read one 57 s source twice (`-stream_loop 1`) and cut at 75 s, repeating its first 18 s from second 57.
-- The file ends after 118 s, which is 3540 frames at 30 fps. Arms A and B rewind it, arm C loops with `file-loop=true`, arm D with
+- The file ends after 118 s, which is 3538 frames at 30 fps. Arms A and B rewind it, arm C loops with `file-loop=true`, arm D with
   a flushing seek. In real-time mode the source is paced at 30 fps, so the file end falls just after the window. In capacity mode an arm
-  that runs faster than 30 fps reads the 3540 frames in less than 118 s and, above about 51 fps, reaches the end of the file inside the window. On the old 75 s clip arm C stopped delivering frames there, see [Clip loop](#clip-loop).
+  that runs faster than 30 fps reads the 3538 frames in less than 118 s and, above about 51 fps, reaches the end of the file inside the window. Arm C still does on both boards, see [Orin AGX full session](#orin-agx-full-session-118-s-clip) and [NX full session](#nx-full-session-118-s-clip). On the old 75 s clip arm C stopped delivering frames there, see [Clip loop](#clip-loop).
 
 `clip_loop_compare.sh` runs the protocol on the normal clip and on a longer clip, one arm at a time, and prints the medians side by side
 with the difference (long minus normal). Arms C and D go through their board scripts, which run both modes; the table uses the chosen one.
@@ -735,8 +735,59 @@ Capacity, `probe`, all row:
 On the Orin AGX the 75 s clip also stops delivering frames after about 30 s. The row is now labelled `stream stalled after 30 s`, and its 169.0 fps agrees with the 168.7 measured on the 480 s clip. Real-time stays 90.0 fps.
 The `probe` method logged `loop_seeks count=1`, `loop restart_ms=17.036` and `loop_resume seek_t_s=29.775 frames_after_1s=3 frames_after_5s=3`: the restart delivers three frames and delivery stops again. The cause of the stall is not measured.
 
-Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why arm C stops delivering frames on the 75 s clip, why the `probe` restart delivers only 3 frames, a second Orin AGX session, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
+Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why arm C stops delivering frames on the 75 s clip, why the `probe` restart delivers only 3 frames, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
 
+
+### Orin AGX full session, 118 s clip
+
+[#415](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/415): all four arms on the two-source clip from [Clip](#clip), same Orin AGX, JetPack 6.2, 3 repeats of 10 s warm-up and 60 s measured, one session.
+Arm C capacity rows carry `window_truncated streamed_s=52.699 / 52.760 / 52.704 reason=stall`.
+
+#### AGX capacity, 118 s clip
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | 156.1 (155.5-156.6) | - | - | - | 7.12 (7.12-7.13) | 412470 (408077-415228) | 3 | stable |
+| a | P1 | - | 33.1 (32.5-33.2) | 36.7 (36.4-37.3) | - | - | - | 3 | stable |
+| a | P2 | - | 20.0 (19.9-20.2) | 23.0 (22.9-23.1) | - | - | - | 3 | stable |
+| a | P3 | - | 5.1 (5.1-5.2) | 11.2 (10.6-11.8) | - | - | - | 3 | unstable (p99 spread over 10%) |
+| b | all | 182.0 (181.9-182.1) | - | - | - | 6.64 (6.64-6.67) | 758274 (750192-759322) | 3 | stable |
+| b | P1 | - | 13.4 (13.4-13.5) | 15.0 (14.7-15.5) | - | - | - | 3 | stable |
+| b | P2 | - | 20.9 (20.8-20.9) | 25.6 (25.6-25.8) | - | - | - | 3 | stable |
+| b | P3 | - | 5.0 (5.0-5.0) | 10.2 (10.1-10.6) | - | - | - | 3 | stable |
+| c | all | 168.8 (168.7-168.9) | - | - | - | 2.27 (2.27-2.27) | 4901655 (4901655-4901656) | 3 | stream stalled after 53 s |
+| c | P1 | - | 13.4 (12.8-13.7) | 23.0 (17.4-40.8) | - | - | - | 3 | stream stalled after 53 s |
+| c | P2 | - | 53.0 (53.0-53.0) | 53.6 (53.6-53.8) | - | - | - | 3 | stream stalled after 53 s |
+| c | P3 | - | 16.8 (16.6-16.8) | 19.5 (19.1-19.6) | - | - | - | 3 | stream stalled after 53 s |
+| d | all | 140.1 (140.1-140.1) | - | - | - | 0.35 (0.34-0.36) | 3110400 (3110400-3110400) | 3 | stable |
+| d | P1 | - | 48.0 (48.0-48.1) | 48.6 (48.5-48.7) | - | - | - | 3 | stable |
+| d | P2 | - | 64.5 (64.4-64.5) | 65.3 (65.3-65.6) | - | - | - | 3 | stable |
+| d | P3 | - | 64.8 (64.7-64.8) | 65.4 (65.4-65.5) | - | - | - | 3 | stable |
+
+#### AGX real-time, 118 s clip
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | 88.0 (88.0-88.2) | - | - | - | 3.96 (3.96-4.00) | 1305315 (1303948-1313510) | 3 | stable |
+| a | P1 | - | 30.2 (29.9-30.3) | 32.2 (32.0-32.7) | 115 (103-117) | - | - | 3 | unstable (drops spread over 10%) |
+| a | P2 | - | 19.4 (19.4-19.4) | 21.2 (21.2-21.3) | 0 (0-0) | - | - | 3 | stable |
+| a | P3 | - | 5.4 (5.4-5.4) | 12.6 (12.5-13.3) | 0 (0-0) | - | - | 3 | stable |
+| b | all | 90.0 (90.0-90.0) | - | - | - | 3.11 (2.89-3.12) | 1383855 (1383855-1383855) | 3 | stable |
+| b | P1 | - | 12.5 (12.5-12.6) | 13.3 (13.3-13.3) | 0 (0-0) | - | - | 3 | stable |
+| b | P2 | - | 20.3 (20.3-20.4) | 21.7 (21.6-21.8) | 0 (0-0) | - | - | 3 | stable |
+| b | P3 | - | 5.2 (5.1-5.2) | 11.5 (10.7-11.8) | 0 (0-0) | - | - | 3 | stable |
+| c | all | 90.0 (90.0-90.0) | - | - | - | 1.39 (1.34-1.49) | 4900000 (4900000-4900000) | 3 | unstable (cpu spread over 10%) |
+| c | P1 | - | 15.2 (15.1-15.3) | 20.4 (20.0-20.5) | 0 (0-0) | - | - | 3 | stable |
+| c | P2 | - | 27.1 (22.3-27.2) | 32.0 (31.8-32.0) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c | P3 | - | 20.0 (17.7-20.3) | 22.0 (21.8-22.3) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| d | all | 90.0 (90.0-90.0) | - | - | - | 0.16 (0.15-0.23) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
+| d | P1 | - | 6.4 (6.3-6.4) | 6.5 (6.5-6.6) | 0 (0-0) | - | - | 3 | stable |
+| d | P2 | - | 18.0 (18.0-18.0) | 18.0 (18.0-18.1) | 0 (0-0) | - | - | 3 | stable |
+| d | P3 | - | 1.1 (1.1-1.1) | 1.2 (1.2-1.3) | 0 (0-0) | - | - | 3 | stable |
+
+Arm C reads about 56 frames per second per pipeline, so warm-up and window need about 3,940 frames and the clip has 3538: it still reaches the end of the file, now after 53 s instead of 30 s.
+Its 168.8 fps agrees with the 168.7 on the 480 s clip. Its CPU cores are averaged over the full 60 s window, not the streamed seconds, so 2.27 is low against the 2.60 there.
+Arm B averages 60.7 fps per pipeline, so it rewinds and replays the start of the clip inside the window. Arm A averages 52.0, right at the limit; per-pipeline rewinds were not logged.
 
 ## Orin NX 16GB Super results
 
@@ -845,6 +896,57 @@ Same board, JetPack 6.2 and scripts, run after [#408](https://github.com/PavelGu
 | d | P3 | - | 1.4 (1.4-7.0) | 1.6 (1.5-7.2) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
 
 Against the first session, no capacity cell of arms A, B and D differs by more than 10% of the median of the two sessions; the largest are D fps, 149.8 against 142.7 (4.9%), and B P2 p99 (3.1%). On arm C the fps differs, 80.8 (75 s clip, first session) against 187.6, because of the [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408) labelling, and 187.2 (480 s clip) against 187.6 agrees to 0.2%. The other arm C cells over 10% are P3 p50 and p99 on the 75 s clip, 19.8 against 35.8 and 22.5 against 39.1 ms, and against the 480 s clip row CPU cores, 3.20 against 1.40, P1 p99, 32.6 against 18.0, and P3 p50, 19.8 against 35.8 ms.
+
+### NX full session, 118 s clip
+
+[#415](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/415): same board, JetPack 6.2 and scripts, all four arms on the two-source clip from [Clip](#clip), 3 repeats of 10 s warm-up and 60 s measured, one session.
+Arm C capacity rows carry `window_truncated streamed_s=46.474 / 46.447 / 46.464 reason=stall`.
+
+#### NX capacity, 118 s clip
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | 111.0 (110.6-111.1) | - | - | - | 6.02 (5.99-6.04) | 456628 (456416-460248) | 3 | stable |
+| a | P1 | - | 45.2 (45.2-45.2) | 51.6 (51.3-52.5) | - | - | - | 3 | stable |
+| a | P2 | - | 25.3 (25.2-25.4) | 30.8 (30.6-31.5) | - | - | - | 3 | stable |
+| a | P3 | - | 9.1 (9.0-9.1) | 16.3 (16.3-17.2) | - | - | - | 3 | stable |
+| b | all | 136.3 (136.2-137.1) | - | - | - | 5.69 (5.68-5.72) | 855848 (855051-860526) | 3 | stable |
+| b | P1 | - | 18.8 (18.7-18.8) | 24.2 (23.9-24.3) | - | - | - | 3 | stable |
+| b | P2 | - | 19.3 (19.3-19.3) | 24.8 (24.8-25.3) | - | - | - | 3 | stable |
+| b | P3 | - | 9.0 (8.9-9.0) | 15.9 (15.6-16.1) | - | - | - | 3 | stable |
+| c | all | 187.6 (187.4-187.7) | - | - | - | 2.55 (2.52-2.56) | 4901691 (4900717-4903635) | 3 | stream stalled after 46 s |
+| c | P1 | - | 16.9 (14.2-17.0) | 39.4 (17.8-39.6) | - | - | - | 3 | stream stalled after 46 s |
+| c | P2 | - | 47.5 (47.3-47.5) | 50.4 (48.7-50.5) | - | - | - | 3 | stream stalled after 46 s |
+| c | P3 | - | 19.8 (19.8-35.8) | 22.5 (22.3-38.7) | - | - | - | 3 | stream stalled after 46 s |
+| d | all | 142.3 (141.1-145.9) | - | - | - | 0.42 (0.42-0.43) | 3110400 (3110400-3110400) | 3 | stable |
+| d | P1 | - | 50.2 (50.2-50.2) | 50.9 (50.8-50.9) | - | - | - | 3 | stable |
+| d | P2 | - | 63.9 (63.9-63.9) | 64.7 (64.6-65.0) | - | - | - | 3 | stable |
+| d | P3 | - | 64.3 (64.3-64.4) | 65.1 (65.1-65.1) | - | - | - | 3 | stable |
+
+#### NX real-time, 118 s clip
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| a | all | 79.8 (79.7-79.9) | - | - | - | 4.47 (4.45-4.55) | 969298 (964518-969299) | 3 | stable |
+| a | P1 | - | 43.2 (43.1-43.3) | 47.4 (47.1-48.2) | 607 (607-614) | - | - | 3 | stable |
+| a | P2 | - | 24.6 (24.5-24.7) | 27.5 (27.1-27.5) | 0 (0-0) | - | - | 3 | stable |
+| a | P3 | - | 9.5 (9.4-9.5) | 21.2 (20.7-22.1) | 0 (0-1) | - | - | 3 | unstable (drops spread over 10%) |
+| b | all | 89.7 (89.6-89.8) | - | - | - | 3.60 (3.51-3.63) | 1382395 (1376505-1382996) | 3 | stable |
+| b | P1 | - | 18.0 (18.0-18.0) | 24.3 (24.1-24.7) | 0 (0-9) | - | - | 3 | unstable (drops spread over 10%) |
+| b | P2 | - | 18.9 (18.9-19.0) | 27.4 (27.2-27.6) | 14 (10-17) | - | - | 3 | unstable (drops spread over 10%) |
+| b | P3 | - | 9.1 (9.0-9.1) | 17.7 (17.6-17.8) | 0 (0-0) | - | - | 3 | stable |
+| c | all | 90.0 (90.0-90.0) | - | - | - | 1.48 (1.46-1.63) | 4899584 (4898848-4901152) | 3 | unstable (cpu spread over 10%) |
+| c | P1 | - | 18.8 (14.2-18.9) | 23.5 (23.2-23.7) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c | P2 | - | 25.2 (25.2-25.2) | 29.7 (29.7-29.7) | 0 (0-0) | - | - | 3 | stable |
+| c | P3 | - | 22.4 (22.1-22.5) | 24.9 (24.8-25.0) | 0 (0-0) | - | - | 3 | stable |
+| d | all | 90.0 (90.0-90.0) | - | - | - | 0.26 (0.24-0.27) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
+| d | P1 | - | 7.4 (7.4-7.4) | 7.6 (7.5-7.6) | 0 (0-0) | - | - | 3 | stable |
+| d | P2 | - | 20.6 (20.6-20.6) | 20.6 (20.6-20.7) | 0 (0-0) | - | - | 3 | stable |
+| d | P3 | - | 7.1 (7.0-7.1) | 7.2 (7.2-7.2) | 0 (0-0) | - | - | 3 | stable |
+
+Arm C stops at the end of the file after 46 s instead of 26 s, and its 187.6 fps agrees with the 187.2 on the 480 s clip. Its CPU cores are averaged over the full 60 s window, so 2.55 is low against the 3.20 there.
+Arms A, B and D average under 51 fps per pipeline in capacity.
+In real-time B drops 14 P2 frames (10-17) and reads 89.7 fps, where both earlier sessions had 0 drops and 90.0. D's real-time p50 is 7.4, 20.6 and 7.1 ms against 10.1, 15.9 and 1.4 in the second session, whose ranges already reached 7.3, 20.5 and 7.0. No cause is claimed for either.
 
 ### NX stage timings
 
