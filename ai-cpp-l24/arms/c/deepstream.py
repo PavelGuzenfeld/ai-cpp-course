@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+import threading
 from pathlib import Path
 
 import pipelines as stock
@@ -37,11 +38,15 @@ class Session:
         self.parser.yolov8_parser_bytes_read.restype = ctypes.c_uint64
         self.pipeline = Gst.parse_launch(description)
         self.bus = self.pipeline.get_bus()
+        self.seek_error = self.restart_thread = None
         self.probe("front", "sink", lambda pts: recorder.ready(pts))
         for name in ("P1", "P2"):
             self.probe(f"sink_{name}", "sink", lambda pts, name=name: recorder.done(name, pts))
         for name in recorder.latencies_ms:
             self.pipeline.get_by_name(f"queue_{name}").connect("overrun", lambda queue, name=name: recorder.overrun(name))
+        if loop_method == "probe":
+            source_sink = self.pipeline.get_by_name("source").get_static_pad("sink")
+            source_sink.add_probe(Gst.PadProbeType.EVENT_DOWNSTREAM, self.on_source_event)
         self.pipeline.get_by_name("sink_P3").connect("new-sample", self.on_p3_sample)
         if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             raise RuntimeError("pipeline refused to start")
@@ -78,15 +83,48 @@ class Session:
 
     def poll(self, timeout_s):
         Gst = self.Gst
-        message = self.bus.timed_pop_filtered(int(timeout_s * Gst.SECOND), Gst.MessageType.ERROR | Gst.MessageType.EOS)
+        types = Gst.MessageType
+        message = self.bus.timed_pop_filtered(int(timeout_s * Gst.SECOND), types.ERROR | types.EOS | types.WARNING | types.STATE_CHANGED)
+        if self.seek_error:
+            return self.seek_error
+        if self.recorder.first_stall_seen():
+            _, state, _ = self.pipeline.get_state(0)
+            self.recorder.stall_state = Gst.Element.state_get_name(state)
         if message is None:
             return None
-        if message.type == Gst.MessageType.EOS:
+        source = message.src.get_name()
+        if message.type == types.EOS:
+            self.recorder.bus_event("EOS", source, "")
+            self.recorder.end_of_stream()
             if self.loop_method == "seek":
                 return self.restart()
+            if self.recorder.mode == "capacity" and self.recorder.recording:
+                return None
             return "end of stream: the clip did not loop"
+        if message.type == types.STATE_CHANGED:
+            old, new, _ = message.parse_state_changed()
+            if new != Gst.State.PLAYING:
+                self.recorder.bus_event("STATE_CHANGED", source, f"{Gst.Element.state_get_name(old)}->{Gst.Element.state_get_name(new)}")
+            return None
+        if message.type == types.WARNING:
+            warning, _ = message.parse_warning()
+            self.recorder.bus_event("WARNING", source, warning.message)
+            return None
         error, debug = message.parse_error()
-        return f"{message.src.get_name()}: {error.message} ({debug})"
+        self.recorder.bus_event("ERROR", source, error.message)
+        return f"{source}: {error.message} ({debug})"
+
+    def on_source_event(self, pad, info):
+        Gst = self.Gst
+        if info.get_event().type != Gst.EventType.EOS:
+            return Gst.PadProbeReturn.OK
+        self.recorder.end_of_stream()
+        self.restart_thread = threading.Thread(target=self.restart_off_the_streaming_thread, daemon=True)
+        self.restart_thread.start()
+        return Gst.PadProbeReturn.DROP
+
+    def restart_off_the_streaming_thread(self):
+        self.seek_error = self.restart()
 
     def restart(self):
         Gst = self.Gst
