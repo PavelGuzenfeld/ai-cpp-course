@@ -88,14 +88,16 @@ arm_d::Arm make_arm(std::shared_ptr<Fixture> const& fixture, arm_d::CopyCounter&
             }
         };
     }
+    auto const placement = arm_d::placement_from_environment();
+    auto p2_stages = std::vector{p2_infer, checked(fixture, Engine::cpu, "P2 post")};
+    if (scenario != "stalled_dla") {
+        p2_stages = arm_d::p2_stages(placement, checked(fixture, Engine::gpu, "P2 resize"), p2_infer, checked(fixture, Engine::cpu, "P2 post"));
+    }
     std::vector<arm_d::Pipeline> pipelines{
         {"P1", {checked(fixture, scenario == "same_engine" ? Engine::cpu : Engine::gpu, "P1 infer"), p1_post}},
-        {"P2", {p2_infer, checked(fixture, Engine::cpu, "P2 post")}},
+        {"P2", std::move(p2_stages)},
         {"P3", {p3_flow}},
     };
-    if (scenario != "stalled_dla") {
-        pipelines[1].stages.insert(pipelines[1].stages.begin(), checked(fixture, Engine::gpu, "P2 resize"));
-    }
     return {
         std::move(pipelines),
         [fixture](std::size_t slots) {
@@ -116,6 +118,7 @@ arm_d::Arm make_arm(std::shared_ptr<Fixture> const& fixture, arm_d::CopyCounter&
             std::memset(slot.data() + sizeof id, static_cast<int>(id & 0xff), slot.size() - sizeof id);
             return slot.size();
         },
+        placement,
     };
 }
 

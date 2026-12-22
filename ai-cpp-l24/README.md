@@ -488,6 +488,13 @@ once; it did not stop the run. Capacity latencies include the time a slot waits 
 Test it with `pytest ai-cpp-l24/test_arm_d.py`. It needs `g++` with C++20 for the fixture and probes, and runs no CUDA.
 The fixture checks every frame a stage reads against the one its slot was published with, so a slot reused while referenced fails the run.
 
+### Arm D placement comparison
+
+`D_PLACEMENT_P2=dla` (default) or `gpu` puts P2's ResNet50 on the DLA or on the GPU, which fuses P2's resize and classify into one GPU stage.
+With `gpu`, `arm_d_board.sh` runs `RESNET_GPU_ENGINE` (the `resnet50_gpu` engine `stage_bench.sh` builds) as the ResNet50 engine, and `full_runs_board.sh` sets it.
+Any other value exits 2. Every run logs `placement P1=<engine> P2=<engine> P3=<engine>`, and `arm_table.py` labels a non-default placement in the Arm column.
+P3 stays on the GPU: arm D has no PVA path for it yet. Numbers pending.
+
 ## Results
 
 Full protocol from [#338](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/338) on one Orin AGX, JetPack 6.2, MAXN as found: every arm in both modes,

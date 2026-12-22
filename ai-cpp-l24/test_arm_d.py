@@ -91,6 +91,44 @@ int main()
 }
 """
 
+PLACEMENT_PROBE = r"""
+#include "arm_d.hpp"
+#include <cstdio>
+
+namespace {
+
+char const* name(arm_d::Engine engine)
+{
+    return engine == arm_d::Engine::gpu ? "gpu" : engine == arm_d::Engine::dla ? "dla" : "cpu";
+}
+
+}
+
+int main()
+{
+    using arm_d::Engine;
+    std::string trace;
+    auto const stage = [&trace](Engine engine, char tag) {
+        return arm_d::Stage{engine, [&trace, tag](arm_d::SlotIndex, std::span<const std::byte>) { trace += tag; }};
+    };
+    for (auto const p2 : {Engine::dla, Engine::gpu}) {
+        trace.clear();
+        auto const stages = arm_d::p2_stages(arm_d::Placement{p2}, stage(Engine::gpu, 'r'), stage(Engine::dla, 'c'), stage(Engine::cpu, 's'));
+        for (auto const& each : stages) {
+            std::printf("%s ", name(each.engine));
+            each.run(0, {});
+        }
+        std::printf("ran %s\n", trace.c_str());
+    }
+    try {
+        arm_d::placement_from_environment();
+        std::printf("environment accepted\n");
+    } catch (arm_d::PlacementError const& error) {
+        std::printf("environment refused: %s\n", error.what());
+    }
+}
+"""
+
 POST_PROBE = r"""
 #include "postprocess.hpp"
 #include <cstdio>
@@ -146,14 +184,19 @@ def lane_probe(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
+def placement_probe(tmp_path_factory):
+    return build(tmp_path_factory, "placement_probe", PLACEMENT_PROBE)
+
+
+@pytest.fixture(scope="module")
 def post_probe(tmp_path_factory):
     return build(tmp_path_factory, "post_probe", POST_PROBE)
 
 
-def run_fixture(binary, tmp_path, mode, scenario="instant", warmup_s="0.3", measure_s="0.3"):
+def run_fixture(binary, tmp_path, mode, scenario="instant", warmup_s="0.3", measure_s="0.3", **extra_env):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
-    env = os.environ | {"ARM_D_FIXTURE": scenario}
+    env = {key: value for key, value in os.environ.items() if key != "D_PLACEMENT_P2"} | {"ARM_D_FIXTURE": scenario} | extra_env
     result = subprocess.run(
         [str(binary), mode, "clip.mp4", warmup_s, measure_s, str(out_dir)], capture_output=True, text=True, env=env, timeout=HANG_GUARD_S
     )
@@ -360,3 +403,49 @@ def test_board_script_passes_the_load_check_just_below_one(tmp_path):
 
 def test_board_script_is_executable():
     assert BOARD_SCRIPT.stat().st_mode & stat.S_IXUSR
+
+
+DEFAULT_PLACEMENT_LINE = "placement P1=gpu P2=dla P3=gpu"
+
+
+def test_default_placement_is_logged(fixture_arm, tmp_path):
+    result, _ = run_fixture(fixture_arm, tmp_path, "capacity")
+    assert result.returncode == 0, result.stderr
+    assert single(result.stdout, r"^(placement .*)$") == DEFAULT_PLACEMENT_LINE
+
+
+def test_p2_on_the_gpu_is_logged_and_still_finishes_frames(fixture_arm, tmp_path):
+    result, _ = run_fixture(fixture_arm, tmp_path, "capacity", D_PLACEMENT_P2="gpu")
+    assert result.returncode == 0, result.stderr
+    assert single(result.stdout, r"^(placement .*)$") == "placement P1=gpu P2=gpu P3=gpu"
+    assert lines_of(result.stdout, "frame pipeline=P2 latency_ms=")
+
+
+@pytest.mark.parametrize("value", ["npu", "GPU", "dla,gpu"])
+def test_an_unknown_p2_placement_exits_2_naming_the_variable_and_value_before_any_window(fixture_arm, tmp_path, value):
+    result, out_dir = run_fixture(fixture_arm, tmp_path, "capacity", D_PLACEMENT_P2=value)
+    assert result.returncode == 2
+    assert f"D_PLACEMENT_P2 must be dla or gpu, got {value}" in result.stderr
+    assert not (out_dir / "window_start").exists()
+
+
+def test_default_p2_chain_is_resize_dla_classify_cpu_scores_and_the_gpu_chain_fuses_resize_and_classify(placement_probe):
+    result = subprocess.run([str(placement_probe)], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
+    assert result.stdout.splitlines() == ["gpu dla cpu ran rcs", "gpu cpu ran rcs", "environment accepted"]
+
+
+def test_the_environment_reader_refuses_an_unknown_value(placement_probe):
+    result = subprocess.run([str(placement_probe)], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "D_PLACEMENT_P2": "pva"})
+    assert result.stdout.splitlines()[-1] == "environment refused: D_PLACEMENT_P2 must be dla or gpu, got pva"
+
+
+def test_board_script_refuses_an_unknown_placement_with_exit_2(tmp_path):
+    result = board(tmp_path, "0.50", D_PLACEMENT_P2="npu")
+    assert result.returncode == 2
+    assert "D_PLACEMENT_P2 must be dla or gpu, got npu" in result.stderr
+
+
+def test_board_script_names_the_missing_gpu_engine_for_p2_on_the_gpu(tmp_path):
+    result = board(tmp_path, "0.50", D_PLACEMENT_P2="gpu")
+    assert result.returncode == 2
+    assert "RESNET_GPU_ENGINE" in result.stderr

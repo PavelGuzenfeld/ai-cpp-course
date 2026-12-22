@@ -3,7 +3,6 @@ set -eu
 
 : "${CLIP:?CLIP must name the 1080p30 H.264 clip, transcoded off-board as the README says}"
 : "${YOLO_ENGINE:?YOLO_ENGINE must name the YOLOv8s FP16 GPU engine stage_bench.sh builds}"
-: "${RESNET_ENGINE:?RESNET_ENGINE must name the ResNet50 FP16 DLA engine stage_bench.sh builds}"
 HERE=$(cd "$(dirname "$0")" && pwd)
 LOADAVG=${LOADAVG:-/proc/loadavg}
 NVCC=${NVCC:-/usr/local/cuda/bin/nvcc}
@@ -16,6 +15,15 @@ NVBUFSURFACE_INCLUDE=${NVBUFSURFACE_INCLUDE:-/usr/src/jetson_multimedia_api/incl
 EGL_INCLUDE=${EGL_INCLUDE:-$NVBUFSURFACE_INCLUDE}
 L4T_LIB=${L4T_LIB:-/usr/lib/aarch64-linux-gnu/nvidia}
 CUDA_ARCH=${CUDA_ARCH:-sm_87}
+
+case ${D_PLACEMENT_P2:-dla} in
+    dla) : "${RESNET_ENGINE:?RESNET_ENGINE must name the ResNet50 FP16 DLA engine stage_bench.sh builds}" ;;
+    gpu)
+        [ -n "${RESNET_GPU_ENGINE:-}" ] || { echo "D_PLACEMENT_P2=gpu needs RESNET_GPU_ENGINE, the ResNet50 FP16 GPU engine stage_bench.sh builds" >&2; exit 2; }
+        export RESNET_ENGINE=$RESNET_GPU_ENGINE
+        ;;
+    *) echo "D_PLACEMENT_P2 must be dla or gpu, got $D_PLACEMENT_P2" >&2; exit 2 ;;
+esac
 
 load=$(cut -d' ' -f1 "$LOADAVG")
 if ! awk -v l="$load" 'BEGIN { exit !(l < 1.0) }'; then
