@@ -34,7 +34,7 @@ cleanup() {
 mkdir "$instance"
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-for event in sched_wakeup sched_switch sched_migrate_task; do
+for event in sched_wakeup sched_wakeup_new sched_switch sched_migrate_task; do
     echo 1 > "$instance/events/sched/$event/enable"
 done
 cat "$instance/trace_pipe" > "$output" &
