@@ -3,7 +3,7 @@
 ## Video 0.1: Welcome and Course Overview (~8 min)
 
 ### Slides
-- Slide 1: Course title -- "Production C++ for CV/AI Python Developers." Who is teaching, what the course covers at a high level.
+- Slide 1: Course title -- "Performance-aware Edge AI for AI/CV Developers." Who is teaching, what the course covers at a high level.
 - Slide 2: The problem statement -- You write Python daily (numpy, OpenCV, PyTorch). Your code works. But it is too slow for production. You need 30+ FPS on real hardware.
 - Slide 3: What this course is NOT -- This is not a "learn C++ from scratch" course. It is a surgical approach: identify Python hot paths, replace them with C++, keep everything else in Python.
 - Slide 4: The running example -- my_pipeline, a Python codebase. It works but leaves 5-10x performance on the table.

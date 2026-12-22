@@ -1,15 +1,19 @@
 # edge-ai-performance-aware-course
 
-**Production C++ for CV/AI Python Developers**
+**Performance-aware Edge AI for AI/CV Developers**
 
 [![Version](https://img.shields.io/badge/version-0.4.0-blue.svg)](VERSION)
 
-A hands-on course for computer vision and algorithm experts who use Python daily
-but need to produce production-level performance. Instead of rewriting everything
-in C++, learn to surgically replace hot paths and integrate compiled code into
-your existing Python workflow.
+A hands-on course for AI and computer vision developers whose pipelines have to
+run in real time on edge hardware. Work out how fast the hardware could go,
+measure where the time really goes, then fix what matters: move Python hot paths
+to C++ or CUDA, and choose which Jetson engine runs each stage.
+
+You start from Python, with no C++ experience needed. The Jetson placement
+results were measured on an Orin AGX and an Orin NX, and the scripts are included.
 
 Real-world examples of Python code with measurable performance bottlenecks.
+Batteries included.
 
 ## Lesson Overview
 
