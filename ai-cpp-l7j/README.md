@@ -10,7 +10,7 @@ On Jetson, that rule does not apply. There is no PCIe bus. CPU and GPU share the
 |-------------|--------|
 | Minimize PCIe transfers | No PCIe -- transfers are free |
 | Explicit `cudaMalloc` + pinned memory beats unified | Unified memory matches or beats explicit |
-| Memory bandwidth is abundant (~298-314 GB/s device copy on an RTX 3060 Laptop, measured) | Memory bandwidth is scarce (205 GB/s on Orin, shared) |
+| Memory bandwidth is abundant (~298-314 GB/s device copy on an RTX 3060 Laptop, measured) | Memory bandwidth is scarce (102 GB/s on Orin NX, 205 GB/s on Orin AGX, shared) |
 | Power budget is large (typical desktop-class GPU, not measured here) | Power is constrained (15-50W on Orin AGX 64GB) |
 | Optimize for throughput | Optimize for throughput per watt |
 
@@ -497,7 +497,7 @@ every stage is *which engine should this run on, and how do I find out*.
 | VIC | format convert, scale, crop, flip | pitch-linear or block-linear | 1 |
 | OFA | dense optical flow | **block-linear only** | 1 |
 | NVENC / NVDEC | H.264/H.265 encode and decode | NVMM | 1 each |
-| NVJPG | JPEG encode and decode | NVMM | 1 |
+| NVJPG | JPEG encode and decode | NVMM | 2 on Orin NX |
 | PVA | a closed catalog of fixed-function image ops | pitch-linear | 1 |
 
 Two things fall out of that table immediately. Most of these are *one* unit, so
@@ -643,7 +643,7 @@ on the device. The cheapest version of that check is to look at whether the
 element negotiates `memory:NVMM` caps at all:
 
 ```bash
-gst-inspect-1.0 nvv4l2h264enc | grep -A4 'SRC template'
+gst-inspect-1.0 nvv4l2h264enc | grep -A4 'SINK template'
 GST_DEBUG=GST_CAPS:4 gst-launch-1.0 ... 2>&1 | grep NVMM
 ```
 
@@ -675,10 +675,10 @@ Reduced precision has outsized impact on Jetson because memory bandwidth is the 
 | Precision | Bytes/element | BW usage (relative) | Tensor core support |
 |-----------|---------------|---------------------|---------------------|
 | FP32 | 4 | 1.0x | No |
-| FP16 | 2 | 0.5x | Yes (2x throughput) |
-| INT8 | 1 | 0.25x | Yes (4x throughput) |
+| FP16 | 2 | 0.5x | Yes |
+| INT8 | 1 | 0.25x | Yes |
 
-On desktop the difference between FP32 and INT8 is nice to have. On Jetson Orin with 205 GB/s shared between CPU and GPU, it can mean the difference between hitting and missing your frame budget.
+On desktop the difference between FP32 and INT8 is nice to have. On Jetson Orin, with 102 GB/s (NX) or 205 GB/s (AGX) shared between CPU and GPU, it can mean the difference between hitting and missing your frame budget.
 
 TensorRT handles precision reduction during engine build:
 
