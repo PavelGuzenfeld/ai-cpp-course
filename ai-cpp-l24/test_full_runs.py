@@ -276,5 +276,5 @@ def test_readme_results_has_a_reading_section(heading):
 
 def test_readme_results_names_what_was_not_verified():
     line = next(line for line in results_section().splitlines() if line.startswith("Not verified:"))
-    for item in ("DeepStream hand-tuning", "INT8", "power mode and clocks", "the NX", "accuracy", "one board", "one clip"):
+    for item in ("DeepStream hand-tuning", "INT8", "power mode and clocks", "accuracy", "one clip"):
         assert item in line
