@@ -169,10 +169,10 @@ def test_p3_copies_nvmm_to_grey_system_memory_on_vic_in_both_modes():
 
 
 class FakeSession:
-    def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None, silent_polls=(), loop_at_poll=None):
+    def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None, silent_polls=(), loop_at_poll=None, loop_again_at_poll=None):
         self.clock, self.recorder = clock, recorder
         self.loading_polls, self.overruns_per_poll, self.error_at_poll = loading_polls, overruns_per_poll, error_at_poll
-        self.silent_polls, self.loop_at_poll = set(silent_polls), loop_at_poll
+        self.silent_polls, self.loop_at_poll, self.loop_again_at_poll = set(silent_polls), loop_at_poll, loop_again_at_poll
         self.polls, self.parser_total, self.stopped = 0, 0, False
 
     def poll(self, timeout_s):
@@ -181,9 +181,9 @@ class FakeSession:
         if self.polls == self.error_at_poll:
             return "nvinfer: engine failed"
         start = self.clock.now
-        if self.polls == self.loop_at_poll:
+        if self.polls in (self.loop_at_poll, self.loop_again_at_poll):
             self.recorder.loop_started()
-        if self.polls > self.loading_polls and self.polls != self.loop_at_poll and self.polls not in self.silent_polls:
+        if self.polls > self.loading_polls and self.polls not in (self.loop_at_poll, self.loop_again_at_poll) and self.polls not in self.silent_polls:
             self.recorder.ready(self.polls)
             for pipeline in sorted(COST_S, key=COST_S.get):
                 self.clock.now = start + COST_S[pipeline]
@@ -361,6 +361,22 @@ def test_log_with_timeline_and_loop_lines_is_accepted_by_arm_table(tmp_path):
     log.write_text("@@ arm=c mode=capacity repeat=1 measured_s=4.00\n" + output + "cpu_cores=1.00\n")
     result = subprocess.run([sys.executable, str(TABLE), str(log)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_log_names_the_loop_method_the_arm_ran_with(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOOP_METHOD", "seek")
+    _, output, _, _ = run_arm(tmp_path, "capacity")
+    assert lines_of(output, "loop_method ") == ["loop_method name=seek"]
+
+
+def test_log_counts_every_loop_seek_even_outside_the_window_and_before_a_frame_follows(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4, loop_at_poll=1, loop_again_at_poll=5)
+    assert lines_of(output, "loop_seeks ") == ["loop_seeks count=2"]
+
+
+def test_log_reports_zero_loop_seeks_when_end_of_stream_never_reaches_the_bus(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity")
+    assert lines_of(output, "loop_seeks ") == ["loop_seeks count=0"]
 
 
 def test_seek_loop_method_turns_the_sources_own_loop_off_and_is_passed_to_the_session(tmp_path, monkeypatch):

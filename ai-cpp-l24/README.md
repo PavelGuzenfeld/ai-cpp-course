@@ -420,6 +420,7 @@ That run dropped no frames, so whether every `overrun` is one dropped frame is s
 
 Loop cost ([#399](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/399)): the arm prints one `timeline second=N frames=K` line per second of the window, the frames through the tee,
 so a loop restart shows as a dip. `LOOP_METHOD` picks how the clip loops. `file_loop` (the default) is `file-loop=true` on `nvurisrcbin`.
+The log also names the method (`loop_method name=`) and counts the seeks (`loop_seeks count=`), so a run where end of stream never reaches the bus shows count 0.
 `seek` sets `file-loop=false` and, when end of stream reaches the bus, does a flushing seek to 0 and prints `loop restart_ms=` for the time from that seek to the next frame at the tee.
 End of stream reaches the bus only after every branch has drained, so that time includes the drain. Run both methods on both clips, with a separate `LOG_COPY_DIR` per run:
 

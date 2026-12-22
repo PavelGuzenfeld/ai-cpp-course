@@ -69,6 +69,7 @@ class Recorder:
         self.latencies_ms = {name: [] for name in PIPELINES}
         self.loop_pending_at = None
         self.loop_restart_ms = []
+        self.loop_seeks = 0
         self.window_started_at = self.window_s = 0
         self.frames_per_second = collections.Counter()
         self.drops = dict.fromkeys(PIPELINES, 0)
@@ -102,6 +103,7 @@ class Recorder:
         now = self.clock()
         with self.lock:
             self.loop_pending_at = now
+            self.loop_seeks += 1
 
     def overrun(self, pipeline):
         with self.lock:
@@ -134,7 +136,9 @@ def pump(session, clock, seconds, until=lambda: False):
     return True
 
 
-def report(recorder, parser_bytes, out):
+def report(recorder, parser_bytes, loop_method, out):
+    print(f"loop_method name={loop_method}", file=out)
+    print(f"loop_seeks count={recorder.loop_seeks}", file=out)
     for name in PIPELINES:
         for latency in recorder.latencies_ms[name]:
             print(f"frame pipeline={name} latency_ms={latency:.3f}", file=out)
@@ -185,7 +189,7 @@ def main(argv, backend, out=sys.stdout):
         return 1
     finally:
         session.stop()
-    report(recorder, parser_bytes, out)
+    report(recorder, parser_bytes, loop_method, out)
     out.flush()
     return 0
 
