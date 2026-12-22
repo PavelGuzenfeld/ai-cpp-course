@@ -259,6 +259,7 @@ def test_p3_on_pva_labels_its_arm_and_the_window_field_does_not_break_the_line(t
     rows = rows_for(tmp_path, placement_log("dla"), pva_log)
     assert {arm for _, arm, _ in rows} == {"d", "d (P1=gpu P2=dla P3=pva)"}
 
+
 def truncated_log(streamed_s, **kwargs):
     return repeat_log(**kwargs).replace("frames_in", f"window_truncated streamed_s={streamed_s} reason=eos\nframes_in")
 
@@ -301,3 +302,9 @@ def test_stalled_and_ended_repeats_are_both_named(tmp_path):
     rows = rows_for(tmp_path, truncated_log(5.0, repeat=1), stalled)
     status = rows[("capacity", "A", "all")]["status"]
     assert status == "ended at end of stream after 5 s (1 of 2 repeats); stream stalled after 7 s (1 of 2 repeats)"
+
+
+def test_a_non_default_placement_row_that_stalled_carries_both_labels(tmp_path):
+    log = placement_log("gpu").replace("frames_in", "window_truncated streamed_s=5.0 reason=stall\nframes_in")
+    rows = rows_for(tmp_path, log)
+    assert rows[("capacity", "d (P1=gpu P2=gpu P3=gpu)", "all")]["status"] == "stream stalled after 5 s"
