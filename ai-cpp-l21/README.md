@@ -353,7 +353,7 @@ table above is unchanged. Each cell is warm-up / touch, then touch ns/page.
 resident after anonymous `MADV_WILLNEED`, `readahead` and file `MADV_WILLNEED`,
 and all 16384 after `MAP_POPULATE`. The cold anonymous touch on the AGX costs
 2.3× the NX per page (1031 against 448 ns) with the same kernel and page size;
-the cause was not investigated. On both boards `MAP_POPULATE` and the touch pass
+a later run did not reproduce it (see below). On both boards `MAP_POPULATE` and the touch pass
 cost about what the cold touch cost, so the warm-up only moves the fault out of
 the hot path. A resident file is 9× (NX) and 10× (AGX) cheaper to touch than
 a cold one.
@@ -376,18 +376,15 @@ THP backed only part of the 64 MiB region on the AGX: 17 huge-page faults plus
 1 MiB are all 4 KiB faults. With THP the 64 MiB touch is about a third
 cheaper per page than with it disabled on the mapping (about 960 against 1430
 ns). Per-page cost is 0.9–1.5 µs at every size, so the AGX figure is not a
-large-region effect. The 2.3× gap to the NX is not explained: NX THP backing,
-its 64 KiB and 1 MiB rows, its fault counts and its `/proc/meminfo` were not
-measured. Only the AGX had `MemFree` read (about 0.5 GB of 56 GB, the rest
+large-region effect. The NX was re-run in the next subsection. Only the AGX had `MemFree` read (about 0.5 GB of 56 GB, the rest
 page cache). The NX runs at 1.50 GHz and the AGX at 1.96 GHz, so the clock does
 not explain the AGX being slower.
 
-Not measured on the boards: the NX rows above, THP backing on the NX, and
-64 KiB-page kernels.
+Not measured on the boards: 64 KiB-page kernels and a second session.
 
 #### THP and region sizes
 
-Pending board runs, same driver on both boards, `taskset -c 0`, 5 repeats, one
+Same driver on both boards, `taskset -c 0`, 5 repeats, one
 write per page. Each cell is first-touch ns/page, `ru_minflt` over the first
 pass, second-touch ns/page on the same pages, then process `AnonHugePages` in kB
 read after the touch. `measure_tax.py` prints it, or `tax_bench.cpp` built with
@@ -397,12 +394,27 @@ read after the touch. `measure_tax.py` prints it, or `tax_bench.cpp` built with
 
 | Region, mode | Orin NX 16GB Super | Orin AGX |
 |---|---|---|
-| 64 KiB cold | pending / pending / pending / pending | pending / pending / pending / pending |
-| 64 KiB `MAP_POPULATE` | pending / pending / pending / pending | pending / pending / pending / pending |
-| 1 MiB cold | pending / pending / pending / pending | pending / pending / pending / pending |
-| 1 MiB `MAP_POPULATE` | pending / pending / pending / pending | pending / pending / pending / pending |
-| 64 MiB cold | pending / pending / pending / pending | pending / pending / pending / pending |
-| 64 MiB `MAP_POPULATE` | pending / pending / pending / pending | pending / pending / pending / pending |
+| 64 KiB cold | 1436.0-2602.1 / 16-18 / 6.0-14.0 / 0 | 1154.0-1808.0 / 16-18 / 4.0-8.0 / 0 |
+| 64 KiB `MAP_POPULATE` | 22.0-28.0 / 0 / 6.0-8.0 / 0 | 18.0-20.0 / 0 / 2.0-6.0 / 0 |
+| 1 MiB cold | 1258.5-1499.9 / 256 / 5.5-5.9 / 0 | 1060.8-1686.1 / 256 / 5.0-6.0 / 0 |
+| 1 MiB `MAP_POPULATE` | 9.5-10.8 / 0 / 3.5-5.6 / 0 | 8.9-10.1 / 0 / 2.8-3.0 / 0 |
+| 64 MiB cold | 444.6-450.1 / 543 / 12.0-12.2 / 63488 | 436.5-439.8 / 543 / 12.1-12.4 / 63488 |
+| 64 MiB `MAP_POPULATE` | 11.8-12.0 / 0 / 8.0-8.6 / 63488 | 12.0-12.4 / 0 / 7.3-7.9 / 63488 |
+
+`THP enabled: always, system AnonHugePages: 231424 kB` on the Orin NX 16GB
+Super, JetPack 6.2, and `THP enabled: always, system AnonHugePages: 808960 kB`
+on the Orin AGX, JetPack 6.2.
+
+In these runs the 64 MiB cold touch is 436.5-439.8 ns/page on the AGX and
+444.6-450.1 on the NX, so the 2.3× gap of the earlier table (1031.0 against
+448.1) is not reproduced. Both boards report 543 minor faults for the 64 MiB
+cold region and 63488 kB of `AnonHugePages`, so THP backed it with THP mode
+`always`, against the 16384 faults a 4 KiB page-by-page touch would take. The
+64 KiB and 1 MiB cold regions take 16-18 and 256 minor faults with no huge
+pages, and the 1 MiB cold touch is 1060.8-1686.1 ns/page on the AGX and
+1258.5-1499.9 on the NX. The earlier table's THP state was not recorded, so
+whether it explains the 1031 is not measured. One session per board, 5
+repeats, `taskset -c 0`.
 
 Not measured on x86: a non-`powersave` governor, swap-backed or NUMA memory, and
 the lead-time case for `WILLNEED`.
