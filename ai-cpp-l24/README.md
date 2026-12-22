@@ -507,7 +507,9 @@ The fixture checks every frame a stage reads against the one its slot was publis
 `D_PLACEMENT_P2=dla` (default) or `gpu` puts P2's ResNet50 on the DLA or on the GPU, which fuses P2's resize and classify into one GPU stage.
 With `gpu`, `arm_d_board.sh` runs `RESNET_GPU_ENGINE` (the `resnet50_gpu` engine `stage_bench.sh` builds) as the ResNet50 engine, and `full_runs_board.sh` sets it.
 Any other value exits 2. Every run logs `placement P1=<engine> P2=<engine> P3=<engine>`, and `arm_table.py` labels a non-default placement in the Arm column.
-P3 stays on the GPU: arm D has no PVA path for it yet. Numbers pending.
+`D_PLACEMENT_P3=gpu` (default) or `pva` runs P3's optical flow on the VPI CUDA or PVA backend. PVA cannot wrap CUDA pointers, so each frame's luma is copied into a U8 image, counted in Bytes/frame.
+PVA uses an 11x11 window (the GPU default is 15) and the log line then reads `placement P1=<engine> P2=<engine> P3=pva p3_window=11`. Any other value exits 2.
+Numbers pending.
 
 ## Results
 

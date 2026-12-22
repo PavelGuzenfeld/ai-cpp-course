@@ -196,7 +196,7 @@ def post_probe(tmp_path_factory):
 def run_fixture(binary, tmp_path, mode, scenario="instant", warmup_s="0.3", measure_s="0.3", **extra_env):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
-    env = {key: value for key, value in os.environ.items() if key != "D_PLACEMENT_P2"} | {"ARM_D_FIXTURE": scenario} | extra_env
+    env = {key: value for key, value in os.environ.items() if key not in ("D_PLACEMENT_P2", "D_PLACEMENT_P3")} | {"ARM_D_FIXTURE": scenario} | extra_env
     result = subprocess.run(
         [str(binary), mode, "clip.mp4", warmup_s, measure_s, str(out_dir)], capture_output=True, text=True, env=env, timeout=HANG_GUARD_S
     )
@@ -427,6 +427,40 @@ def test_an_unknown_p2_placement_exits_2_naming_the_variable_and_value_before_an
     assert result.returncode == 2
     assert f"D_PLACEMENT_P2 must be dla or gpu, got {value}" in result.stderr
     assert not (out_dir / "window_start").exists()
+
+
+@pytest.mark.parametrize("value", ["", "gpu"])
+def test_p3_unset_empty_or_gpu_is_the_default_placement_line(fixture_arm, tmp_path, value):
+    result, _ = run_fixture(fixture_arm, tmp_path, "capacity", D_PLACEMENT_P3=value)
+    assert result.returncode == 0, result.stderr
+    assert single(result.stdout, r"^(placement .*)$") == DEFAULT_PLACEMENT_LINE
+
+
+def test_p3_on_pva_is_logged_with_its_window_and_the_pva_lane_still_finishes_frames(fixture_arm, tmp_path):
+    result, _ = run_fixture(fixture_arm, tmp_path, "capacity", D_PLACEMENT_P3="pva")
+    assert result.returncode == 0, result.stderr
+    assert single(result.stdout, r"^(placement .*)$") == "placement P1=gpu P2=dla P3=pva p3_window=11"
+    assert lines_of(result.stdout, "frame pipeline=P3 latency_ms=")
+
+
+def test_p2_on_the_gpu_and_p3_on_pva_are_both_logged(fixture_arm, tmp_path):
+    result, _ = run_fixture(fixture_arm, tmp_path, "realtime", D_PLACEMENT_P2="gpu", D_PLACEMENT_P3="pva")
+    assert result.returncode == 0, result.stderr
+    assert single(result.stdout, r"^(placement .*)$") == "placement P1=gpu P2=gpu P3=pva p3_window=11"
+
+
+@pytest.mark.parametrize("value", ["npu", "PVA", "gpu,pva"])
+def test_an_unknown_p3_placement_exits_2_naming_the_variable_and_value_before_any_window(fixture_arm, tmp_path, value):
+    result, out_dir = run_fixture(fixture_arm, tmp_path, "capacity", D_PLACEMENT_P3=value)
+    assert result.returncode == 2
+    assert f"D_PLACEMENT_P3 must be gpu or pva, got {value}" in result.stderr
+    assert not (out_dir / "window_start").exists()
+
+
+def test_board_script_refuses_an_unknown_p3_placement_with_exit_2(tmp_path):
+    result = board(tmp_path, "0.50", D_PLACEMENT_P3="dla")
+    assert result.returncode == 2
+    assert "D_PLACEMENT_P3 must be gpu or pva, got dla" in result.stderr
 
 
 def test_default_p2_chain_is_resize_dla_classify_cpu_scores_and_the_gpu_chain_fuses_resize_and_classify(placement_probe):

@@ -252,3 +252,9 @@ def test_default_placement_keeps_the_plain_arm_label(tmp_path):
 def test_a_non_default_placement_labels_its_arm_so_both_show_in_one_table(tmp_path):
     rows = rows_for(tmp_path, placement_log("dla"), placement_log("gpu"))
     assert {arm for _, arm, _ in rows} == {"d", "d (P1=gpu P2=gpu P3=gpu)"}
+
+
+def test_p3_on_pva_labels_its_arm_and_the_window_field_does_not_break_the_line(tmp_path):
+    pva_log = repeat_log(arm="d") + "placement P1=gpu P2=dla P3=pva p3_window=11\n"
+    rows = rows_for(tmp_path, placement_log("dla"), pva_log)
+    assert {arm for _, arm, _ in rows} == {"d", "d (P1=gpu P2=dla P3=pva)"}

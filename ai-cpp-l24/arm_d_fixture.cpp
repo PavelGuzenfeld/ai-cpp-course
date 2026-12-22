@@ -80,7 +80,8 @@ arm_d::Arm make_arm(std::shared_ptr<Fixture> const& fixture, arm_d::CopyCounter&
             }
         };
     }
-    arm_d::Stage p3_flow = checked(fixture, Engine::gpu, "P3 flow");
+    auto const placement = arm_d::placement_from_environment();
+    arm_d::Stage p3_flow = checked(fixture, placement.p3, "P3 flow");
     if (scenario == "failing_p3") {
         p3_flow.run = [fixture](SlotIndex, std::span<const std::byte>) {
             if (++fixture->flow_calls == 3) {
@@ -88,7 +89,6 @@ arm_d::Arm make_arm(std::shared_ptr<Fixture> const& fixture, arm_d::CopyCounter&
             }
         };
     }
-    auto const placement = arm_d::placement_from_environment();
     auto p2_stages = std::vector{p2_infer, checked(fixture, Engine::cpu, "P2 post")};
     if (scenario != "stalled_dla") {
         p2_stages = arm_d::p2_stages(placement, checked(fixture, Engine::gpu, "P2 resize"), p2_infer, checked(fixture, Engine::cpu, "P2 post"));
