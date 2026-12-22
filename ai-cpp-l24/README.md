@@ -627,10 +627,14 @@ Whatever the scripts do not support on this board (arm C, DLA or PVA placement, 
 | b | P1 | - | 18.7 (18.6-18.7) | 24.2 (23.8-24.5) | - | - | - | 3 | stable |
 | b | P2 | - | 19.3 (19.3-19.3) | 25.4 (25.4-25.4) | - | - | - | 3 | stable |
 | b | P3 | - | 9.1 (8.9-9.1) | 16.4 (15.8-16.7) | - | - | - | 3 | stable |
-| c | all | 80.8 (80.7-80.8) | - | - | - | 1.41 (1.39-1.41) | 4904331 (4903041-4904793) | 3 | stable |
-| c | P1 | - | 15.8 (15.8-16.8) | 17.8 (17.8-39.5) | - | - | - | 3 | unstable (p99 spread over 10%) |
-| c | P2 | - | 47.4 (47.2-47.5) | 48.7 (48.6-50.4) | - | - | - | 3 | stable |
-| c | P3 | - | 19.8 (19.6-35.8) | 22.5 (22.3-39.7) | - | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| c (75 s clip, stream stops at end of stream) | all | 80.8 (80.7-80.8) | - | - | - | 1.41 (1.39-1.41) | 4904331 (4903041-4904793) | 3 | stable |
+| c (75 s clip, stream stops at end of stream) | P1 | - | 15.8 (15.8-16.8) | 17.8 (17.8-39.5) | - | - | - | 3 | unstable (p99 spread over 10%) |
+| c (75 s clip, stream stops at end of stream) | P2 | - | 47.4 (47.2-47.5) | 48.7 (48.6-50.4) | - | - | - | 3 | stable |
+| c (75 s clip, stream stops at end of stream) | P3 | - | 19.8 (19.6-35.8) | 22.5 (22.3-39.7) | - | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| c (480 s clip) | all | 187.2 (187.1-187.3) | - | - | - | 3.20 (3.19-3.31) | 4900200 (4900000-4900554) | 3 | stable |
+| c (480 s clip) | P1 | - | 16.4 (16.2-17.0) | 32.6 (18.0-39.5) | - | - | - | 3 | unstable (p99 spread over 10%) |
+| c (480 s clip) | P2 | - | 47.6 (47.4-47.6) | 49.4 (48.7-50.4) | - | - | - | 3 | stable |
+| c (480 s clip) | P3 | - | 19.8 (19.8-19.9) | 36.1 (22.6-53.6) | - | - | - | 3 | unstable (p99 spread over 10%) |
 | d | all | 149.8 (143.4-151.5) | - | - | - | 0.44 (0.43-0.46) | 3110400 (3110400-3110400) | 3 | stable |
 | d | P1 | - | 49.9 (49.9-50.0) | 50.5 (50.5-50.6) | - | - | - | 3 | stable |
 | d | P2 | - | 63.6 (63.6-63.6) | 65.4 (64.6-65.5) | - | - | - | 3 | stable |
@@ -648,10 +652,14 @@ Whatever the scripts do not support on this board (arm C, DLA or PVA placement, 
 | b | P1 | - | 18.0 (17.9-18.0) | 24.3 (24.1-24.3) | 0 (0-0) | - | - | 3 | stable |
 | b | P2 | - | 18.9 (18.9-18.9) | 27.4 (27.4-27.5) | 0 (0-0) | - | - | 3 | stable |
 | b | P3 | - | 9.2 (9.2-9.2) | 18.4 (18.2-18.5) | 0 (0-0) | - | - | 3 | stable |
-| c | all | 90.0 (90.0-90.0) | - | - | - | 1.54 (1.48-1.56) | 4900000 (4900000-4900000) | 3 | stable |
-| c | P1 | - | 14.3 (14.2-18.7) | 23.6 (23.5-23.7) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
-| c | P2 | - | 25.2 (25.2-25.2) | 29.7 (29.7-29.7) | 0 (0-0) | - | - | 3 | stable |
-| c | P3 | - | 22.1 (21.9-22.2) | 24.7 (24.7-24.8) | 0 (0-0) | - | - | 3 | stable |
+| c (75 s clip, stream stops at end of stream) | all | 90.0 (90.0-90.0) | - | - | - | 1.54 (1.48-1.56) | 4900000 (4900000-4900000) | 3 | stable |
+| c (75 s clip, stream stops at end of stream) | P1 | - | 14.3 (14.2-18.7) | 23.6 (23.5-23.7) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c (75 s clip, stream stops at end of stream) | P2 | - | 25.2 (25.2-25.2) | 29.7 (29.7-29.7) | 0 (0-0) | - | - | 3 | stable |
+| c (75 s clip, stream stops at end of stream) | P3 | - | 22.1 (21.9-22.2) | 24.7 (24.7-24.8) | 0 (0-0) | - | - | 3 | stable |
+| c (480 s clip) | all | 90.0 (90.0-90.0) | - | - | - | 1.48 (1.45-1.61) | 4900000 (4900000-4900000) | 3 | unstable (cpu spread over 10%) |
+| c (480 s clip) | P1 | - | 18.8 (14.3-19.3) | 23.6 (23.4-24.1) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c (480 s clip) | P2 | - | 25.2 (20.6-25.2) | 29.8 (29.7-29.8) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c (480 s clip) | P3 | - | 22.1 (19.4-22.6) | 25.0 (24.6-25.2) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
 | d | all | 90.0 (90.0-90.0) | - | - | - | 0.24 (0.23-0.26) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
 | d | P1 | - | 10.2 (10.1-10.2) | 10.4 (10.4-10.4) | 0 (0-0) | - | - | 3 | stable |
 | d | P2 | - | 15.9 (15.9-15.9) | 16.0 (16.0-16.0) | 0 (0-0) | - | - | 3 | stable |
@@ -659,7 +667,7 @@ Whatever the scripts do not support on this board (arm C, DLA or PVA placement, 
 
 One session, 3 repeats; the run is as found on the board, and DLA core 0 existed. The ResNet50 DLA placement line matched the Orin AGX: `DLA 2 fused subgraphs, GPU 1 layers (Reformat and NoOp not counted); build log: 9 layers switched to GPU`.
 
-In capacity the arms run at 110.0 (A), 137.0 (B), 80.8 (C) and 149.8 (D) fps on 6.04, 5.78, 1.41 and 0.44 CPU cores. In real-time B, C and D hold 90.0 fps with 3.55, 1.54 and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p50 and p99, and C's real-time P1 p50. The 80.8 fps arm C capacity row carries the same artifact as the Orin AGX 75 s clip row: arm C stops delivering frames at end of stream and the fps divides by the full window, see [Clip loop](#clip-loop).
+In capacity the arms run at 110.0 (A), 137.0 (B), 187.2 (C, 480 s clip) and 149.8 (D) fps on 6.04, 5.78, 3.20 and 0.44 CPU cores. The capacity ranking is read from the 480 s clip row for arm C: 187.2 fps against A 110.0, B 137.0 and D 149.8. The 480 s clip repeats the 57 s source, and arms D, A and B were measured on the 75 s clip, so the comparison is not like for like on the clip; no cause is claimed. In real-time B, C and D hold 90.0 fps with 3.55, 1.48 (C, 480 s clip) and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p99 on the 480 s clip, C's real-time cpu and P1, P2 and P3 p50 on the 480 s clip, and on the 75 s clip C's capacity P1 p99 and P3 p50 and p99 and real-time P1 p50. The 80.8 fps arm C capacity row on the 75 s clip carries the same artifact as the Orin AGX 75 s clip row: arm C stops delivering frames at end of stream and the fps divides by the full window, see [Clip loop](#clip-loop).
 
 ### NX stage timings
 
@@ -690,6 +698,37 @@ In capacity the arms run at 110.0 (A), 137.0 (B), 80.8 (C) and 149.8 (D) fps on 
 | P3 optical flow on U16 images, window 11 | PVA | 4.963 | 4.957-4.969 | 3 | stable |
 | P3 dense optical flow, different algorithm | OFA | 2.810 | 2.808-2.811 | 3 | stable |
 
+Second session:
+
+| Stage | Engine | Median ms | Range ms | Repeats | Status |
+|---|---|---|---|---|---|
+| resize + convert | CPU | 3.699 | 3.698-3.706 | 3 | stable |
+| resize + convert | GPU | 0.170 | 0.169-0.173 | 3 | stable |
+| resize + convert | VIC | 1.449 | 1.440-1.459 | 3 | stable |
+| P1 YOLOv8s | GPU | 5.384 | 5.376-5.394 | 3 | stable |
+| P2 ResNet50 | GPU | 1.620 | 1.617-1.629 | 3 | stable |
+| P2 ResNet50 | DLA | 14.035 | 14.034-14.036 | 3 | stable |
+| P3 optical flow, LK window 15 | CPU | 10.914 | 10.906-10.922 | 3 | stable |
+| P3 optical flow, LK window 15 | GPU | 1.023 | 1.022-1.353 | 3 | unstable (spread 32% of median) |
+| P3 optical flow, LK window 11 | CPU | 7.175 | 7.165-7.187 | 3 | stable |
+| P3 optical flow, LK window 11 | GPU | 0.954 | 0.945-1.270 | 3 | unstable (spread 34% of median) |
+| P3 optical flow, LK window 7 | PVA | 3.637 | 3.634-3.645 | 3 | stable |
+| P3 optical flow, LK window 9 | PVA | 3.998 | 3.993-4.000 | 3 | stable |
+| P3 optical flow, LK window 11 | PVA | 4.250 | 4.248-4.256 | 3 | stable |
+| P3 two pyramid builds, no LK | CPU | 1.626 | 1.626-1.640 | 3 | stable |
+| P3 LK submit only, window 11 | CPU | 5.494 | 5.488-5.499 | 3 | stable |
+| P3 two pyramid builds, no LK | GPU | 0.537 | 0.533-0.538 | 3 | stable |
+| P3 LK submit only, window 11 | GPU | 0.576 | 0.575-0.678 | 3 | unstable (spread 18% of median) |
+| P3 two pyramid builds, no LK | PVA | 1.425 | 1.416-1.426 | 3 | stable |
+| P3 LK submit only, window 11 | PVA | 3.101 | 3.100-3.102 | 3 | stable |
+| Empty submit plus sync | PVA | 0.256 | 0.252-0.313 | 3 | unstable (spread 24% of median) |
+| P3 optical flow on Y8 images, window 11 | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| P3 optical flow on Y8_ER images, window 11 | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| P3 optical flow on U16 images, window 11 | PVA | 4.963 | 4.956-4.970 | 3 | stable |
+| P3 dense optical flow, different algorithm | OFA | 2.809 | 2.808-2.816 | 3 | stable |
+
+Comparing the printed medians of the two sessions, two cells differ by more than 10% of the median: P3 optical flow on the GPU at LK window 15 (1.343 and 1.023 ms) and at window 11 (1.270 and 0.954 ms). Both are labelled unstable in both sessions. Every other median differs by 3% or less.
+
 ### NX PVA split
 
 | Stage | Engine | Median ms | Range ms | Repeats | Status |
@@ -708,6 +747,26 @@ In capacity the arms run at 110.0 (A), 137.0 (B), 80.8 (C) and 149.8 (D) fps on 
 | p3_flow_y8_er | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
 | p3_flow_u16 | PVA | 4.956 | 4.945-4.962 | 3 | stable |
 
+Second session:
+
+| Stage | Engine | Median ms | Range ms | Repeats | Status |
+|---|---|---|---|---|---|
+| p3_flow (window 11) | CPU | 7.176 | 7.167-7.178 | 3 | stable |
+| p3_flow (window 11) | GPU | 1.271 | 0.934-1.272 | 3 | unstable (spread 27% of median) |
+| p3_flow (window 11) | PVA | 4.256 | 4.249-4.259 | 3 | stable |
+| p3_pyramid | CPU | 1.641 | 1.631-1.644 | 3 | stable |
+| p3_lk (window 11) | CPU | 5.492 | 5.491-5.495 | 3 | stable |
+| p3_pyramid | GPU | 0.535 | 0.534-0.535 | 3 | stable |
+| p3_lk (window 11) | GPU | 0.678 | 0.584-0.679 | 3 | unstable (spread 14% of median) |
+| p3_pyramid | PVA | 1.420 | 1.419-1.429 | 3 | stable |
+| p3_lk (window 11) | PVA | 3.102 | 3.095-3.103 | 3 | stable |
+| p3_submit_floor | PVA | 0.262 | 0.253-0.264 | 3 | stable |
+| p3_flow_y8 | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| p3_flow_y8_er | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| p3_flow_u16 | PVA | 4.952 | 4.952-4.956 | 3 | stable |
+
+Comparing the printed medians of the two sessions, one cell differs by more than 10% of the median: p3_lk (window 11) on the GPU (0.574 and 0.678 ms), labelled stable in the first session and unstable in the second. Every other median differs by 3.1% or less, including p3_flow on the GPU (1.267 and 1.271 ms).
+
 ### NX contention
 
 | Victim | P3 co-runner | Median ms | Range ms | vs none | Repeats | CPU % | GPU % | P3 frame ms | P3 CPU ms/frame | Status |
@@ -723,10 +782,27 @@ In capacity the arms run at 110.0 (A), 137.0 (B), 80.8 (C) and 149.8 (D) fps on 
 | resnet50 | GPU | 4.308 | 4.300-4.308 | +6.0% | 3 | 24.0 | 97.8 | 3.220 | 0.706 | stable |
 | resnet50 | CPU | 4.075 | 4.074-4.076 | +0.3% | 3 | 67.7 | 94.8 | 9.410 | 50.179 | stable |
 
+Second session:
+
+| Victim | P3 co-runner | Median ms | Range ms | vs none | Repeats | CPU % | GPU % | P3 frame ms | P3 CPU ms/frame | Status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| yolov8 | none | 12.708 | 12.703-12.734 | - | 3 | 23.0 | 95.5 | - | - | stable |
+| yolov8 | PVA | 12.808 | 12.801-12.819 | +0.8% | 3 | 28.1 | 95.8 | 4.519 | 1.862 | stable |
+| yolov8 | OFA (dense, different algorithm) | 12.808 | 12.800-12.817 | +0.8% | 3 | 24.0 | 95.9 | 2.825 | 0.235 | stable |
+| yolov8 | GPU | 13.781 | 13.733-13.790 | +8.4% | 3 | 24.0 | 97.8 | 3.298 | 0.711 | stable |
+| yolov8 | CPU | 12.749 | 12.748-12.758 | +0.3% | 3 | 66.9 | 94.5 | 9.459 | 50.157 | stable |
+| resnet50 | none | 4.058 | 4.048-4.073 | - | 3 | 23.0 | 95.5 | - | - | stable |
+| resnet50 | PVA | 4.095 | 4.092-4.104 | +0.9% | 3 | 28.1 | 95.8 | 4.519 | 1.862 | stable |
+| resnet50 | OFA (dense, different algorithm) | 4.110 | 4.107-4.118 | +1.3% | 3 | 24.0 | 95.9 | 2.825 | 0.235 | stable |
+| resnet50 | GPU | 4.309 | 4.292-4.320 | +6.2% | 3 | 24.0 | 97.8 | 3.298 | 0.711 | stable |
+| resnet50 | CPU | 4.082 | 4.079-4.093 | +0.6% | 3 | 66.9 | 94.5 | 9.459 | 50.157 | stable |
+
+Comparing the printed medians of the two sessions, no victim median differs by more than 10% of the median. The largest differences are 0.026 ms on yolov8 (OFA co-runner) and 0.020 ms on resnet50 (OFA co-runner), both under 1%. The two sessions agree.
+
 Same columns and co-runner cells as [P3 next to P1 and P2](#p3-next-to-p1-and-p2).
 
-One session, 3 repeats. The contention numbers are from the 10 s cells. No cause is claimed for why PVA LK is slower than GPU LK.
+Two sessions, 3 repeats each. The contention numbers are from the 10 s cells. No cause is claimed for why PVA LK is slower than GPU LK.
 
 On the NX the GPU is the fastest engine for every stage timed on more than one engine: resize + convert 0.171 ms against 3.700 (CPU) and 1.488 (VIC), ResNet50 1.619 ms against 14.040 on the DLA, and P3 at window 11 1.270 ms. For P3 at window 11, PVA takes 4.254 ms, between the GPU at 1.270 and the CPU at 7.184. P3 on Y8 and Y8_ER images is refused with `Pyramid format must have U8 or U16 format`, and U16 runs at 4.963 ms. In contention P3 on PVA or OFA moves P1 and P2 by +0.6%/+0.3% and +0.5%/+0.7%, P3 on the GPU by +8.4% and +6.0%, and P3 on the CPU by +0.1% and +0.3%. The p3_flow GPU rows are labelled unstable, with a spread of 24% of the median at both windows.
 
-Not verified: a second session.
+Not verified: arm C on the 75 s clip until the end-of-stream fix lands, a second full four-arm session on the fixed arm C, the cause of anything unstable.
