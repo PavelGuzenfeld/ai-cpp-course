@@ -447,7 +447,7 @@ remaining samples. Isolating further needs a host where `isolcpus`, `nohz` or
 
 #### Tracing the holder and the E-core placement
 
-`sched_trace.sh` records `sched_wakeup`, `sched_switch` and
+`sched_trace.sh` records `sched_wakeup`, `sched_wakeup_new`, `sched_switch` and
 `sched_migrate_task` while one `sched_lab.py` subcommand runs. The timed thread
 of `wakeup` and the waiter of `handoff` are named `l22-timed` when pinned and
 `l22-unpinned` when not. It needs root and
@@ -463,7 +463,7 @@ sudo env PYTHONPATH="$PYTHONPATH" ./sched_trace.sh handoff.trace handoff --wait 
 ./sched_trace_report.py handoff.trace --late-us 50
 ```
 
-The report has four parts:
+The report has five parts:
 
 - **Late wakeups.** One row per wakeup of either name whose run-queue wait (its
   `sched_wakeup` to the `sched_switch` that runs it) is at least `--late-us`
@@ -473,12 +473,15 @@ The report has four parts:
 - **Holders.** How many late wakeups each of those tasks appears in.
 - **Totals.** Late wakeups out of all wakeups, and their summed and largest wait.
   Late here means run-queue wait only. Lateness from timer or idle exit is not
-  in these three events.
+  in these events.
 - **Placement.** One row per traced thread, and every config row starts a
   new one. Columns: name, prio (FIFO rows differ), wakeups, the core type of each
   wakeup's `target_cpu`, and `sched_migrate_task` counts by source and
   destination core type. In `handoff`, the `l22-unpinned` rows answer where
   the unpinned waiter lands.
+- **Starts.** One row per traced thread the trace saw created: the cpu that
+  created it, its first cpu, and how many cpus were idle then, per group of cpus
+  sharing an L2. A cpu counts as idle once the trace shows it switching to idle.
 
 Two captures on the laptop above, kernel 7.0.0-48, about 30 s each for both
 probes, no overrun events. One had a game engine running (load average 2.6), one
@@ -518,8 +521,45 @@ busy capture and under 0.02% in the idle one, so a count can be off by a few.
   that moves to a P-core stays there as well, which is why the E-core share
   of a thread runs from 4% to 100%.
 
-Still open: why a new thread starts on an E-core. That choice is made at
-thread creation, and `sched_wakeup_new` is not one of the three events recorded.
+**Why a new thread starts on an E-core: that is where the most idle cpus are.**
+At creation the kernel looks for the idlest group of cpus, and between groups
+that both have room it takes the one with more idle cpus
+([`update_pick_idlest`, v7.0](https://github.com/torvalds/linux/blob/v7.0/kernel/sched/fair.c#L10839)).
+On this laptop four E-cores share an L2 and a P-core's two hyperthreads share
+one, so an idle E-core group counts 4 and an idle P-core 2. Core speed is not
+part of that comparison.
+
+A capture of 120 thread starts, load average 0.75, no overrun events:
+
+```bash
+sudo env PYTHONPATH="$PYTHONPATH" ./sched_trace.sh newthread.trace handoff --wait futex --samples 200 --repeats 30
+```
+
+119 started on an E-core and one on a P-core. 118 started in a group that had the
+most idle cpus or tied for it. An E-core group had 3 or 4 idle in every start,
+so this capture alone cannot tell the rule from a plain preference for E-cores.
+
+Keeping cpus busy can. Each row is 40 unpinned waiters from
+`handoff --wait futex --samples 100 --repeats 20`, no root needed, with a
+`taskset -c N` busy loop on each listed cpu:
+
+| Busy cpus | Most idle, E-core group | Most idle, P-core | Started on an E-core |
+|---|---|---|---|
+| none | 4 | 2 | 40 of 40 |
+| 12, 16 | 3 | 2 | 39 of 40 |
+| 12-13, 16-17 | 2 | 2 | 0 of 40 |
+| 12-14, 16-18 | 1 | 2 | 0 of 40 |
+| 0, 2, 4, 6, 8, 10 | 4 | 1 | 40 of 40 |
+| none, again | 4 | 2 | 40 of 40 |
+
+The idle counts here are what the busy loops leave, not traced. The starts flip
+to P-cores as soon as the E-core groups lose their lead, and the same six busy
+loops on P-cores change nothing. In the tied row the kernel compares group
+utilisation next, and the E-core groups are the busier ones. The laptop runs
+Ubuntu's 7.0 kernel, whose source we did not compare with v7.0.
+
+In practice: pin a latency-critical thread, or it starts wherever the idle count points
+and then stays there.
 
 ### Context-switch latency
 
@@ -867,8 +907,8 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
 | [sched_native.cpp](sched_native.cpp) | Pinning by native handle, `SCHED_FIFO`, `mlockall`, the timed workload, the wake-up probe, the context-switch and core-to-core ping-pongs, the spin, futex, `condition_variable` and `atomic::wait` handoff |
 | [sched_lab.py](sched_lab.py) | The CLI: `topology`, `pin`, `fifo`, `mlock`, `cores`, `wakeup`, `switch`, `core2core`, `handoff` |
 | [cpu_topology.py](cpu_topology.py) | P/E split and power state from sysfs, read-only |
-| [sched_trace.sh](sched_trace.sh) | Root only: records three sched tracepoints in a private tracefs instance while one `sched_lab.py` subcommand runs |
-| [sched_trace_report.py](sched_trace_report.py) | Reads that trace: late wakeups of `l22-timed` and `l22-unpinned`, who held the cpu, where each thread landed and migrated |
+| [sched_trace.sh](sched_trace.sh) | Root only: records four sched tracepoints in a private tracefs instance while one `sched_lab.py` subcommand runs |
+| [sched_trace_report.py](sched_trace_report.py) | Reads that trace: late wakeups of `l22-timed` and `l22-unpinned`, who held the cpu, where each thread started, landed and migrated |
 | [CMakeLists.txt](CMakeLists.txt) | Build configuration (`NOMINSIZE` so `-O3` is not overridden) |
 | [test_sched.py](test_sched.py) | Through the CLI: where a pinned thread ran, both sides of `SCHED_FIFO` and `mlockall`, sysfs parsing, the labels of every measured row |
 
