@@ -209,12 +209,18 @@ of the numbers; the arm's status says how many and why, or the arm is listed as 
 
 ### Clip
 
-- Source: [DiagonalCrosswalkYongeDundas.webm](https://commons.wikimedia.org/wiki/File:DiagonalCrosswalkYongeDundas.webm)
-  on Wikimedia Commons, a Toronto street crossing with people and cars.
-- Licence: CC0 1.0, stated on the file page.
-- The source is 1080p at 23.976 fps VP9, 57 s. The driver transcodes it in a docker container
-  (`jrottenberg/ffmpeg`, pinned by digest in `FFMPEG_IMAGE`) to 1080p30 H.264 and loops it to 75 s, so the 70 s window fits.
-  The transcode duplicates frames to reach 30 fps.
+- First source: [DiagonalCrosswalkYongeDundas.webm](https://commons.wikimedia.org/wiki/File:DiagonalCrosswalkYongeDundas.webm)
+  on Wikimedia Commons, a Toronto street crossing with people and cars. Licence: CC0 1.0, stated on the file page.
+  1080p at 23.976 fps VP9, 56.6 s.
+- Second source: [Gau-Bischofsheim - Eine Minute an der L 415.webm](https://commons.wikimedia.org/wiki/File:Gau-Bischofsheim_-_Eine_Minute_an_der_L_415.webm)
+  by ManuelB701 on Wikimedia Commons, taken on 3 December 2025: a fixed camera at a rural road junction, cars and trucks only.
+  Licence: CC0 1.0, stated on the file page. 1080p at 30 fps AV1, 61.4 s.
+- The clip is the two sources one after the other, 118 s, so the 70 s warm-up plus window fits
+  without a loop and without repeating content. The old clip looped one 57 s source to 75 s and so repeated its first 18 s.
+- The one scene cut, the seam, is at 56.6 s. There are pedestrians in the first 57 s only; the second half is vehicles only.
+- The driver checks each download against a pinned sha256 (`CLIP_A_SHA256`, `CLIP_B_SHA256`) and stops on a mismatch. It then transcodes in a docker container
+  (`jrottenberg/ffmpeg`, pinned by digest in `FFMPEG_IMAGE`): both inputs are scaled to 1920x1080, set to 30 fps and yuv420p
+  before the concat filter, and the output is 1080p30 H.264. The transcode duplicates frames of the 23.976 fps source to reach 30 fps.
 - It is fetched into the scratch directory and never committed. Set `CLIP` to use another file.
 - The ffmpeg image is a single linux/amd64 manifest with no linux/arm64 variant. On the board, transcode
   off-board with the same command and pass the result in with `CLIP`; the driver skips the fetch when `CLIP` exists.
@@ -224,12 +230,12 @@ of the numbers; the arm's status says how many and why, or the arm is listed as 
 
 What repeats in a run, from the code:
 
-- The clip repeats content inside the file. The transcode reads the 57 s source twice (`-stream_loop 1`) and cuts at 75 s,
-  so the source plays once and its first 18 s play again from second 57. That is 75 / 57, about 1.3 times, and the seam
-  falls before the end of the 70 s warm-up plus window in both modes.
-- The file ends after 75 s, which is 2250 frames at 30 fps. Arms A and B rewind it, arm C loops with `file-loop=true`, arm D with
+- The clip no longer repeats content inside the file. The transcode concatenates two distinct sources, 56.6 s and 61.4 s, into 118 s
+  with no `-stream_loop`, so nothing plays twice inside the 70 s warm-up plus window; the one cut is at 56.6 s. The runs of 75 s and 480 s below
+  were measured on the old clip, which read one 57 s source twice (`-stream_loop 1`) and cut at 75 s, repeating its first 18 s from second 57.
+- The file ends after 118 s, which is 3540 frames at 30 fps. Arms A and B rewind it, arm C loops with `file-loop=true`, arm D with
   a flushing seek. In real-time mode the source is paced at 30 fps, so the file end falls just after the window. In capacity mode an arm
-  that runs faster than 30 fps reads the 2250 frames in less than 75 s and reaches the end of the file inside the window. Arm C stops delivering frames there, see [Clip loop](#clip-loop).
+  that runs faster than 30 fps reads the 3540 frames in less than 118 s and, above about 51 fps, reaches the end of the file inside the window. On the old 75 s clip arm C stopped delivering frames there, see [Clip loop](#clip-loop).
 
 `clip_loop_compare.sh` runs the protocol on the normal clip and on a longer clip, one arm at a time, and prints the medians side by side
 with the difference (long minus normal). Arms C and D go through their board scripts, which run both modes; the table uses the chosen one.
@@ -239,7 +245,7 @@ Before every run it waits for the load to drop below `MAX_LOAD` (polling every `
 MODE=capacity ARMS="a b" CLIP=clip.mp4 LONG_CLIP=clip_long.mp4 ai-cpp-l24/clip_loop_compare.sh
 ```
 
-Make the long clip off-board with the command of [Clip](#clip) and a longer duration; it is not committed. `LOOPS` is the `-stream_loop`
+Make the long clip off-board from the first source of [Clip](#clip); it is not committed. `LOOPS` is the `-stream_loop`
 count and `DURATION_S` the length, at least warm-up plus measure times the fastest arm's capacity fps over 30, plus margin:
 
 ```
