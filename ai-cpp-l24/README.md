@@ -228,7 +228,7 @@ What repeats in a run, from the code:
   falls before the end of the 70 s warm-up plus window in both modes.
 - The file ends after 75 s, which is 2250 frames at 30 fps. Arms A and B rewind it, arm C loops with `file-loop=true`, arm D with
   a flushing seek. In real-time mode the source is paced at 30 fps, so the file end falls just after the window. In capacity mode an arm
-  that runs faster than 30 fps reads the 2250 frames in less than 75 s and loops inside the window.
+  that runs faster than 30 fps reads the 2250 frames in less than 75 s and reaches the end of the file inside the window. Arm C stops delivering frames there, see [Clip loop](#clip-loop).
 
 `clip_loop_compare.sh` runs the protocol on the normal clip and on a longer clip, one arm at a time, and prints the medians side by side
 with the difference (long minus normal). Arms C and D go through their board scripts, which run both modes; the table uses the chosen one.
@@ -249,7 +249,7 @@ With this source the 57 s content seam stays, because the source is shorter than
 loop and not repeated content. To also remove the repeated content, build the long clip
 from a source longer than `DURATION_S` and drop `-stream_loop`.
 
-Clip-loop effect: measured in [Results](#clip-loop) ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)). Arm C in capacity mode doubles from 83.9 to 168.7 fps without the file loop; arms A, B and D do not change and real-time does not change.
+Clip-loop effect: measured in [Results](#clip-loop) ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)). Arm C in capacity mode reads 83.9 fps on the 75 s clip and 168.7 on the 480 s clip; the 83.9 is an artifact of arm C stopping at end of stream; arms A, B and D do not change and real-time does not change.
 
 ### Arm interface
 
@@ -563,10 +563,9 @@ Why D's capacity fps is below B's: not measured. D's 3110400 bytes/frame is its 
 
 ### B to C
 
-DeepStream at equal engines. On the 75 s clip C's capacity fps is 83.8 against 180.9 on B, and 1.28 CPU cores against 6.74.
-That figure was measured on a clip C loops inside the window; on the 480 s clip, with no loop in the window, C is 168.7 fps and 2.60 cores, see [Clip loop](#clip-loop). A, B and D did not change with the clip.
+DeepStream at equal engines. On the 75 s clip C's capacity row, 83.8 fps and 1.28 CPU cores against 180.9 and 6.74 on B, is an artifact: C stops delivering frames at end of stream about 29 s into the window and the fps divides by the full 60 s. On the 480 s clip C streams all 60 s and is 168.7 fps on 2.60 cores, see [Clip loop](#clip-loop). A, B and D did not change with the clip.
 Its P1 and P3 capacity latencies are unstable across repeats (P1 p99 23.0 to 40.7 ms), and P2 p50 is 52.9 ms against 20.9 on B.
-C carries the VIC copy in P3 described under [Arm C](#arm-c-deepstream-71), measured earlier at about 7.7% of capacity fps; that does not explain the whole gap to B, and the gap was mostly the file loop.
+C carries the VIC copy in P3 described under [Arm C](#arm-c-deepstream-71), measured earlier at about 7.7% of capacity fps. On the 480 s clip C is 168.7 fps against 180.9 on B; the 75 s clip row is not a measure of C's capacity.
 In real-time all of B, C and D hold 90.0 fps with no drops. C's P1 and P2 p50 are unstable, and its P3 p50 is 20.1 ms against 5.1 on B.
 
 ### Clip loop
@@ -588,11 +587,12 @@ Cells are 75 s clip then 480 s clip; `-` is not recorded here.
 
 - Arms a, b and d: no clip effect we can see in either mode. Capacity fps is within about 1% and the p50 latencies within 0.4 ms.
 - Real-time: no effect on any arm. The 75 s file ends after the 70 s window. C's real-time P1 p50 is bimodal, 11.2 to 15.4 ms across repeats on both clips, so that difference is not a clip effect; d's real-time CPU cores are unstable.
-- Arm C in capacity: fps doubles on the long clip, 83.9 to 168.7 (both stable), and CPU cores double, 1.33 to 2.60. P1 p99 goes 17.5 to 40.7 ms, and P1 is unstable on both clips (p99 range 17.4 to 40.7).
-- Arithmetic: at 83.9 fps the 70 s window reads about 5,900 frames, 2.6 passes through the 2,250-frame file, so C loops the file inside the window. At 168.7 fps on the 480 s clip it reads about 11,800 frames, about 393 s of content, so it does not loop. Why a file loop halves C's throughput: not measured.
-- The 480 s clip still repeats the 57 s source every 57 s, so this isolates the file-end loop, not repeated content.
+- Arm C in capacity: the table values are as measured, 83.9 and 168.7 fps (both stable), 1.33 and 2.60 cores, but the 75 s clip column is not a loop cost. P1 p99 goes 17.5 to 40.7 ms, and P1 is unstable on both clips (p99 range 17.4 to 40.7).
+- Timeline: the per-second `timeline second=N frames=K` lines for arm C in capacity mode on the 75 s clip, one Orin AGX, JetPack 6.2, 3 repeats, show 56 or 57 frames per second for seconds 0 to 28, 42 to 48 at second 29, then 0 for seconds 30 to 60. That holds with `LOOP_METHOD=file_loop` and with `LOOP_METHOD=seek`; the seek fired once (`loop_seeks count=1`) and no `restart_ms` line was printed. On the 480 s clip it is 56 or 57 per second for all 60 s. In real-time mode it is a steady 30 per second for 60 s on both clips.
+- So on the 75 s clip arm C stops delivering frames at end of stream and does not loop inside the window, and the fps divides about 1,700 frames by the full 60 s per pipeline: 3 pipelines at 28 per second is 84, against 3 at 56 per second, 168, on the 480 s clip. The 168.7 fps, 2.60 cores row is the one where C streams all 60 s. Why `nvurisrcbin` stops at end of stream: not measured.
+- The 480 s clip still repeats the 57 s source every 57 s, so the 480 s clip removes the file end from the window, not repeated content.
 
-Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why the file loop costs C this much, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
+Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why arm C stops at end of stream on the 75 s clip, a re-run of arm C capacity after that, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
 
 
 ## Orin NX 16GB Super results
@@ -645,7 +645,7 @@ Whatever the scripts do not support on this board (arm C, DLA or PVA placement, 
 
 One session, 3 repeats; the run is as found on the board, and DLA core 0 existed. The ResNet50 DLA placement line matched the Orin AGX: `DLA 2 fused subgraphs, GPU 1 layers (Reformat and NoOp not counted); build log: 9 layers switched to GPU`.
 
-In capacity the arms run at 110.0 (A), 137.0 (B), 80.8 (C) and 149.8 (D) fps on 6.04, 5.78, 1.41 and 0.44 CPU cores. In real-time B, C and D hold 90.0 fps with 3.55, 1.54 and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p50 and p99, and C's real-time P1 p50. The 75 s clip loops inside the measurement window and on the Orin AGX that file loop was found to inflate arm C's capacity cost (see [Clip loop](#clip-loop)), so the NX arm C capacity figure is probably affected and is not measured on the NX.
+In capacity the arms run at 110.0 (A), 137.0 (B), 80.8 (C) and 149.8 (D) fps on 6.04, 5.78, 1.41 and 0.44 CPU cores. In real-time B, C and D hold 90.0 fps with 3.55, 1.54 and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p50 and p99, and C's real-time P1 p50. The 80.8 fps arm C capacity row carries the same artifact as the Orin AGX 75 s clip row: arm C stops delivering frames at end of stream and the fps divides by the full window, see [Clip loop](#clip-loop).
 
 The stage timings, PVA split and contention tables below have not been run yet.
 
