@@ -385,6 +385,25 @@ not explain the AGX being slower.
 Not measured on the boards: the NX rows above, THP backing on the NX, and
 64 KiB-page kernels.
 
+#### THP and region sizes
+
+Pending board runs, same driver on both boards, `taskset -c 0`, 5 repeats, one
+write per page. Each cell is first-touch ns/page, `ru_minflt` over the first
+pass, second-touch ns/page on the same pages, then process `AnonHugePages` in kB
+read after the touch. `measure_tax.py` prints it, or `tax_bench.cpp` built with
+`-DTAX_BENCH_STANDALONE` prints the tagged lines and
+`python3 fault_table.py < lines.txt` renders them. An unreadable value prints
+`n/a`.
+
+| Region, mode | Orin NX 16GB Super | Orin AGX |
+|---|---|---|
+| 64 KiB cold | pending / pending / pending / pending | pending / pending / pending / pending |
+| 64 KiB `MAP_POPULATE` | pending / pending / pending / pending | pending / pending / pending / pending |
+| 1 MiB cold | pending / pending / pending / pending | pending / pending / pending / pending |
+| 1 MiB `MAP_POPULATE` | pending / pending / pending / pending | pending / pending / pending / pending |
+| 64 MiB cold | pending / pending / pending / pending | pending / pending / pending / pending |
+| 64 MiB `MAP_POPULATE` | pending / pending / pending / pending | pending / pending / pending / pending |
+
 Not measured on x86: a non-`powersave` governor, swap-backed or NUMA memory, and
 the lead-time case for `WILLNEED`.
 
@@ -566,6 +585,8 @@ ship: a revision log is only worth anything if a human writes the reason.
 | [machine_model.md](machine_model.md) | The artifact: a fill-in machine model with its rules |
 | [tax_bench.cpp](tax_bench.cpp) | Per-crossing cost measurements (syscall, alloc, lock, IPC, FFI, first-touch page faults) |
 | [measure_tax.py](measure_tax.py) | Fills the tax table; owns the FFI-crossing measurement and the pre-fault table |
+| [fault_table.py](fault_table.py) | Renders the tagged `PREFAULT_FAULT` and `THP_SYSTEM` lines as the fault table; stdlib only |
+| [test_fault_table.py](test_fault_table.py) | Fixture-text tests for that table, `n/a` handling included |
 | [CMakeLists.txt](CMakeLists.txt) | Build configuration (`NOMINSIZE` so `-O3` is not overridden) |
 | [test_tax.py](test_tax.py) | Asserts the orderings the lesson claims, not absolute values |
 | [sol.py](sol.py) | Part 2: the three floors, regime, budget, ratio and verdict |
