@@ -119,6 +119,7 @@ The PVA split for ticket [#397](https://github.com/PavelGuzenfeld/ai-cpp-course/
 
 Fastest alone is not the same as best placement. The table ranks each stage in isolation;
 a slower engine that leaves the GPU free can still win when stages share the board.
+The table above still ranks the DLA for ResNet50 as a stage that frees the GPU, but in arm D capacity P2 on the GPU beats it on both boards, see [Arm D placement comparison](#arm-d-placement-comparison). The table above is unchanged.
 
 ## P3 next to P1 and P2
 
@@ -515,7 +516,84 @@ With `gpu`, `arm_d_board.sh` runs `RESNET_GPU_ENGINE` (the `resnet50_gpu` engine
 Any other value exits 2. Every run logs `placement P1=<engine> P2=<engine> P3=<engine>`, and `arm_table.py` labels a non-default placement in the Arm column.
 `D_PLACEMENT_P3=gpu` (default) or `pva` runs P3's optical flow on the VPI CUDA or PVA backend. PVA cannot wrap CUDA pointers, so each frame's luma is copied into a U8 image, counted in Bytes/frame.
 PVA uses an 11x11 window (the GPU default is 15) and the log line then reads `placement P1=<engine> P2=<engine> P3=pva p3_window=11`. Any other value exits 2.
-Numbers pending.
+Ticket [#407](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/407). Arm D only, 75 s clip, one session per board, 3 repeats, load below 1.0 before every run, capacity and real-time modes.
+Three placements per board: the default (`P2=dla P3=gpu`, label `d`), `D_PLACEMENT_P2=gpu`, and `D_PLACEMENT_P3=pva` (log line `p3_window=11`). Orin AGX, JetPack 6.2 and Orin NX 16GB Super, JetPack 6.2.
+
+#### Orin AGX capacity
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| d | all | 140.0 (139.8-142.1) | - | - | - | 0.35 (0.35-0.35) | 3110400 (3110400-3110400) | 3 | stable |
+| d | P1 | - | 48.0 (48.0-48.1) | 48.6 (48.5-48.6) | - | - | - | 3 | stable |
+| d | P2 | - | 64.5 (64.4-64.6) | 65.3 (65.0-71.1) | - | - | - | 3 | stable |
+| d | P3 | - | 64.8 (64.7-64.8) | 65.4 (65.3-65.5) | - | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | all | 513.7 (512.6-514.6) | - | - | - | 1.05 (1.04-1.06) | 3110400 (3110400-3110400) | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | P1 | - | 16.7 (16.6-16.7) | 17.2 (17.0-17.2) | - | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | P2 | - | 16.7 (16.7-16.7) | 17.2 (17.0-17.2) | - | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | P3 | - | 17.8 (17.8-17.8) | 18.5 (18.2-18.5) | - | - | - | 3 | stable |
+| d (P1=gpu P2=dla P3=pva) | all | 142.0 (142.0-142.6) | - | - | - | 0.43 (0.43-0.43) | 5184000 (5184000-5184000) | 3 | stable |
+| d (P1=gpu P2=dla P3=pva) | P1 | - | 46.8 (46.7-46.8) | 47.2 (47.2-47.3) | - | - | - | 3 | stable |
+| d (P1=gpu P2=dla P3=pva) | P2 | - | 63.8 (63.7-63.9) | 64.3 (64.3-72.8) | - | - | - | 3 | unstable (p99 spread over 10%) |
+| d (P1=gpu P2=dla P3=pva) | P3 | - | 7.6 (7.6-7.6) | 7.8 (7.8-7.9) | - | - | - | 3 | stable |
+
+#### Orin AGX real-time
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| d | all | 90.0 (90.0-90.0) | - | - | - | 0.15 (0.15-0.24) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
+| d | P1 | - | 5.0 (5.0-5.0) | 5.1 (5.1-5.1) | 0 (0-0) | - | - | 3 | stable |
+| d | P2 | - | 21.1 (21.1-21.1) | 21.1 (21.1-21.1) | 0 (0-0) | - | - | 3 | stable |
+| d | P3 | - | 4.5 (4.5-4.5) | 4.6 (4.6-4.7) | 0 (0-0) | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | all | 90.0 (90.0-90.0) | - | - | - | 0.20 (0.18-0.23) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
+| d (P1=gpu P2=gpu P3=gpu) | P1 | - | 5.6 (5.0-5.6) | 5.7 (5.6-5.7) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| d (P1=gpu P2=gpu P3=gpu) | P2 | - | 5.6 (5.0-5.6) | 5.7 (5.7-5.7) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| d (P1=gpu P2=gpu P3=gpu) | P3 | - | 0.9 (0.9-5.6) | 1.0 (1.0-5.7) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| d (P1=gpu P2=dla P3=pva) | all | 90.0 (90.0-90.0) | - | - | - | 0.26 (0.23-0.35) | 5184000 (5184000-5184000) | 3 | unstable (cpu spread over 10%) |
+| d (P1=gpu P2=dla P3=pva) | P1 | - | 5.6 (5.0-5.7) | 5.8 (5.1-5.8) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| d (P1=gpu P2=dla P3=pva) | P2 | - | 18.2 (18.2-21.1) | 18.3 (18.3-21.2) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| d (P1=gpu P2=dla P3=pva) | P3 | - | 4.4 (3.4-4.4) | 4.5 (3.6-4.5) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
+
+#### Orin NX capacity
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| d | all | 143.9 (141.3-144.9) | - | - | - | 0.43 (0.42-0.44) | 3110400 (3110400-3110400) | 3 | stable |
+| d | P1 | - | 50.2 (50.2-50.3) | 50.9 (50.8-50.9) | - | - | - | 3 | stable |
+| d | P2 | - | 64.0 (63.9-64.0) | 64.9 (64.8-65.3) | - | - | - | 3 | stable |
+| d | P3 | - | 64.4 (64.2-64.4) | 65.3 (65.1-65.3) | - | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | all | 334.6 (332.9-335.1) | - | - | - | 0.87 (0.87-0.87) | 3110400 (3110400-3110400) | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | P1 | - | 25.7 (25.7-25.8) | 26.2 (26.1-26.3) | - | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | P2 | - | 26.0 (26.0-26.1) | 26.5 (26.3-26.6) | - | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | P3 | - | 27.4 (27.3-27.5) | 28.0 (27.8-28.1) | - | - | - | 3 | stable |
+| d (P1=gpu P2=dla P3=pva) | all | 149.5 (147.4-161.5) | - | - | - | 0.54 (0.54-0.57) | 5184000 (5184000-5184000) | 3 | stable |
+| d (P1=gpu P2=dla P3=pva) | P1 | - | 47.9 (47.5-48.0) | 48.9 (48.8-53.0) | - | - | - | 3 | stable |
+| d (P1=gpu P2=dla P3=pva) | P2 | - | 62.3 (62.2-62.3) | 64.7 (64.3-67.3) | - | - | - | 3 | stable |
+| d (P1=gpu P2=dla P3=pva) | P3 | - | 9.8 (9.8-9.9) | 11.4 (11.3-11.4) | - | - | - | 3 | stable |
+
+#### Orin NX real-time
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| d | all | 90.0 (90.0-90.0) | - | - | - | 0.27 (0.24-0.33) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
+| d | P1 | - | 10.3 (10.2-10.3) | 10.5 (10.4-10.5) | 0 (0-0) | - | - | 3 | stable |
+| d | P2 | - | 15.9 (15.9-16.0) | 16.0 (16.0-16.1) | 0 (0-0) | - | - | 3 | stable |
+| d | P3 | - | 1.4 (1.4-1.4) | 1.6 (1.5-1.6) | 0 (0-0) | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | all | 90.0 (90.0-90.0) | - | - | - | 0.23 (0.23-0.31) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
+| d (P1=gpu P2=gpu P3=gpu) | P1 | - | 10.3 (10.3-10.3) | 10.4 (10.4-10.4) | 0 (0-0) | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | P2 | - | 2.2 (2.2-2.2) | 2.2 (2.2-2.3) | 0 (0-0) | - | - | 3 | stable |
+| d (P1=gpu P2=gpu P3=gpu) | P3 | - | 3.1 (3.0-3.1) | 3.2 (3.2-3.2) | 0 (0-0) | - | - | 3 | stable |
+| d (P1=gpu P2=dla P3=pva) | all | 90.0 (90.0-90.0) | - | - | - | 0.30 (0.27-0.30) | 5184000 (5184000-5184000) | 3 | stable |
+| d (P1=gpu P2=dla P3=pva) | P1 | - | 9.3 (7.5-9.3) | 9.4 (9.4-9.4) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| d (P1=gpu P2=dla P3=pva) | P2 | - | 16.1 (16.1-20.7) | 16.2 (16.2-20.7) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| d (P1=gpu P2=dla P3=pva) | P3 | - | 5.0 (4.5-5.0) | 5.1 (5.0-5.1) | 0 (0-0) | - | - | 3 | stable |
+
+P2 on the GPU raises arm D capacity on both boards, 140.0 to 513.7 fps on the Orin AGX and 143.9 to 334.6 fps on the Orin NX, and cuts P2 real-time p50 from 21.1 to 5.6 ms on the Orin AGX and from 15.9 to 2.2 ms on the Orin NX. The DLA lane limits arm D capacity.
+
+P3 on the PVA leaves capacity about where the default is, 142.0 fps on the Orin AGX and 149.5 (147.4-161.5) on the Orin NX, and adds a U8 copy: Bytes/frame goes from 3110400 to 5184000. P3 real-time p50 on the Orin NX goes from 1.4 to 5.0 ms.
+
+The default placement did not visibly move with the extra PVA lane present: the earlier arm D rows are 140.7 fps on the Orin AGX and 149.8 fps on the Orin NX, against 140.0 and 143.9 here.
+
+Not measured: P2 on the GPU together with P3 on the PVA, a load heavier than three pipelines, other clips. Each board is a single session. No cause is claimed beyond what the tables show.
 
 ## Results
 
