@@ -7,7 +7,7 @@ import dataclasses
 import itertools
 import re
 
-from cpu_topology import core_label, core_types
+from cpu_topology import core_label, core_types, l2_groups
 
 TIMED_COMM = "l22-timed"
 UNPINNED_COMM = "l22-unpinned"
@@ -35,6 +35,13 @@ class Thread:
     migrated: list = dataclasses.field(default_factory=list)
 
 
+@dataclasses.dataclass
+class Start:
+    creator_cpu: int
+    cpu: int
+    idle_cpus: frozenset
+
+
 def events(lines):
     for line in lines:
         match = EVENT.search(line)
@@ -53,18 +60,31 @@ def timed_wakeups(lines):
     switches = collections.defaultdict(list)
     threads = {}
     wakeups = []
+    idle = set()
+    starts = {}
     for cpu, at_us, name, body in events(lines):
         if name == "sched_wakeup" and (m := WAKEUP.search(body)) and m[1] in TRACED_COMMS:
             woken_at[int(m[2])] = at_us
             threads.setdefault(int(m[2]), Thread(m[1], int(m[3]))).landed_on.append(int(m[4]))
+        elif name == "sched_wakeup_new" and (m := WAKEUP.search(body)):
+            starts[int(m[2])] = Start(cpu, int(m[4]), frozenset(idle))
         elif name == "sched_migrate_task" and (m := MIGRATE.search(body)) and m[1] in TRACED_COMMS:
             threads.setdefault(int(m[2]), Thread(m[1], int(m[3]))).migrated.append((int(m[4]), int(m[5])))
         elif name == "sched_switch" and (m := SWITCH.search(body)):
             switches[cpu].append((at_us, f"{m[1]}:{m[2]}"))
+            (idle.add if m[4] == "0" else idle.discard)(cpu)
             if int(m[4]) in woken_at:
                 since_us = woken_at.pop(int(m[4]))
                 wakeups.append(Wakeup(int(m[4]), cpu, at_us - since_us, holders_since(switches[cpu], since_us)))
-    return wakeups, threads
+    return wakeups, threads, starts
+
+
+def start_row(pid, comm, start, types, groups):
+    idle_in = {group: len(start.idle_cpus.intersection(group)) for group in groups}
+    own = next((str(n) for group, n in idle_in.items() if start.cpu in group), "n/a")
+    most = [str(max((n for group, n in idle_in.items() if core_label(group[0], types) == kind), default="n/a"))
+            for kind in ("P-core", "E-core")]
+    return [str(pid), comm, str(start.creator_cpu), str(start.cpu), core_label(start.cpu, types), own, *most]
 
 
 def table(header, rows):
@@ -75,8 +95,8 @@ def tally(names):
     return ", ".join(f"{name} {n}" for name, n in sorted(collections.Counter(names).items())) or "none"
 
 
-def report(lines, types, late_us=LATE_US):
-    wakeups, threads = timed_wakeups(lines)
+def report(lines, types, groups, late_us=LATE_US):
+    wakeups, threads, starts = timed_wakeups(lines)
     late = [w for w in wakeups if w.wait_us >= late_us]
     held = collections.Counter(task for w in late for task in w.holders)
     waits = [w.wait_us for w in late]
@@ -92,6 +112,11 @@ def report(lines, types, late_us=LATE_US):
                  [[str(pid), t.comm, str(t.prio), str(len(t.landed_on)), tally(core_label(c, types) for c in t.landed_on),
                    tally(f"{core_label(a, types)} to {core_label(b, types)}" for a, b in t.migrated)]
                   for pid, t in threads.items()])
+    out += ["", "where each traced thread started, and the idle cpus at that moment, counted per group of cpus sharing an L2:"]
+    out += table(["pid", "thread", "creator cpu", "first cpu", "core type", "idle in its group",
+                  "most idle in a P-core group", "most idle in an E-core group"],
+                 [start_row(pid, threads[pid].comm, start, types, groups)
+                  for pid, start in starts.items() if pid in threads])
     return "\n".join(out) + "\n"
 
 
@@ -101,7 +126,7 @@ def main():
     parser.add_argument("--late-us", type=int, default=LATE_US,
                         help="run-queue wait that makes a wakeup late; default half of wakeup's 1000 µs period")
     args = parser.parse_args()
-    print(report(args.trace, core_types(), args.late_us), end="")
+    print(report(args.trace, core_types(), l2_groups(), args.late_us), end="")
 
 
 if __name__ == "__main__":
