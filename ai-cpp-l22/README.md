@@ -445,6 +445,43 @@ remaining samples. Isolating further needs a host where `isolcpus`, `nohz` or
 `wakeup` times a timer wake-up, not a thread-to-thread wake; that is the
 `handoff` probe below. `SCHED_FIFO` on an unpinned thread was not measured.
 
+#### Tracing the holder and the E-core placement: not run yet
+
+`sched_trace.sh` records `sched_wakeup`, `sched_switch` and
+`sched_migrate_task` while one `sched_lab.py` subcommand runs. The timed thread
+of `wakeup` and the waiter of `handoff` are named `l22-timed` when pinned and
+`l22-unpinned` when not. It needs root and
+a writable tracefs, and refuses otherwise. It enables the events in its own
+tracefs instance and removes that instance on every exit, so the host's tracing
+state stays as it was. It changes nothing else. Run one capture at a time, on
+an idle host, with `sched_native` built for the host's `python3`:
+
+```bash
+sudo env PYTHONPATH="$PYTHONPATH" ./sched_trace.sh wakeup.trace wakeup --cpu 6 --hogs 0
+sudo env PYTHONPATH="$PYTHONPATH" ./sched_trace.sh handoff.trace handoff --wait futex
+./sched_trace_report.py wakeup.trace
+./sched_trace_report.py handoff.trace --late-us 50
+```
+
+The report has four parts:
+
+- **Late wakeups.** One row per wakeup of either name whose run-queue wait (its
+  `sched_wakeup` to the `sched_switch` that runs it) is at least `--late-us`
+  (default 500 µs, half of `wakeup`'s period). Columns: pid, the cpu it ran on,
+  its core type from `cpu_topology.py`, the wait, and every task switched out
+  on that cpu during the wait, as `comm:pid`.
+- **Holders.** How many late wakeups each of those tasks appears in.
+- **Totals.** Late wakeups out of all wakeups, and their summed and largest wait.
+  Late here means run-queue wait only. Lateness from timer or idle exit is not
+  in these three events.
+- **Placement.** One row per traced thread, and every config row starts a
+  new one. Columns: name, prio (FIFO rows differ), wakeups, the core type of each
+  wakeup's `target_cpu`, and `sched_migrate_task` counts by source and
+  destination core type. In `handoff`, the `l22-unpinned` rows answer where
+  the unpinned waiter lands.
+
+No trace has been captured, so there is no result yet.
+
 ### Context-switch latency
 
 Two threads pinned to the same cpu hand a token back and forth, over a pipe
@@ -791,6 +828,8 @@ from `rt-tests`, same idea as `sched_lab.py wakeup`.
 | [sched_native.cpp](sched_native.cpp) | Pinning by native handle, `SCHED_FIFO`, `mlockall`, the timed workload, the wake-up probe, the context-switch and core-to-core ping-pongs, the spin, futex, `condition_variable` and `atomic::wait` handoff |
 | [sched_lab.py](sched_lab.py) | The CLI: `topology`, `pin`, `fifo`, `mlock`, `cores`, `wakeup`, `switch`, `core2core`, `handoff` |
 | [cpu_topology.py](cpu_topology.py) | P/E split and power state from sysfs, read-only |
+| [sched_trace.sh](sched_trace.sh) | Root only: records three sched tracepoints in a private tracefs instance while one `sched_lab.py` subcommand runs |
+| [sched_trace_report.py](sched_trace_report.py) | Reads that trace: late wakeups of `l22-timed` and `l22-unpinned`, who held the cpu, where each thread landed and migrated |
 | [CMakeLists.txt](CMakeLists.txt) | Build configuration (`NOMINSIZE` so `-O3` is not overridden) |
 | [test_sched.py](test_sched.py) | Through the CLI: where a pinned thread ran, both sides of `SCHED_FIFO` and `mlockall`, sysfs parsing, the labels of every measured row |
 

@@ -1,6 +1,7 @@
 """Lesson 22 through its CLI. Deterministic outcomes only: where a thread ran,
 whether a request was granted, what sysfs says. No timing thresholds."""
 
+import contextlib
 import os
 import pathlib
 import re
@@ -11,6 +12,7 @@ import sys
 import pytest
 
 from cpu_topology import core_types, parse_cpulist
+from sched_trace_report import TIMED_COMM, UNPINNED_COMM
 
 LAB = pathlib.Path(__file__).resolve().parent / "sched_lab.py"
 CAP_SYS_NICE = 23
@@ -371,3 +373,28 @@ class TestWakeupHolders:
         result = lab("wakeup", "--unpinned", "--samples", "5", "--repeats", "1", "--holders")
         assert result.returncode != 0
         assert "--holders" in result.stderr and "--unpinned" in result.stderr and "unrecognized" not in result.stderr
+
+
+def thread_names(pid):
+    names = set()
+    for comm in pathlib.Path(f"/proc/{pid}/task").glob("*/comm"):
+        with contextlib.suppress(OSError):
+            names.add(comm.read_text().strip())
+    return names
+
+
+class TestTimedThreadName:
+    @pytest.mark.skipif(not two_allowed_cpus(), reason="needs two cpus in the affinity mask")
+    @pytest.mark.parametrize("args, name", [
+        (["wakeup", "--cpu", str(max(os.sched_getaffinity(0))), "--hogs", "0"], TIMED_COMM),
+        (["handoff", "--wait", "futex"], UNPINNED_COMM),
+    ])
+    def test_the_measured_thread_carries_the_name_sched_trace_report_looks_for(self, args, name):
+        run = subprocess.Popen([sys.executable, str(LAB), *args, "--samples", "2000", "--repeats", "1"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        names = set()
+        while run.poll() is None and name not in names:
+            names |= thread_names(run.pid)
+        run.kill()
+        run.wait()
+        assert name in names
