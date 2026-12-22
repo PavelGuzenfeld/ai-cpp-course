@@ -23,9 +23,9 @@ namespace arm_d {
 
 enum class Mode { capacity, realtime };
 
-enum class Engine { gpu, dla, cpu };
+enum class Engine { gpu, dla, cpu, pva };
 
-inline constexpr std::array engines{Engine::gpu, Engine::dla, Engine::cpu};
+inline constexpr std::array engines{Engine::gpu, Engine::dla, Engine::cpu, Engine::pva};
 
 struct Stage {
     Engine engine;
@@ -41,25 +41,36 @@ struct PlacementError : std::invalid_argument {
     using std::invalid_argument::invalid_argument;
 };
 
+inline constexpr int pva_flow_window = 11;
+
 struct Placement {
     Engine p2 = Engine::dla;
+    Engine p3 = Engine::gpu;
 
     std::string line() const
     {
-        return std::string("placement P1=gpu P2=") + (p2 == Engine::gpu ? "gpu" : "dla") + " P3=gpu";
+        return std::string("placement P1=gpu P2=") + (p2 == Engine::gpu ? "gpu" : "dla") + (p3 == Engine::pva ? " P3=pva p3_window=" + std::to_string(pva_flow_window) : " P3=gpu");
     }
 };
 
 inline Placement placement_from_environment()
 {
-    auto const* value = std::getenv("D_PLACEMENT_P2");
-    if (!value || !*value || std::string_view(value) == "dla") {
-        return {};
+    Placement placement;
+    auto const* p2 = std::getenv("D_PLACEMENT_P2");
+    if (p2 && *p2 && std::string_view(p2) != "dla") {
+        if (std::string_view(p2) != "gpu") {
+            throw PlacementError(std::string("D_PLACEMENT_P2 must be dla or gpu, got ") + p2);
+        }
+        placement.p2 = Engine::gpu;
     }
-    if (std::string_view(value) != "gpu") {
-        throw PlacementError(std::string("D_PLACEMENT_P2 must be dla or gpu, got ") + value);
+    auto const* p3 = std::getenv("D_PLACEMENT_P3");
+    if (p3 && *p3 && std::string_view(p3) != "gpu") {
+        if (std::string_view(p3) != "pva") {
+            throw PlacementError(std::string("D_PLACEMENT_P3 must be gpu or pva, got ") + p3);
+        }
+        placement.p3 = Engine::pva;
     }
-    return {Engine::gpu};
+    return placement;
 }
 
 /// On the GPU, resize and classify are one stage: a pipeline must move to a later engine at each stage.
