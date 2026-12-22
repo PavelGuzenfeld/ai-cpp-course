@@ -57,4 +57,4 @@ performance problems, not toy examples."
 
 "Stop rewriting everything in C++. Learn to replace only what matters."
 
-[Title card: "Production C++ for CV/AI Python Developers — Enroll Now"]
+[Title card: "Performance-aware Edge AI for AI/CV Developers — Enroll Now"]

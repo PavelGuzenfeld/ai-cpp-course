@@ -1,4 +1,4 @@
-# Production C++ for CV/AI Python Developers
+# Performance-aware Edge AI for AI/CV Developers
 
 ## Subtitle
 

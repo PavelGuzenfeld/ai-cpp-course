@@ -1,6 +1,6 @@
 # edge-ai-performance-aware-course
 
-**Production C++ for CV/AI Python Developers**
+**Performance-aware Edge AI for AI/CV Developers**
 
 [![Version](https://img.shields.io/badge/version-0.4.0-blue.svg)](VERSION)
 
