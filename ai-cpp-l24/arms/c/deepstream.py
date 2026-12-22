@@ -87,6 +87,9 @@ class Session:
         message = self.bus.timed_pop_filtered(int(timeout_s * Gst.SECOND), types.ERROR | types.EOS | types.WARNING | types.STATE_CHANGED)
         if self.seek_error:
             return self.seek_error
+        if self.recorder.first_stall_seen():
+            _, state, _ = self.pipeline.get_state(0)
+            self.recorder.stall_state = Gst.Element.state_get_name(state)
         if message is None:
             return None
         source = message.src.get_name()

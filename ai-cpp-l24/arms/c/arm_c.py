@@ -25,6 +25,8 @@ CONFIG_FILES = {"p1": "p1_yolov8.txt", "p2": "p2_resnet50.txt"}
 P3_CONVERSIONS = {"copy_vic": " copy-hw=2", "compute_gpu": " compute-hw=1", "stock": ""}
 LOOP_METHODS = {"file_loop": "true", "seek": "false", "probe": "false"}
 MAX_BUS_LINES = 20
+STALL_S = 3.0
+RESUME_HORIZONS_S = (1, 5)
 
 
 @dataclass(frozen=True)
@@ -60,8 +62,8 @@ def launch_description(mode, clip, configs, p3_convert="copy_vic", loop_method="
 class Recorder:
     """Called from GStreamer streaming threads. Records only between `open` and `close`."""
 
-    def __init__(self, mode, clock):
-        self.mode, self.clock = mode, clock
+    def __init__(self, mode, clock, stall_s=STALL_S):
+        self.mode, self.clock, self.stall_s = mode, clock, stall_s
         self.lock = threading.Lock()
         self.ready_at = {}
         self.finished = set()
@@ -73,6 +75,9 @@ class Recorder:
         self.loop_seeks = 0
         self.eos_pending_at = self.last_frame_at = self.streamed_s = None
         self.bus_lines = []
+        self.truncation_reason = self.stall_state = None
+        self.stall_seen = False
+        self.frame_times, self.seek_times = [], []
         self.window_started_at = self.window_s = 0
         self.frames_per_second = collections.Counter()
         self.drops = dict.fromkeys(PIPELINES, 0)
@@ -85,6 +90,7 @@ class Recorder:
                 self.frames_in += 1
                 self.frames_per_second[int(now - self.window_started_at)] += 1
                 self.last_frame_at = now
+                self.frame_times.append(now)
                 if self.loop_pending_at is not None:
                     self.loop_restart_ms.append((now - self.loop_pending_at) * 1000)
             self.loop_pending_at = self.eos_pending_at = None
@@ -108,12 +114,25 @@ class Recorder:
         with self.lock:
             self.loop_pending_at = now
             self.loop_seeks += 1
+            if self.recording:
+                self.seek_times.append(now)
 
     def end_of_stream(self):
         now = self.clock()
         with self.lock:
             if self.recording:
                 self.eos_pending_at = now
+
+    def first_stall_seen(self):
+        now = self.clock()
+        with self.lock:
+            if self.mode != "capacity" or not self.recording or self.stall_seen:
+                return False
+            self.stall_seen = now - self.last_delivery_at() >= self.stall_s
+            return self.stall_seen
+
+    def last_delivery_at(self):
+        return self.window_started_at if self.last_frame_at is None else self.last_frame_at
 
     def bus_event(self, event, source, text):
         now = self.clock()
@@ -130,6 +149,13 @@ class Recorder:
         with self.lock:
             return self.finished == set(PIPELINES)
 
+    def truncation_at(self, window_end):
+        if self.eos_pending_at is not None:
+            return "eos"
+        if window_end - self.last_delivery_at() >= self.stall_s:
+            return "stall"
+        return None
+
     def set_recording(self, recording):
         now = self.clock()
         with self.lock:
@@ -137,8 +163,10 @@ class Recorder:
                 self.window_started_at = now
             else:
                 self.window_s = now - self.window_started_at
-                if self.mode == "capacity" and self.eos_pending_at is not None:
-                    self.streamed_s = (self.last_frame_at or self.window_started_at) - self.window_started_at
+                if self.mode == "capacity":
+                    self.truncation_reason = self.truncation_at(now)
+                    if self.truncation_reason:
+                        self.streamed_s = self.last_delivery_at() - self.window_started_at
             self.recording = recording
 
 
@@ -154,6 +182,12 @@ def pump(session, clock, seconds, until=lambda: False):
     return True
 
 
+def frames_after(recorder, seek_at, horizon_s):
+    if seek_at + horizon_s > recorder.window_started_at + recorder.window_s:
+        return "n/a"
+    return sum(seek_at < t <= seek_at + horizon_s for t in recorder.frame_times)
+
+
 def report(recorder, parser_bytes, loop_method, out):
     print(f"loop_method name={loop_method}", file=out)
     print(f"loop_seeks count={recorder.loop_seeks}", file=out)
@@ -163,11 +197,16 @@ def report(recorder, parser_bytes, loop_method, out):
     for second in range(math.ceil(recorder.window_s)):
         print(f"timeline second={second} frames={recorder.frames_per_second[second]}", file=out)
     if recorder.streamed_s is not None:
-        print(f"window_truncated streamed_s={recorder.streamed_s:.3f} reason=eos", file=out)
+        print(f"window_truncated streamed_s={recorder.streamed_s:.3f} reason={recorder.truncation_reason}", file=out)
+    if recorder.stall_state:
+        print(f"stall_state state={recorder.stall_state}", file=out)
     for t_s, event, source, text in recorder.bus_lines:
         print(f"bus t_s={t_s:.3f} event={event} src={source}" + (f" text={' '.join(text.split())}" if text else ""), file=out)
     for restart_ms in recorder.loop_restart_ms:
         print(f"loop restart_ms={restart_ms:.3f}", file=out)
+    for seek_at in recorder.seek_times:
+        counts = [frames_after(recorder, seek_at, horizon) for horizon in RESUME_HORIZONS_S]
+        print(f"loop_resume seek_t_s={seek_at - recorder.window_started_at:.3f} frames_after_1s={counts[0]} frames_after_5s={counts[1]}", file=out)
     print(f"frames_in count={recorder.frames_in}", file=out)
     print(f"bytes_copied total={recorder.host_copy_bytes + parser_bytes}", file=out)
     for name in PIPELINES:
@@ -187,10 +226,23 @@ def measure(session, recorder, clock, warmup_s, measure_s, out_dir):
     return session.parser_bytes() - parser_before
 
 
+def stall_threshold():
+    raw = os.environ.get("STREAM_STALL_S", str(STALL_S))
+    try:
+        value = float(raw)
+    except ValueError:
+        value = 0
+    if not (math.isfinite(value) and value > 0):
+        print(f"STREAM_STALL_S must be a positive number of seconds, got {raw}", file=sys.stderr)
+        sys.exit(2)
+    return value
+
+
 def main(argv, backend, out=sys.stdout):
     mode, clip, warmup_s, measure_s, out_dir = argv
     p3_convert = os.environ.get("P3_CONVERT", "copy_vic")
     loop_method = os.environ.get("LOOP_METHOD", "file_loop")
+    stall_s = stall_threshold()
     if loop_method not in LOOP_METHODS:
         sys.exit(f"LOOP_METHOD must be one of {', '.join(LOOP_METHODS)}, got {loop_method}")
     if p3_convert not in P3_CONVERSIONS:
@@ -202,7 +254,7 @@ def main(argv, backend, out=sys.stdout):
     configs = nvinfer_configs(yolo_engine, resnet_engine, parser_lib)
     for name, text in configs.items():
         Path(paths[name]).write_text(text)
-    recorder = Recorder(mode, backend.clock)
+    recorder = Recorder(mode, backend.clock, stall_s)
     session = backend.open_session(launch_description(mode, clip, paths, p3_convert, loop_method), recorder, loop_method)
     try:
         parser_bytes = measure(session, recorder, backend.clock, float(warmup_s), float(measure_s), out_dir)

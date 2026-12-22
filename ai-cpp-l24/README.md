@@ -423,10 +423,11 @@ Loop cost ([#399](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/399)): 
 does a flushing seek to 0. The log names the method (`loop_method name=`) and counts the seeks (`loop_seeks count=`). `loop restart_ms=` is the time from a seek to the next frame at the tee
 and is printed only when a frame follows the seek inside the window.
 
-End of stream ([#404](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/404)): when end of stream reaches the bus in a capacity window and no frame follows, the arm prints `window_truncated streamed_s=S reason=eos`.
-`arm_table.py` then divides frames by `S` instead of the window and labels the row `ended at end of stream after N s`, never `stable`.
-`LOOP_METHOD=probe` is an untried loop method: it drops the end-of-stream event on the sink pad of the `source` identity and does the flushing seek from a separate thread.
+End of stream ([#404](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/404)): when a capacity window ends with no frame for `STREAM_STALL_S` seconds (default 3), or end of stream reached the bus and no frame followed, the arm prints `window_truncated streamed_s=S reason=stall` or `reason=eos`.
+`arm_table.py` then divides frames by `S` instead of the window and labels the row `stream stalled after N s` or `ended at end of stream after N s`, never `stable`.
+`LOOP_METHOD=probe` drops the end-of-stream event on the sink pad of the `source` identity and does the flushing seek from a separate thread.
 The log also carries up to 20 `bus t_s=T event=E src=NAME` lines from the window (EOS, warnings, errors, state changes away from playing), `T` seconds after the window opened.
+After each seek inside the window, `loop_resume seek_t_s=T frames_after_1s=N frames_after_5s=M` counts the frames that followed (`n/a` when the window ended first). At the first stall, `stall_state state=S` names the pipeline state.
 
 One board session on an Orin AGX, capacity mode, 75 s clip: about 56 frames per second until second 29 of the window, then 0 frames from second 30 to the end of the window, in every repeat,
 with both `LOOP_METHOD` values. `seek` logged `loop_seeks count=1` in capacity and 0 in real-time, and no `restart_ms` line. On the 480 s clip the arm streamed about 56 frames per second for all 60 s.

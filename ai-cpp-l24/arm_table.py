@@ -10,11 +10,12 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 UNSTABLE_SPREAD = 0.10
+TRUNCATION_TEXT = {"eos": "ended at end of stream", "stall": "stream stalled"}
 HEADER = re.compile(r"^@@ arm=(\S+) mode=(capacity|realtime) repeat=(\d+) measured_s=([0-9.]+)$")
 FRAME = re.compile(r"^frame pipeline=(\S+) latency_ms=([0-9.]+)$")
 FRAMES_IN = re.compile(r"^frames_in count=(\d+)$")
 BYTES_COPIED = re.compile(r"^bytes_copied total=(\d+)$")
-TRUNCATED = re.compile(r"^window_truncated streamed_s=([0-9.]+) reason=eos$")
+TRUNCATED = re.compile(r"^window_truncated streamed_s=([0-9.]+) reason=(eos|stall)$")
 DROPS = re.compile(r"^drops pipeline=(\S+) count=(\d+)$")
 CPU_CORES = re.compile(r"^cpu_cores=([0-9.]+)$")
 PLACEMENT = re.compile(r"^placement P1=(\S+) P2=(\S+) P3=(\S+)(?: p3_window=\d+)?$")
@@ -38,6 +39,7 @@ class Repeat:
     bytes_copied: int | None = None
     cpu_cores: float | None = None
     streamed_s: float | None = None
+    truncation_reason: str | None = None
     not_run: str | None = None
 
     def window_s(self):
@@ -79,6 +81,7 @@ def parse_line(current, line):
         current.cpu_cores = float(match.group(1))
     elif match := TRUNCATED.match(line):
         current.streamed_s = float(match.group(1))
+        current.truncation_reason = match.group(2)
     elif match := NOT_RUN.match(line):
         current.not_run = match.group(1)
     elif (match := PLACEMENT.match(line)) and match.groups() != DEFAULT_PLACEMENT:
@@ -112,11 +115,13 @@ def summarize(values, decimals):
 
 
 def ended_label(runs):
-    ended = [r.streamed_s for r in runs if r.streamed_s is not None]
-    if not ended:
-        return None
-    label = f"ended at end of stream after {statistics.median(ended):.0f} s"
-    return label if len(ended) == len(runs) else f"{label} ({len(ended)} of {len(runs)} repeats)"
+    labels = []
+    for reason, text in TRUNCATION_TEXT.items():
+        ended = [r.streamed_s for r in runs if r.truncation_reason == reason]
+        if ended:
+            label = f"{text} after {statistics.median(ended):.0f} s"
+            labels.append(label if len(ended) == len(runs) else f"{label} ({len(ended)} of {len(runs)} repeats)")
+    return "; ".join(labels) or None
 
 
 def row(arm, pipeline, runs, metrics):

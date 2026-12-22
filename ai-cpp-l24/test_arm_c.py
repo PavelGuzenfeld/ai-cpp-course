@@ -169,9 +169,10 @@ def test_p3_copies_nvmm_to_grey_system_memory_on_vic_in_both_modes():
 
 
 class FakeSession:
-    def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None, silent_polls=(), loop_at_poll=None, loop_again_at_poll=None, eos_at_poll=None, bus_events=()):
+    def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None, silent_polls=(), loop_at_poll=None, loop_again_at_poll=None, eos_at_poll=None, bus_events=(), stall_state_at_poll=None):
         self.clock, self.recorder = clock, recorder
         self.eos_at_poll, self.bus_events = eos_at_poll, dict(bus_events)
+        self.stall_state_at_poll = stall_state_at_poll
         self.loading_polls, self.overruns_per_poll, self.error_at_poll = loading_polls, overruns_per_poll, error_at_poll
         self.silent_polls, self.loop_at_poll, self.loop_again_at_poll = set(silent_polls), loop_at_poll, loop_again_at_poll
         self.polls, self.parser_total, self.stopped = 0, 0, False
@@ -184,6 +185,8 @@ class FakeSession:
         start = self.clock.now
         if self.polls == self.eos_at_poll:
             self.recorder.end_of_stream()
+        if self.polls == self.stall_state_at_poll:
+            self.recorder.stall_state = "PAUSED"
         if self.polls in self.bus_events:
             self.recorder.bus_event(*self.bus_events[self.polls])
         if self.eos_at_poll is not None and self.polls >= self.eos_at_poll:
@@ -703,3 +706,112 @@ def test_diagnose_script_removes_its_scratch_directory_on_exit(tmp_path):
 
 def test_diagnose_script_is_executable():
     assert DIAGNOSE_SCRIPT.stat().st_mode & stat.S_IXUSR
+
+
+STALLED = set(range(8, 60))
+
+
+def test_window_that_ends_in_a_stall_reports_the_seconds_streamed_before_it(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=10, silent_polls=STALLED)
+    assert lines_of(output, "window_truncated ") == ["window_truncated streamed_s=3.000 reason=stall"]
+
+
+def test_a_gap_that_ends_with_frames_again_is_not_a_stall(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=10, silent_polls={7, 8, 9, 10})
+    assert not lines_of(output, "window_truncated ")
+
+
+def test_a_trailing_gap_shorter_than_the_stall_threshold_is_not_a_stall(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4, silent_polls={7})
+    assert not lines_of(output, "window_truncated ")
+
+
+def test_stall_threshold_comes_from_the_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("STREAM_STALL_S", "1")
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4, silent_polls={7})
+    assert lines_of(output, "window_truncated ") == ["window_truncated streamed_s=2.000 reason=stall"]
+
+
+@pytest.mark.parametrize("value", ["soon", "0", "-1"])
+def test_unknown_stall_threshold_exits_two_before_the_session_opens(tmp_path, monkeypatch, value):
+    monkeypatch.setenv("STREAM_STALL_S", value)
+    with pytest.raises(SystemExit) as stopped:
+        run_arm(tmp_path, "capacity")
+    assert stopped.value.code == 2
+
+
+def test_realtime_window_is_never_reported_as_stalled(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "realtime", warmup_s=2, measure_s=10, silent_polls=STALLED)
+    assert not lines_of(output, "window_truncated ")
+
+
+def test_stalled_log_is_accepted_by_arm_table_and_labelled_as_a_stall(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=10, silent_polls=STALLED)
+    log = tmp_path / "arm.log"
+    log.write_text("@@ arm=c mode=capacity repeat=1 measured_s=10.00\n" + output + "cpu_cores=1.00\n")
+    result = subprocess.run([sys.executable, str(TABLE), str(log)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "stream stalled after 3 s" in result.stdout
+
+
+def test_a_seek_inside_the_window_reports_how_many_frames_followed_in_one_and_five_seconds(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=10, loop_at_poll=5)
+    assert lines_of(output, "loop_resume ") == ["loop_resume seek_t_s=1.000 frames_after_1s=1 frames_after_5s=5"]
+
+
+def test_resume_count_is_not_available_when_the_window_ends_before_the_horizon(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4, loop_at_poll=5)
+    assert lines_of(output, "loop_resume ") == ["loop_resume seek_t_s=1.000 frames_after_1s=1 frames_after_5s=n/a"]
+
+
+def test_a_seek_that_no_frame_follows_reports_zero_frames(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=10, loop_at_poll=5, silent_polls=set(range(6, 60)))
+    assert lines_of(output, "loop_resume ") == ["loop_resume seek_t_s=1.000 frames_after_1s=0 frames_after_5s=0"]
+
+
+def test_a_seek_before_the_window_opens_prints_no_resume_line(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4, loop_at_poll=1)
+    assert not lines_of(output, "loop_resume ")
+
+
+def test_stall_state_is_printed_once_when_the_session_recorded_one(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=10, silent_polls=STALLED, stall_state_at_poll=9)
+    assert lines_of(output, "stall_state ") == ["stall_state state=PAUSED"]
+
+
+def test_no_stall_state_line_without_a_stall(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity")
+    assert not lines_of(output, "stall_state ")
+
+
+def stalling_recorder(clock, stall_s=3.0):
+    recorder = arm_c.Recorder("capacity", clock, stall_s)
+    recorder.set_recording(True)
+    return recorder
+
+
+def test_session_reads_the_pipeline_state_the_first_time_the_recorder_sees_a_stall(deepstream_on_path):
+    clock = FakeClock()
+    recorder = stalling_recorder(clock)
+    session, pipeline = deepstream_session("file_loop", recorder, message=None)
+    session.bus.message = None
+    pipeline.get_state = lambda timeout: ("ok", "PAUSED", "VOID_PENDING")
+    session.poll(0.1)
+    assert recorder.stall_state is None
+    clock.now += 3
+    session.poll(0.1)
+    assert recorder.stall_state == "PAUSED"
+
+
+def test_session_reads_the_pipeline_state_only_once_per_run(deepstream_on_path):
+    clock = FakeClock()
+    recorder = stalling_recorder(clock)
+    session, pipeline = deepstream_session("file_loop", recorder)
+    session.bus.message = None
+    states = iter(["PAUSED", "PLAYING"])
+    pipeline.get_state = lambda timeout: ("ok", next(states), "VOID_PENDING")
+    clock.now += 3
+    session.poll(0.1)
+    clock.now += 3
+    session.poll(0.1)
+    assert recorder.stall_state == "PAUSED"

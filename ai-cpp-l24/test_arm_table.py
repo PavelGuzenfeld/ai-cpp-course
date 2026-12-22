@@ -287,3 +287,17 @@ def test_pipeline_percentiles_use_only_the_frames_delivered_before_the_stream_en
 def test_log_without_a_truncation_line_is_still_stable(tmp_path):
     rows = rows_for(tmp_path, *repeats([{}, {}, {}]))
     assert rows[("capacity", "A", "all")]["status"] == "stable"
+
+
+def test_stalled_window_is_labelled_as_a_stall_not_as_end_of_stream(tmp_path):
+    log = repeat_log(measured_s=10).replace("frames_in", "window_truncated streamed_s=5.0 reason=stall\nframes_in")
+    rows = rows_for(tmp_path, log)
+    for pipeline in ("all", *PIPELINES):
+        assert rows[("capacity", "A", pipeline)]["status"] == "stream stalled after 5 s"
+
+
+def test_stalled_and_ended_repeats_are_both_named(tmp_path):
+    stalled = repeat_log(repeat=2).replace("frames_in", "window_truncated streamed_s=7.0 reason=stall\nframes_in")
+    rows = rows_for(tmp_path, truncated_log(5.0, repeat=1), stalled)
+    status = rows[("capacity", "A", "all")]["status"]
+    assert status == "ended at end of stream after 5 s (1 of 2 repeats); stream stalled after 7 s (1 of 2 repeats)"
