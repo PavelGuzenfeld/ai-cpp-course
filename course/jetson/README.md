@@ -24,7 +24,7 @@ memory:
 
 ```
 ARM CPU ---+
-           |--- Unified LPDDR5 (Orin: ~205 GB/s)
+           |--- Unified LPDDR5 (Orin NX: 102 GB/s, Orin AGX: 205 GB/s)
 GPU     ---+
 ```
 

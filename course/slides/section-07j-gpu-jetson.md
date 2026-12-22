@@ -7,7 +7,7 @@
 ## Video 7J.1: Why Jetson Is Different (~10 min)
 
 ### Slides
-- Slide 1: Desktop vs Jetson architecture -- Desktop: CPU (DDR5) --[PCIe ~11.7 GB/s]-- GPU (GDDR6 ~313 GB/s) (RTX 3060 Laptop, PCIe 4.0 x8, measured). Jetson: CPU + GPU share unified LPDDR5 (~205 GB/s on Orin).
+- Slide 1: Desktop vs Jetson architecture -- Desktop: CPU (DDR5) --[PCIe ~11.7 GB/s]-- GPU (GDDR6 ~313 GB/s) (RTX 3060 Laptop, PCIe 4.0 x8, measured). Jetson: CPU + GPU share unified LPDDR5 (102 GB/s on Orin NX, 205 GB/s on Orin AGX).
 - Slide 2: No PCIe bus means no PCIe tax. `cudaMallocManaged` is zero-copy on Jetson. The entire L7 desktop lesson is built around avoiding PCIe transfers -- on Jetson, that problem does not exist.
 - Slide 3: What IS the bottleneck on Jetson? Memory bandwidth (shared between CPU and GPU), compute capacity (fewer CUDA cores), and power/thermal limits (15-50W vs desktop 300W+).
 - Slide 4: Jetson hardware lineup -- Orin AGX (2048 cores, 64GB, 15-50W budgets, MAXN unbudgeted) and Orin NX (1024 cores, 16GB, 10-25W, up to 40W in Super mode). The course setup needs JetPack 6, which runs on Orin only, so Xavier NX and Nano are not supported.
