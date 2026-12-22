@@ -14,6 +14,7 @@ HEADER = re.compile(r"^@@ arm=(\S+) mode=(capacity|realtime) repeat=(\d+) measur
 FRAME = re.compile(r"^frame pipeline=(\S+) latency_ms=([0-9.]+)$")
 FRAMES_IN = re.compile(r"^frames_in count=(\d+)$")
 BYTES_COPIED = re.compile(r"^bytes_copied total=(\d+)$")
+TRUNCATED = re.compile(r"^window_truncated streamed_s=([0-9.]+) reason=eos$")
 DROPS = re.compile(r"^drops pipeline=(\S+) count=(\d+)$")
 CPU_CORES = re.compile(r"^cpu_cores=([0-9.]+)$")
 PLACEMENT = re.compile(r"^placement P1=(\S+) P2=(\S+) P3=(\S+)(?: p3_window=\d+)?$")
@@ -36,7 +37,11 @@ class Repeat:
     frames_in: int | None = None
     bytes_copied: int | None = None
     cpu_cores: float | None = None
+    streamed_s: float | None = None
     not_run: str | None = None
+
+    def window_s(self):
+        return self.measured_s if self.streamed_s is None else self.streamed_s
 
     def label(self):
         return f"arm={self.arm} mode={self.mode}"
@@ -72,6 +77,8 @@ def parse_line(current, line):
         current.drops[match.group(1)] = int(match.group(2))
     elif match := CPU_CORES.match(line):
         current.cpu_cores = float(match.group(1))
+    elif match := TRUNCATED.match(line):
+        current.streamed_s = float(match.group(1))
     elif match := NOT_RUN.match(line):
         current.not_run = match.group(1)
     elif (match := PLACEMENT.match(line)) and match.groups() != DEFAULT_PLACEMENT:
@@ -104,7 +111,15 @@ def summarize(values, decimals):
     return cell, (high - low) > UNSTABLE_SPREAD * median
 
 
-def row(arm, pipeline, count, metrics):
+def ended_label(runs):
+    ended = [r.streamed_s for r in runs if r.streamed_s is not None]
+    if not ended:
+        return None
+    label = f"ended at end of stream after {statistics.median(ended):.0f} s"
+    return label if len(ended) == len(runs) else f"{label} ({len(ended)} of {len(runs)} repeats)"
+
+
+def row(arm, pipeline, runs, metrics):
     cells, unstable = [], []
     for metric in metrics:
         if metric is None:
@@ -116,21 +131,21 @@ def row(arm, pipeline, count, metrics):
         if is_unstable:
             unstable.append(name)
     status = f"unstable ({', '.join(unstable)} spread over {UNSTABLE_SPREAD:.0%})" if unstable else "stable"
-    return [arm, pipeline, *cells, str(count), status]
+    return [arm, pipeline, *cells, str(len(runs)), ended_label(runs) or status]
 
 
 def aggregate_row(arm, runs):
-    fps = [sum(len(v) for v in r.latencies.values()) / r.measured_s for r in runs]
+    fps = [sum(len(v) for v in r.latencies.values()) / r.window_s() for r in runs]
     cpu = [r.cpu_cores for r in runs]
     bytes_per_frame = [r.bytes_copied / r.frames_in for r in runs]
-    return row(arm, "all", len(runs), [("fps", fps, 1), None, None, None, ("cpu", cpu, 2), ("bytes", bytes_per_frame, 0)])
+    return row(arm, "all", runs, [("fps", fps, 1), None, None, None, ("cpu", cpu, 2), ("bytes", bytes_per_frame, 0)])
 
 
 def pipeline_row(arm, mode, pipeline, runs):
     p50 = [nearest_rank(r.latencies[pipeline], 50) for r in runs]
     p99 = [nearest_rank(r.latencies[pipeline], 99) for r in runs]
     drops = ("drops", [r.drops[pipeline] for r in runs], 0) if mode == "realtime" else None
-    return row(arm, pipeline, len(runs), [None, ("p50", p50, 1), ("p99", p99, 1), drops, None, None])
+    return row(arm, pipeline, runs, [None, ("p50", p50, 1), ("p99", p99, 1), drops, None, None])
 
 
 def not_run_row(arm, runs):

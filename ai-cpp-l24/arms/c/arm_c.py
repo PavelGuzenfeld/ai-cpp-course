@@ -23,7 +23,8 @@ RESNET_SCORES_BYTES = 1000 * 4
 FIRST_FRAME_TIMEOUT_S = 300
 CONFIG_FILES = {"p1": "p1_yolov8.txt", "p2": "p2_resnet50.txt"}
 P3_CONVERSIONS = {"copy_vic": " copy-hw=2", "compute_gpu": " compute-hw=1", "stock": ""}
-LOOP_METHODS = {"file_loop": "true", "seek": "false"}
+LOOP_METHODS = {"file_loop": "true", "seek": "false", "probe": "false"}
+MAX_BUS_LINES = 20
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,8 @@ class Recorder:
         self.loop_pending_at = None
         self.loop_restart_ms = []
         self.loop_seeks = 0
+        self.eos_pending_at = self.last_frame_at = self.streamed_s = None
+        self.bus_lines = []
         self.window_started_at = self.window_s = 0
         self.frames_per_second = collections.Counter()
         self.drops = dict.fromkeys(PIPELINES, 0)
@@ -81,9 +84,10 @@ class Recorder:
             if self.recording:
                 self.frames_in += 1
                 self.frames_per_second[int(now - self.window_started_at)] += 1
+                self.last_frame_at = now
                 if self.loop_pending_at is not None:
                     self.loop_restart_ms.append((now - self.loop_pending_at) * 1000)
-            self.loop_pending_at = None
+            self.loop_pending_at = self.eos_pending_at = None
 
     def done(self, pipeline, pts):
         now = self.clock()
@@ -105,6 +109,18 @@ class Recorder:
             self.loop_pending_at = now
             self.loop_seeks += 1
 
+    def end_of_stream(self):
+        now = self.clock()
+        with self.lock:
+            if self.recording:
+                self.eos_pending_at = now
+
+    def bus_event(self, event, source, text):
+        now = self.clock()
+        with self.lock:
+            if self.recording and len(self.bus_lines) < MAX_BUS_LINES:
+                self.bus_lines.append((now - self.window_started_at, event, source, text))
+
     def overrun(self, pipeline):
         with self.lock:
             if self.recording and self.mode == "realtime":
@@ -121,6 +137,8 @@ class Recorder:
                 self.window_started_at = now
             else:
                 self.window_s = now - self.window_started_at
+                if self.mode == "capacity" and self.eos_pending_at is not None:
+                    self.streamed_s = (self.last_frame_at or self.window_started_at) - self.window_started_at
             self.recording = recording
 
 
@@ -144,6 +162,10 @@ def report(recorder, parser_bytes, loop_method, out):
             print(f"frame pipeline={name} latency_ms={latency:.3f}", file=out)
     for second in range(math.ceil(recorder.window_s)):
         print(f"timeline second={second} frames={recorder.frames_per_second[second]}", file=out)
+    if recorder.streamed_s is not None:
+        print(f"window_truncated streamed_s={recorder.streamed_s:.3f} reason=eos", file=out)
+    for t_s, event, source, text in recorder.bus_lines:
+        print(f"bus t_s={t_s:.3f} event={event} src={source}" + (f" text={' '.join(text.split())}" if text else ""), file=out)
     for restart_ms in recorder.loop_restart_ms:
         print(f"loop restart_ms={restart_ms:.3f}", file=out)
     print(f"frames_in count={recorder.frames_in}", file=out)

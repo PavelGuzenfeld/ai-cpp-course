@@ -169,8 +169,9 @@ def test_p3_copies_nvmm_to_grey_system_memory_on_vic_in_both_modes():
 
 
 class FakeSession:
-    def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None, silent_polls=(), loop_at_poll=None, loop_again_at_poll=None):
+    def __init__(self, clock, recorder, loading_polls=0, overruns_per_poll=0, error_at_poll=None, silent_polls=(), loop_at_poll=None, loop_again_at_poll=None, eos_at_poll=None, bus_events=()):
         self.clock, self.recorder = clock, recorder
+        self.eos_at_poll, self.bus_events = eos_at_poll, dict(bus_events)
         self.loading_polls, self.overruns_per_poll, self.error_at_poll = loading_polls, overruns_per_poll, error_at_poll
         self.silent_polls, self.loop_at_poll, self.loop_again_at_poll = set(silent_polls), loop_at_poll, loop_again_at_poll
         self.polls, self.parser_total, self.stopped = 0, 0, False
@@ -181,7 +182,15 @@ class FakeSession:
         if self.polls == self.error_at_poll:
             return "nvinfer: engine failed"
         start = self.clock.now
+        if self.polls == self.eos_at_poll:
+            self.recorder.end_of_stream()
+        if self.polls in self.bus_events:
+            self.recorder.bus_event(*self.bus_events[self.polls])
+        if self.eos_at_poll is not None and self.polls >= self.eos_at_poll:
+            self.clock.now = start + 1.0
+            return None
         if self.polls in (self.loop_at_poll, self.loop_again_at_poll):
+            self.recorder.end_of_stream()
             self.recorder.loop_started()
         if self.polls > self.loading_polls and self.polls not in (self.loop_at_poll, self.loop_again_at_poll) and self.polls not in self.silent_polls:
             self.recorder.ready(self.polls)
@@ -395,8 +404,70 @@ def test_loop_method_defaults_to_the_sources_own_file_loop(tmp_path):
 
 def test_unknown_loop_method_stops_the_arm_before_the_session_opens(tmp_path, monkeypatch):
     monkeypatch.setenv("LOOP_METHOD", "concat")
-    with pytest.raises(SystemExit, match="LOOP_METHOD must be one of file_loop, seek, got concat"):
+    with pytest.raises(SystemExit, match="LOOP_METHOD must be one of file_loop, seek, probe, got concat"):
         run_arm(tmp_path, "capacity")
+
+
+def test_probe_loop_method_turns_the_sources_own_loop_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOOP_METHOD", "probe")
+    _, output, _, fake = run_arm(tmp_path, "capacity")
+    assert "file-loop=false" in fake.description
+    assert fake.loop_method == "probe"
+    assert lines_of(output, "loop_method ") == ["loop_method name=probe"]
+
+
+def test_stream_that_ends_inside_the_window_reports_the_seconds_it_streamed(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=6, eos_at_poll=8)
+    assert lines_of(output, "window_truncated ") == ["window_truncated streamed_s=3.000 reason=eos"]
+
+
+def test_stream_that_keeps_delivering_reports_no_truncated_window(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity")
+    assert not lines_of(output, "window_truncated ")
+
+
+def test_a_frame_after_end_of_stream_means_the_stream_looped_and_the_window_is_whole(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", loop_at_poll=4)
+    assert not lines_of(output, "window_truncated ")
+
+
+def test_realtime_window_is_never_reported_as_truncated(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "realtime", warmup_s=2, measure_s=6, eos_at_poll=8)
+    assert not lines_of(output, "window_truncated ")
+
+
+def test_end_of_stream_before_the_window_opens_does_not_truncate_it(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4, loop_at_poll=1)
+    assert not lines_of(output, "window_truncated ")
+
+
+def test_truncated_log_is_accepted_by_arm_table_and_labelled_with_the_streamed_seconds(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=6, eos_at_poll=8)
+    log = tmp_path / "arm.log"
+    log.write_text("@@ arm=c mode=capacity repeat=1 measured_s=6.00\n" + output + "cpu_cores=1.00\n")
+    result = subprocess.run([sys.executable, str(TABLE), str(log)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "ended at end of stream after 3 s" in result.stdout
+
+
+def test_bus_events_inside_the_window_are_logged_with_the_time_since_the_window_started(tmp_path):
+    events = {5: ("EOS", "nvurisrcbin0", ""), 6: ("WARNING", "mux", "no segment\nevent")}
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=6, bus_events=events)
+    assert lines_of(output, "bus ") == [
+        "bus t_s=1.000 event=EOS src=nvurisrcbin0",
+        "bus t_s=2.000 event=WARNING src=mux text=no segment event",
+    ]
+
+
+def test_bus_events_outside_the_window_are_not_logged(tmp_path):
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=4, bus_events={1: ("EOS", "x", "")})
+    assert not lines_of(output, "bus ")
+
+
+def test_bus_log_is_capped_so_a_chatty_pipeline_cannot_flood_the_arm_log(tmp_path):
+    events = {poll: ("WARNING", "x", "w") for poll in range(3, 40)}
+    _, output, _, _ = run_arm(tmp_path, "capacity", warmup_s=2, measure_s=40, bus_events=events)
+    assert len(lines_of(output, "bus ")) == arm_c.MAX_BUS_LINES
 
 
 class FakeBus:
@@ -407,18 +478,27 @@ class FakeBus:
         return self.message
 
 
-def deepstream_session(loop_method, recorder, seek_result=True):
+def message_from(source, kind, **extra):
+    return SimpleNamespace(type=kind, src=SimpleNamespace(get_name=lambda: source), **extra)
+
+
+def deepstream_session(loop_method, recorder, seek_result=True, message=None):
     deepstream = importlib.import_module("deepstream")
     gst = SimpleNamespace(
         SECOND=1,
         Format=SimpleNamespace(TIME="time"),
         SeekFlags=SimpleNamespace(FLUSH="flush"),
-        MessageType=SimpleNamespace(ERROR=1, EOS=2),
+        MessageType=SimpleNamespace(ERROR=1, EOS=2, WARNING=4, STATE_CHANGED=8),
+        State=SimpleNamespace(PLAYING="PLAYING"),
+        Element=SimpleNamespace(state_get_name=lambda state: state),
+        PadProbeReturn=SimpleNamespace(OK="ok", DROP="drop"),
+        EventType=SimpleNamespace(EOS="eos"),
     )
     pipeline = SimpleNamespace(seeks=[], seek_simple=lambda *args: pipeline.seeks.append(args) or seek_result)
     session = object.__new__(deepstream.Session)
     session.Gst, session.recorder, session.loop_method = gst, recorder, loop_method
-    session.pipeline, session.bus = pipeline, FakeBus(SimpleNamespace(type=2))
+    session.pipeline, session.bus = pipeline, FakeBus(message or message_from("nvurisrcbin0", 2))
+    session.seek_error, session.restart_thread = None, None
     return session, pipeline
 
 
@@ -445,6 +525,94 @@ def test_end_of_stream_with_the_file_loop_method_still_means_the_clip_did_not_lo
 
 def test_a_refused_seek_ends_the_run_with_an_error(deepstream_on_path):
     session, _ = deepstream_session("seek", arm_c.Recorder("capacity", FakeClock()), seek_result=False)
+    assert session.poll(0.1) == "flushing seek to the start was refused"
+
+
+def recording_recorder(mode="capacity"):
+    recorder = arm_c.Recorder(mode, FakeClock())
+    recorder.set_recording(True)
+    return recorder
+
+
+def test_end_of_stream_in_the_capacity_window_with_the_file_loop_method_does_not_stop_the_run(deepstream_on_path):
+    recorder = recording_recorder()
+    session, pipeline = deepstream_session("file_loop", recorder)
+    assert session.poll(0.1) is None
+    assert pipeline.seeks == []
+    assert recorder.eos_pending_at is not None
+
+
+def test_end_of_stream_in_the_realtime_window_still_means_the_clip_did_not_loop(deepstream_on_path):
+    session, _ = deepstream_session("file_loop", recording_recorder("realtime"))
+    assert session.poll(0.1) == "end of stream: the clip did not loop"
+
+
+def test_end_of_stream_message_is_logged_with_its_source(deepstream_on_path):
+    recorder = recording_recorder()
+    session, _ = deepstream_session("file_loop", recorder)
+    session.poll(0.1)
+    assert recorder.bus_lines == [(0.0, "EOS", "nvurisrcbin0", "")]
+
+
+def test_state_change_to_a_non_playing_state_is_logged_with_both_states(deepstream_on_path):
+    recorder = recording_recorder()
+    message = message_from("mux", 8, parse_state_changed=lambda: ("PLAYING", "PAUSED", "VOID_PENDING"))
+    session, _ = deepstream_session("file_loop", recorder, message=message)
+    assert session.poll(0.1) is None
+    assert recorder.bus_lines == [(0.0, "STATE_CHANGED", "mux", "PLAYING->PAUSED")]
+
+
+def test_state_change_to_playing_is_not_logged(deepstream_on_path):
+    recorder = recording_recorder()
+    message = message_from("mux", 8, parse_state_changed=lambda: ("PAUSED", "PLAYING", "VOID_PENDING"))
+    session, _ = deepstream_session("file_loop", recorder, message=message)
+    session.poll(0.1)
+    assert recorder.bus_lines == []
+
+
+def test_warning_is_logged_and_does_not_stop_the_run(deepstream_on_path):
+    recorder = recording_recorder()
+    message = message_from("mux", 4, parse_warning=lambda: (SimpleNamespace(message="late buffer"), "dbg"))
+    session, _ = deepstream_session("file_loop", recorder, message=message)
+    assert session.poll(0.1) is None
+    assert recorder.bus_lines == [(0.0, "WARNING", "mux", "late buffer")]
+
+
+def test_error_is_logged_and_still_ends_the_run(deepstream_on_path):
+    recorder = recording_recorder()
+    message = message_from("infer_P1", 1, parse_error=lambda: (SimpleNamespace(message="engine failed"), "dbg"))
+    session, _ = deepstream_session("file_loop", recorder, message=message)
+    assert session.poll(0.1) == "infer_P1: engine failed (dbg)"
+    assert recorder.bus_lines == [(0.0, "ERROR", "infer_P1", "engine failed")]
+
+
+def eos_probe(recorder, seek_result=True):
+    session, pipeline = deepstream_session("probe", recorder, seek_result)
+    info = SimpleNamespace(get_event=lambda: SimpleNamespace(type="eos"))
+    return session, pipeline, info
+
+
+def test_probe_method_drops_end_of_stream_and_seeks_to_the_start_off_the_streaming_thread(deepstream_on_path):
+    recorder = recording_recorder()
+    session, pipeline, info = eos_probe(recorder)
+    assert session.on_source_event(None, info) == "drop"
+    session.restart_thread.join()
+    assert pipeline.seeks == [("time", "flush", 0)]
+    assert recorder.loop_seeks == 1 and recorder.loop_pending_at is not None
+    assert recorder.eos_pending_at is not None
+
+
+def test_probe_method_passes_every_other_event_through_untouched(deepstream_on_path):
+    session, pipeline, _ = eos_probe(recording_recorder())
+    other = SimpleNamespace(get_event=lambda: SimpleNamespace(type="segment"))
+    assert session.on_source_event(None, other) == "ok"
+    assert pipeline.seeks == [] and session.restart_thread is None
+
+
+def test_probe_method_reports_a_refused_seek_on_the_next_poll(deepstream_on_path):
+    session, _, info = eos_probe(recording_recorder(), seek_result=False)
+    session.on_source_event(None, info)
+    session.restart_thread.join()
     assert session.poll(0.1) == "flushing seek to the start was refused"
 
 

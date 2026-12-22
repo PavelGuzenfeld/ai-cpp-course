@@ -258,3 +258,32 @@ def test_p3_on_pva_labels_its_arm_and_the_window_field_does_not_break_the_line(t
     pva_log = repeat_log(arm="d") + "placement P1=gpu P2=dla P3=pva p3_window=11\n"
     rows = rows_for(tmp_path, placement_log("dla"), pva_log)
     assert {arm for _, arm, _ in rows} == {"d", "d (P1=gpu P2=dla P3=pva)"}
+
+def truncated_log(streamed_s, **kwargs):
+    return repeat_log(**kwargs).replace("frames_in", f"window_truncated streamed_s={streamed_s} reason=eos\nframes_in")
+
+
+def test_truncated_window_divides_frames_by_the_seconds_streamed_not_the_measured_window(tmp_path):
+    rows = rows_for(tmp_path, truncated_log(5.0, measured_s=10))
+    assert rows[("capacity", "A", "all")]["fps"] == "60.0 (60.0-60.0)"
+
+
+def test_truncated_window_is_labelled_with_the_seconds_streamed_and_never_stable(tmp_path):
+    rows = rows_for(tmp_path, truncated_log(5.0, measured_s=10))
+    for pipeline in ("all", *PIPELINES):
+        assert rows[("capacity", "A", pipeline)]["status"] == "ended at end of stream after 5 s"
+
+
+def test_label_reports_how_many_repeats_ended_when_only_some_did(tmp_path):
+    rows = rows_for(tmp_path, truncated_log(5.0, repeat=1), repeat_log(repeat=2), repeat_log(repeat=3))
+    assert rows[("capacity", "A", "all")]["status"] == "ended at end of stream after 5 s (1 of 3 repeats)"
+
+
+def test_pipeline_percentiles_use_only_the_frames_delivered_before_the_stream_ended(tmp_path):
+    rows = rows_for(tmp_path, truncated_log(5.0, latencies={p: [1, 2, 3] for p in PIPELINES}))
+    assert rows[("capacity", "A", "P1")]["p99"] == "3.0 (3.0-3.0)"
+
+
+def test_log_without_a_truncation_line_is_still_stable(tmp_path):
+    rows = rows_for(tmp_path, *repeats([{}, {}, {}]))
+    assert rows[("capacity", "A", "all")]["status"] == "stable"

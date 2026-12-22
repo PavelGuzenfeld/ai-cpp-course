@@ -379,7 +379,7 @@ nvurisrcbin (nvv4l2decoder, file-loop) -> identity -> nvstreammux (batch 1) -> t
   The grey frame reaches system memory through a VIC copy (`copy-hw=2`). `P3_CONVERT` picks `copy_vic` (the default), `compute_gpu` (`compute-hw=1`, conversion on the GPU)
   or `stock` (no property: nvvideoconvert's own GPU copy, `copy-hw=1`). `stock` can die with an illegal memory access: the GPU copy engine faults on a read of address 0,
   more often after other GPU work ([#385](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/385)). One session on an Orin AGX, JetPack 6.2, 3 repeats per mode:
-  `stock` failed 1 of 3 capacity repeats; `copy_vic` and `compute_gpu` completed 3 of 3 in both modes and cost about 7.7% of capacity fps against stock's 2 completed repeats (90.9 to 83.9 and 84.0).
+  `stock` failed 1 of 3 capacity repeats; `copy_vic` and `compute_gpu` completed 3 of 3 in both modes and cost about 7.7% of capacity fps against stock's 2 completed repeats (90.9 to 83.9 and 84.0); those figures come from 75 s clip capacity runs and carry the end-of-stream artifact described under Loop cost.
   `compute_gpu` had the faster P3 (capacity p50 6.2 ms against 16.5 ms) but the less steady P1 and P3 (capacity P1 p99 41.8 ms against 17.4 ms).
 
 The parser is [arms/c/yolov8_parser.cpp](arms/c/yolov8_parser.cpp), loaded through nvinfer's `custom-lib-path` and `parse-bbox-func-name`.
@@ -422,6 +422,11 @@ Loop cost ([#399](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/399)): 
 `LOOP_METHOD` picks how the clip loops: `file_loop` (the default) is `file-loop=true` on `nvurisrcbin`; `seek` sets `file-loop=false` and, when end of stream reaches the bus,
 does a flushing seek to 0. The log names the method (`loop_method name=`) and counts the seeks (`loop_seeks count=`). `loop restart_ms=` is the time from a seek to the next frame at the tee
 and is printed only when a frame follows the seek inside the window.
+
+End of stream ([#404](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/404)): when end of stream reaches the bus in a capacity window and no frame follows, the arm prints `window_truncated streamed_s=S reason=eos`.
+`arm_table.py` then divides frames by `S` instead of the window and labels the row `ended at end of stream after N s`, never `stable`.
+`LOOP_METHOD=probe` is an untried loop method: it drops the end-of-stream event on the sink pad of the `source` identity and does the flushing seek from a separate thread.
+The log also carries up to 20 `bus t_s=T event=E src=NAME` lines from the window (EOS, warnings, errors, state changes away from playing), `T` seconds after the window opened.
 
 One board session on an Orin AGX, capacity mode, 75 s clip: about 56 frames per second until second 29 of the window, then 0 frames from second 30 to the end of the window, in every repeat,
 with both `LOOP_METHOD` values. `seek` logged `loop_seeks count=1` in capacity and 0 in real-time, and no `restart_ms` line. On the 480 s clip the arm streamed about 56 frames per second for all 60 s.
