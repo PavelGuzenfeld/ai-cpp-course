@@ -2,54 +2,56 @@
 
 ## Subtitle
 
-Stop rewriting everything in C++. Learn to surgically replace Python hot paths with high-performance C++ and GPU code.
+Find out how fast your edge hardware could go, measure where the time goes, and fix what matters with C++, CUDA and the right Jetson engine.
 
 ## Course Description
 
-You write Python for computer vision and AI. Your algorithms work. But they are too slow for production: 30 FPS tracking on a drone, real-time inference on a Jetson edge device, or low-latency video analytics on a GPU server.
+Your model works on the desktop. On the drone, robot or camera it has to keep up with live video, on a board with a power limit and memory shared between the CPU and GPU.
 
-The conventional advice is "rewrite it in C++." That is the wrong answer. The right answer is to keep your Python workflow and replace only the bottlenecks with compiled code that Python calls seamlessly.
+Guessing is expensive there. In this course we ran three pipelines at once on a Jetson Orin AGX, with one model on the DLA, a dedicated AI accelerator, to keep the GPU free. It sounded right. Moving that model back to the busy GPU raised total throughput from 140 to 514 frames per second, and only measuring the pipelines together showed it.
 
-This course teaches you exactly how to do that.
+This course teaches you to work that way: know the hardware limit, measure, change one thing, and prove it helped.
 
 ### What You Will Learn
 
-- **Identify real bottlenecks** using profiling tools, not guesswork
-- **Write C++ extensions** that Python imports like any other module (pybind11, nanobind)
-- **Use CUDA kernels** to fuse multi-step preprocessing into a single GPU launch
-- **Share data between processes** using zero-copy shared memory (POSIX shm, CUDA IPC)
-- **Package and distribute** your C++ extensions as pip-installable wheels
-- **Deploy on NVIDIA Jetson** with unified memory optimizations specific to edge devices
+- **Set a ceiling first**: how fast each stage could run on your hardware, and how far off you are
+- **Measure properly**: repeats, ranges and tail latency, on the power mode you will ship
+- **Move Python hot paths to C++ and CUDA** that Python imports like any other module (pybind11, nanobind)
+- **Place each stage** on the CPU, GPU, DLA, PVA or VIC of a Jetson
+- **Share data without copying**: unified memory, POSIX shared memory, CUDA IPC
+- **Keep timing predictable**: CPU affinity, hybrid cores and real-time scheduling
+- **Deploy it**: JetPack pins, slim containers and pip-installable wheels
 
 ### Real-World Focus
 
-Every example comes from my_pipeline, with measurable performance problems. You will fix real anti-patterns, not toy examples:
+Real-world examples of Python code with measurable performance bottlenecks. The running example is my_pipeline, a Python tracker with problems you will recognize:
 
-- A preprocessing pipeline that wastes 2ms per frame bouncing data between CPU and GPU
-- Per-frame memory allocation that triggers garbage collection during inference
-- String-based state machines that burn CPU on every frame
-- Copy-heavy history buffers that defeat the cache hierarchy
+- Preprocessing that bounces data between the CPU and GPU
+- Memory allocated again on every frame
+- State machines that compare strings on every frame
+- History buffers that copy more than they need
 
-By the end, you will have built fast_tracker_utils — a pip-installable package that makes the tracker 3-10x faster, ready for production deployment on desktop GPUs or NVIDIA Jetson.
+In the capstone you build fast_tracker_utils, a pip-installable package that replaces these with C++. The target is at least 2x faster for each component.
 
 ### Who This Course Is For
 
-- Python developers working in computer vision, robotics, or ML inference
-- Engineers deploying AI models on NVIDIA Jetson (Nano, Xavier, Orin)
-- Anyone who needs "C++ speed" without abandoning their Python workflow
+- AI and computer vision developers whose pipelines have to run in real time
+- Engineers deploying models on NVIDIA Jetson Orin
+- Python developers who need compiled speed without a full rewrite
 - Prerequisites: comfortable with Python and NumPy; no C++ experience required
 
 ### What Is Included
 
-- 11 progressive lessons + capstone project
-- Docker environment — zero setup, works on any machine
-- Jetson-specific Dockerfile and benchmarks
-- 4 graded coding assignments
-- 300+ automated tests to verify your work
-- Real benchmark numbers on desktop GPU and Jetson hardware
+Batteries included:
+
+- 25 lessons, a Jetson edition of the GPU lesson, and a capstone project
+- Docker images for desktop, GPU and Jetson
+- 4 assignments and a quiz for most lessons
+- About 1,000 automated tests to check your work
+- The benchmark scripts, and the results we measured on an Orin AGX and an Orin NX
 
 ### Technical Requirements
 
 - A computer with Docker installed (Linux, macOS, or Windows with WSL2)
-- NVIDIA GPU recommended but not required (CPU fallback for all exercises)
-- For Jetson lessons: NVIDIA Jetson device with JetPack 6.x (optional)
+- An NVIDIA GPU for the CUDA parts (recommended, not required)
+- For the Jetson measurements: a Jetson Orin with JetPack 6.x (optional)

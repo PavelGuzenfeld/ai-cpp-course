@@ -2,15 +2,39 @@
 
 ## Who This Course Is For
 
-Computer vision and algorithm engineers who:
+AI and computer vision developers who:
 - Write Python daily (numpy, OpenCV, PyTorch)
+- Have to run in real time on edge hardware such as an NVIDIA Jetson
+- Want to know how fast the hardware could go before tuning anything
 - Have little or no C++ experience
-- Need to ship production-level performance
-- Want to optimize without rewriting everything
 
 ## Learning Paths
 
-### Path A: Python-Only (4-6 hours)
+Times are for the lessons alone. Exercises and builds come on top.
+
+### Path A: Edge AI on Jetson (4 days, 22 hours)
+
+From a Python pipeline to measured placement and deployment on an Orin.
+L7J and the L24 measurement need a board. The rest runs in Docker.
+
+```
+Day 1: Python, bindings, measurement
+  L1 SIMD (1h) → L4 Nanobind (1.5h) → L5 Python Optimization (1.5h) → L6 Measurement (1.5h)
+
+Day 2: Find the ceiling
+  L10 Profiling Workflow (1.5h) → L21 Speed-of-Light Budgeting (2h) → L7J GPU Jetson (1.5h)
+
+Day 3: Timing you can trust
+  L3 Shared Memory (1h) → L15 Threading (1.5h) → L22 CPU Affinity (1.5h) → L8 Compile-Time Concepts (1.5h)
+
+Day 4: Place and deploy
+  L12 Compiler Flags (1h) → L23 Toolchain A/B (1.5h) → L24 Engine Placement (1.5h) → L9 Packaging (1h) → L25 Deployment Checklist (1h)
+```
+
+**You'll learn**: what limits each stage, which engine it should run on, and how
+to prove a change helped.
+
+### Path B: Python-Only (4-6 hours)
 
 No C++ build required. Focus on optimizing Python itself.
 
@@ -24,9 +48,9 @@ L5 Python Optimization (1.5h)
 **You'll learn**: `__slots__`, numpy views, pre-allocated buffers, thread pools,
 the complete profile-optimize-measure workflow, Amdahl's law.
 
-### Path B: C++ Integration (2-3 days)
+### Path C: C++ Integration (2-3 days)
 
-Full course for integrating C++ into Python workflows.
+Move Python hot paths to C++ and CUDA.
 
 ```
 Day 1: Foundations
@@ -40,19 +64,22 @@ Day 3: Advanced + Production
   Optional: L12 Compiler Flags & clang-tidy (1h)
 ```
 
-### Path C: Complete Course (1 week)
+### Path D: Complete Course (8 days, about 38 hours)
 
-All lessons including memory safety and capstone.
+Every lesson and the capstone, in an order that respects the prerequisites.
 
 ```
-Day 1: L1, L2, L5
-Day 2: L4, L6, L3
-Day 3: L7 or L7J (pick your hardware), L8
-Day 4: L9, L10, L11, L12
-Day 5: Capstone project
+Day 1: L1, L4, L5, L2
+Day 2: L6, L3, L8, L9
+Day 3: L10, L7, L7J (skip L7J without a Jetson)
+Day 4: L11, L12, L13, L14, L17
+Day 5: L15, L16, L18
+Day 6: L19, L20, L21, L22
+Day 7: L23, L24, L25
+Day 8: Capstone project
 ```
 
-### Path D: "I Have a Specific Problem"
+### Path E: "I Have a Specific Problem"
 
 | Problem | Go to |
 |---------|-------|
@@ -102,7 +129,7 @@ Day 5: Capstone project
 | [L21](ai-cpp-l21/) | Speed-of-Light Budgeting | 2h | L6, L10 | Docker + colcon (L7J recommended for the Jetson lane) |
 | [L22](ai-cpp-l22/) | CPU Affinity, Hybrid Cores and Real-Time Scheduling | 1.5h | L6, L15 | Docker + colcon (`--cap-add=SYS_NICE --ulimit memlock=-1` for the RT half) |
 | [L23](ai-cpp-l23/) | Same Hardware, New Toolchain | 1.5h | L6, L12, L22 | Docker, both course images (`edge-ai-performance-aware-course:u2204` from `course/legacy/`) |
-| [L24](ai-cpp-l24/) | Stage-by-Engine Placement on the Orin AGX | 1.5h | L7J, L23 | Jetson Orin AGX for the measurement; the table parser runs in Docker |
+| [L24](ai-cpp-l24/) | Stage-by-Engine Placement on the Orin AGX | 1.5h | L7J, L23 | Jetson Orin AGX or Orin NX for the measurement; the table parser runs in Docker |
 | [L25](ai-cpp-l25/) | Jetson Deployment Checklist | 1h | L9, L23 | Docker; the check script needs no board |
 | [Cap](capstone/) | Capstone Project | 3-4h | All | Docker + `pip install .` (not colcon — a standalone pip package) |
 
