@@ -404,9 +404,10 @@ What it shows:
   the scheduler has less reason to put other work on cpu 6's core. We did not
   measure which tasks ran on cpu 6, so that is a reading, not a result.
 
-What it does not settle: which task held cpu 6, and why it held it for 0.5-3 ms.
+What it does not settle: which task held cpu 6. A later trace does, see
+[Tracing the holder](#tracing-the-holder-and-the-e-core-placement).
 
-#### Which task held the cpu: not identified here
+#### Which task held the cpu: tried without root
 
 Not identified. What was tried on the Intel hybrid x86 laptop, i7-12700H class:
 
@@ -431,10 +432,9 @@ Not identified. What was tried on the Intel hybrid x86 laptop, i7-12700H class:
   desktop processes), above the 1.0 we measure under, so `--holders` has not
   been run on an idle machine and the table above gets no new row.
 
-Still open: which task. A host that allows `perf sched record`, or enabling
-`sched:sched_switch` and `sched:sched_wakeup` in tracefs, filtered to the timed
-cpu, answers it with timestamps. Also still open, and not touched by the
-above: the remaining 8-47% of the late samples' lateness is not run-queue wait
+The task is identified in [Tracing the holder](#tracing-the-holder-and-the-e-core-placement),
+from tracefs events with timestamps. Still open, and not touched by the
+above or by that trace: the remaining 8-47% of the late samples' lateness is not run-queue wait
 (interrupts, timer programming, or idle exit); `irq:*` and `timer:*` trace
 events on the same host would separate those. The `cpuidle` counters of cpu 6
 cover whole runs of four configurations, not one row, so they cannot tell
@@ -445,7 +445,7 @@ remaining samples. Isolating further needs a host where `isolcpus`, `nohz` or
 `wakeup` times a timer wake-up, not a thread-to-thread wake; that is the
 `handoff` probe below. `SCHED_FIFO` on an unpinned thread was not measured.
 
-#### Tracing the holder and the E-core placement: not run yet
+#### Tracing the holder and the E-core placement
 
 `sched_trace.sh` records `sched_wakeup`, `sched_switch` and
 `sched_migrate_task` while one `sched_lab.py` subcommand runs. The timed thread
@@ -480,7 +480,46 @@ The report has four parts:
   destination core type. In `handoff`, the `l22-unpinned` rows answer where
   the unpinned waiter lands.
 
-No trace has been captured, so there is no result yet.
+Two captures on the laptop above, kernel 7.0.0-48, about 30 s each for both
+probes, no overrun events. One had a game engine running (load average 2.6), one
+did not (0.5 at the start). `trace_pipe` output has some torn lines, 0.45% in the
+busy capture and under 0.02% in the idle one, so a count can be off by a few.
+
+`wakeup --cpu 6 --hogs 0`, pinned to cpu 6, run-queue waits of at least 500 µs:
+
+| | busy | idle |
+|---|---|---|
+| late wakeups | 199 of 20827 | 12 of 23985 |
+| their summed wait | 341 ms | 20 ms |
+| longest wait | 3.8 ms | 3.0 ms |
+| `SCHED_OTHER, idle` p99, 3 repeats | 1.5-2.6 ms | 55-306 µs |
+
+- **Busy: one program.** The game engine and the threads that appear with it
+  held cpu 6 in 137 of the 199 late wakeups and 82% of the waited time. The
+  tracer's own `cat` held it in 25, 5% of the time.
+- **Idle: no single task.** The 12 waits are six short-lived commands started by
+  other programs, three by threads of one desktop program, and one each by a
+  system daemon, a security scanner and a developer tool. All 12 are in the
+  first repeat; the other two have none.
+- **So the tail is ordinary `SCHED_OTHER` work** that the scheduler put on cpu 6
+  while the pinned thread could not move. `SCHED_FIFO` had no wakeup this late
+  in either capture.
+- **Why a hold lasts 1-3 ms:** 29 of the 199 busy waits are 2.3-2.5 ms.
+  That looks like a scheduler time slice. We did not read the slice setting, so
+  that is a reading, not a result.
+
+`handoff --wait futex`, the unpinned waiter, six threads per capture:
+
+- **The wakeup does not choose the E-core, it keeps it.** The waiter woke on
+  the cpu it slept on in 11887 of 12000 idle handoffs and 11443 of 12000 busy
+  ones. The idle capture has 12 migrations between core types in 12526 wakeups.
+- **The start mostly decides.** The first cpu was an E-core for all six idle threads
+  and five of six busy ones. Later moves are rare, but one is enough: a thread
+  that moves to a P-core stays there as well, which is why the E-core share
+  of a thread runs from 4% to 100%.
+
+Still open: why a new thread starts on an E-core. That choice is made at
+thread creation, and `sched_wakeup_new` is not one of the three events recorded.
 
 ### Context-switch latency
 
