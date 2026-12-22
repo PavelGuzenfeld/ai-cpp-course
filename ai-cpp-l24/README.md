@@ -250,7 +250,7 @@ With this source the 57 s content seam stays, because the source is shorter than
 loop and not repeated content. To also remove the repeated content, build the long clip
 from a source longer than `DURATION_S` and drop `-stream_loop`.
 
-Clip-loop effect: measured in [Results](#clip-loop) ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)). Arm C in capacity mode reads 83.9 fps on the 75 s clip and 168.7 on the 480 s clip; the 83.9 is an artifact of arm C stopping at end of stream, measured before the streamed-seconds label of [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408); arms A, B and D do not change and real-time does not change.
+Clip-loop effect: measured in [Results](#clip-loop) ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)). Arm C in capacity mode reads 83.9 fps on the 75 s clip and 168.7 on the 480 s clip; the 83.9 is an artifact of arm C stopping at end of stream, measured before the streamed-seconds label of [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408), and the fixed row is 169.0 fps in [Clip loop](#clip-loop); arms A, B and D do not change and real-time does not change.
 
 ### Arm interface
 
@@ -670,7 +670,7 @@ Why D's capacity fps is below B's: not measured. D's 3110400 bytes/frame is its 
 
 ### B to C
 
-DeepStream at equal engines. On the 75 s clip C's capacity row as measured here, 83.8 fps and 1.28 CPU cores against 180.9 and 6.74 on B, was an artifact: after [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408) such a row is computed over the streamed seconds and labelled, and the Orin NX second full session reads 187.6 fps labelled `stream stalled after 26 s` on the 75 s clip, see [Orin NX 16GB Super results](#orin-nx-16gb-super-results). C stopped delivering frames at end of stream about 29 s into the window and the fps divides by the full 60 s. On the 480 s clip C streams all 60 s and is 168.7 fps on 2.60 cores, see [Clip loop](#clip-loop). A, B and D did not change with the clip.
+DeepStream at equal engines. On the 75 s clip C's capacity row as measured here, 83.8 fps and 1.28 CPU cores against 180.9 and 6.74 on B, was an artifact (the fixed row is 169.0 fps labelled `stream stalled after 30 s`, see [Clip loop](#clip-loop)): after [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408) such a row is computed over the streamed seconds and labelled, and the Orin NX second full session reads 187.6 fps labelled `stream stalled after 26 s` on the 75 s clip, see [Orin NX 16GB Super results](#orin-nx-16gb-super-results). C stopped delivering frames at end of stream about 29 s into the window and the fps divides by the full 60 s. On the 480 s clip C streams all 60 s and is 168.7 fps on 2.60 cores, see [Clip loop](#clip-loop). A, B and D did not change with the clip.
 Its P1 and P3 capacity latencies are unstable across repeats (P1 p99 23.0 to 40.7 ms), and P2 p50 is 52.9 ms against 20.9 on B.
 C carries the VIC copy in P3 described under [Arm C](#arm-c-deepstream-71), measured earlier at about 7.7% of capacity fps. On the 480 s clip C is 168.7 fps against 180.9 on B; the 75 s clip row is not a measure of C's capacity.
 In real-time all of B, C and D hold 90.0 fps with no drops. C's P1 and P2 p50 are unstable, and its P3 p50 is 20.1 ms against 5.1 on B.
@@ -699,7 +699,37 @@ Cells are 75 s clip then 480 s clip; `-` is not recorded here.
 - So on the 75 s clip arm C stops delivering frames at end of stream and does not loop inside the window, and the fps divides about 1,700 frames by the full 60 s per pipeline: 3 pipelines at 28 per second is 84, against 3 at 56 per second, 168, on the 480 s clip. The 168.7 fps, 2.60 cores row is the one where C streams all 60 s. Why `nvurisrcbin` stops at end of stream: not measured.
 - The 480 s clip still repeats the 57 s source every 57 s, so the 480 s clip removes the file end from the window, not repeated content.
 
-Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why arm C stops at end of stream on the 75 s clip, a re-run of arm C capacity after that, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
+#### Arm C after the end-of-stream fix, 75 s clip
+
+[#404](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/404): arm C only, one Orin AGX, JetPack 6.2, one session, 3 repeats, on the code of [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408), once per loop method. The tables are arm C after the end-of-stream fix, 75 s clip, with `file_loop` (the default).
+The capacity log carries `window_truncated streamed_s=29.763 reason=stall`, `stall_state state=PLAYING` and `loop_seeks count=0`.
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| c | all | 169.0 (168.9-169.1) | - | - | - | 1.28 (1.28-1.29) | 4902927 (4900005-4902930) | 3 | stream stalled after 30 s |
+| c | P1 | - | 10.7 (10.5-12.9) | 17.4 (17.3-17.4) | - | - | - | 3 | stream stalled after 30 s |
+| c | P2 | - | 53.0 (53.0-53.0) | 53.4 (53.4-53.5) | - | - | - | 3 | stream stalled after 30 s |
+| c | P3 | - | 15.2 (14.8-16.6) | 19.1 (19.0-19.1) | - | - | - | 3 | stream stalled after 30 s |
+
+Real-time, `file_loop`:
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| c | all | 90.0 (90.0-90.0) | - | - | - | 1.39 (1.37-1.41) | 4900000 (4898848-4900000) | 3 | stable |
+| c | P1 | - | 15.2 (11.2-15.2) | 20.3 (20.0-20.4) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c | P2 | - | 27.3 (22.4-27.4) | 31.9 (31.8-32.0) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c | P3 | - | 20.2 (20.1-20.2) | 21.7 (21.7-22.0) | 0 (0-0) | - | - | 3 | stable |
+
+Capacity, `probe`, all row:
+
+| Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| c | all | 169.0 (168.9-169.0) | - | - | - | 1.30 (1.30-1.32) | 4900007 (4900007-4901686) | 3 | stream stalled after 30 s |
+
+On the Orin AGX the 75 s clip also stops delivering frames after about 30 s. The row is now labelled `stream stalled after 30 s`, and its 169.0 fps agrees with the 168.7 measured on the 480 s clip. Real-time stays 90.0 fps.
+The `probe` method logged `loop_seeks count=1`, `loop restart_ms=17.036` and `loop_resume seek_t_s=29.775 frames_after_1s=3 frames_after_5s=3`: the restart delivers three frames and delivery stops again. The cause of the stall is not measured.
+
+Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why arm C stops delivering frames on the 75 s clip, why the `probe` restart delivers only 3 frames, a second Orin AGX session, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
 
 
 ## Orin NX 16GB Super results
