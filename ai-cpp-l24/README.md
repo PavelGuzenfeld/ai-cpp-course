@@ -946,4 +946,4 @@ Two sessions, 3 repeats each. The contention numbers are from the 10 s cells. No
 
 On the NX the GPU is the fastest engine for every stage timed on more than one engine: resize + convert 0.171 ms against 3.700 (CPU) and 1.488 (VIC), ResNet50 1.619 ms against 14.040 on the DLA, and P3 at window 11 1.270 ms. For P3 at window 11, PVA takes 4.254 ms, between the GPU at 1.270 and the CPU at 7.184. P3 on Y8 and Y8_ER images is refused with `Pyramid format must have U8 or U16 format`, and U16 runs at 4.963 ms. In contention P3 on PVA or OFA moves P1 and P2 by +0.6%/+0.3% and +0.5%/+0.7%, P3 on the GPU by +8.4% and +6.0%, and P3 on the CPU by +0.1% and +0.3%. The p3_flow GPU rows are labelled unstable, with a spread of 24% of the median at both windows.
 
-Not verified: arm C on the 75 s clip until the end-of-stream fix lands, a second full four-arm session on the fixed arm C, the cause of anything unstable.
+Not verified: the cause of anything unstable.
