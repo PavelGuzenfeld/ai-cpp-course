@@ -63,21 +63,16 @@ This means:
 | TDP | 5-10W | 10-20W | 10-25W (10-40W Super, JetPack 6.2) | 15-50W (64GB module) |
 | JetPack | 4.x (CUDA 10) | 5.x (CUDA 11) | 6.x (CUDA 12) | 6.x (CUDA 12) |
 
-### Which Jetson Maps to Which Course Level
+### Which Jetson Can Run the Course
 
-- **Jetson Nano**: Suitable for L1-L3. Limited GPU means CPU optimization
-  and IPC patterns matter more. The 128 Maxwell cores are too few for
-  complex CUDA kernels, but shared memory IPC is relevant for multi-process
-  camera pipelines.
+- **Orin AGX / Orin NX**: supported. The course image needs JetPack 6. L7J and
+  the L24 measurement need one of these boards, and L24 has results from both.
 
-- **Xavier NX**: Covers L1-L7. Volta GPU with tensor cores supports real
-  TensorRT inference workloads. The 384 CUDA cores are enough to see
-  meaningful speedups from fused kernels and GPU preprocessing.
+- **Xavier NX / Jetson Nano**: not supported. They stop at JetPack 5 and
+  JetPack 4, so the course image does not run on them. They are in the table
+  above for comparison only.
 
-- **Orin NX / Orin AGX**: Full course coverage L1-L9. Ampere architecture
-  with 1024-2048 CUDA cores, DLA (Deep Learning Accelerator), and enough
-  memory bandwidth for production multi-stream pipelines. Packaging (L9)
-  matters here because Orin is a production deployment target.
+Without a Jetson, run the other lessons in Docker on a PC.
 
 ## Lesson-by-Lesson Differences
 
