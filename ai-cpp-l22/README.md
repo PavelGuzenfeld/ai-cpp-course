@@ -43,7 +43,7 @@ and an idle core starts slow. Every timed run in `cores` is preceded by
 
 ```bash
 docker run --rm -it --cap-add=SYS_NICE --ulimit memlock=-1 \
-    -v $(pwd):/workspace -w /workspace ai-cpp-course
+    -v $(pwd):/workspace -w /workspace edge-ai-performance-aware-course
 colcon build --packages-select nanobind-l22
 source install/setup.bash
 cd ai-cpp-l22

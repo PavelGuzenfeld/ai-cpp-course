@@ -1,4 +1,4 @@
-# Jetson build environment for the ai-cpp-course.
+# Jetson build environment for the edge-ai-performance-aware-course.
 #
 # Base: jetson-containers' L4T PyTorch image for JetPack 6 (Orin family).
 # NVIDIA stopped publishing nvcr.io/nvidia/l4t-pytorch after r35. This image
@@ -6,10 +6,10 @@
 # aarch64 Jetson.
 #
 # Build on the Jetson, from the repository root:
-#   docker build -t ai-cpp-course:jetson -f course/jetson/Dockerfile.jetson .
+#   docker build -t edge-ai-performance-aware-course:jetson -f course/jetson/Dockerfile.jetson .
 #
 # Run:
-#   docker run -it --runtime nvidia -v $(pwd):/workspace ai-cpp-course:jetson
+#   docker run -it --runtime nvidia -v $(pwd):/workspace edge-ai-performance-aware-course:jetson
 #
 # JetPack 6 is Ubuntu 22.04. g++-14 from the toolchain PPA is the newest GCC
 # that works there: g++-15 turns -march=native into extension names the

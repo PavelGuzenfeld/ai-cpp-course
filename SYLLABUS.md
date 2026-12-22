@@ -101,7 +101,7 @@ Day 5: Capstone project
 | [L20](ai-cpp-l20/) | Numerical Robustness | 1h | L4 | Docker + colcon (UBSan lane optional) |
 | [L21](ai-cpp-l21/) | Speed-of-Light Budgeting | 2h | L6, L10 | Docker + colcon (L7J recommended for the Jetson lane) |
 | [L22](ai-cpp-l22/) | CPU Affinity, Hybrid Cores and Real-Time Scheduling | 1.5h | L6, L15 | Docker + colcon (`--cap-add=SYS_NICE --ulimit memlock=-1` for the RT half) |
-| [L23](ai-cpp-l23/) | Same Hardware, New Toolchain | 1.5h | L6, L12, L22 | Docker, both course images (`ai-cpp-course:u2204` from `course/legacy/`) |
+| [L23](ai-cpp-l23/) | Same Hardware, New Toolchain | 1.5h | L6, L12, L22 | Docker, both course images (`edge-ai-performance-aware-course:u2204` from `course/legacy/`) |
 | [L24](ai-cpp-l24/) | Stage-by-Engine Placement on the Orin AGX | 1.5h | L7J, L23 | Jetson Orin AGX for the measurement; the table parser runs in Docker |
 | [L25](ai-cpp-l25/) | Jetson Deployment Checklist | 1h | L9, L23 | Docker; the check script needs no board |
 | [Cap](capstone/) | Capstone Project | 3-4h | All | Docker + `pip install .` (not colcon — a standalone pip package) |
@@ -114,8 +114,8 @@ after completing the course to measure your growth.
 ## Getting Started
 
 ```bash
-docker build -t ai-cpp-course -f Dockerfile .
-docker run -it -v $(pwd):/workspace ai-cpp-course
+docker build -t edge-ai-performance-aware-course -f Dockerfile .
+docker run -it -v $(pwd):/workspace edge-ai-performance-aware-course
 cd /workspace
 colcon build
 source install/setup.bash

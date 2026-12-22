@@ -1,6 +1,6 @@
 # Multi-stage production Dockerfile for tracker-utils
 #
-# Stage 1 (builder): Uses the full ai-cpp-course image with compilers,
+# Stage 1 (builder): Uses the full edge-ai-performance-aware-course image with compilers,
 #   CMake, nanobind, and development headers to build the wheel.
 #
 # Stage 2 (runtime): Starts from python:3.14-slim and installs only
@@ -11,7 +11,7 @@
 #   runtime image: ~200-400 MB (Python + your extension)
 
 # ── Stage 1: Build the wheel ───────────────────────────────────────
-FROM ai-cpp-course AS builder
+FROM edge-ai-performance-aware-course AS builder
 
 WORKDIR /build
 

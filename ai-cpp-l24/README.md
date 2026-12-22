@@ -104,7 +104,7 @@ Time only the P3 PVA and OFA rows with `STAGES="p3_flow:PVA p3_flow_dense:OFA"`;
 Time only the P3 CPU and GPU rows at window 11 with `STAGES="p3_flow:CPU:11 p3_flow:GPU:11"`; a `stage:engine:window` triple selects one window, a pair selects both.
 The probe takes the LK window as an optional third argument (`stage_probe p3_flow cpu 11`) and uses the VPI default without it. `stage_table.py` shows the window of each P3 row and ranks within a window.
 
-The PVA split for ticket [#397](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/397) is timed by `STAGES="p3_pyramid:PVA p3_lk:PVA:11 p3_submit_floor:PVA p3_flow:PVA p3_flow_y8:PVA p3_flow_y8_er:PVA p3_flow_u16:PVA"`. `p3_pyramid` is the two pyramid builds with their own sync, `p3_lk` is the LK submit alone with its own sync (pyramids built once before timing), `p3_submit_floor` is a submit of a 128x128 2-level pyramid plus sync (fixed cost of one submit), and `p3_flow_y8`, `p3_flow_y8_er` and `p3_flow_u16` run the full P3 pipeline on that image format (`stage_probe p3_flow pva 11 Y8`). A part of the pipeline is never ranked against the full pipeline. The rows above are one session on an Orin AGX with JetPack 6.2 in MAXN, 3 repeats. The PVA window 11 row from the first run (3.131) and this session (3.136) are the same stage. The empty submit is a stand-in: a 128x128 2-level pyramid submit plus sync, not a literally empty submit.
+The PVA split for ticket [#397](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/397) is timed by `STAGES="p3_pyramid:PVA p3_lk:PVA:11 p3_submit_floor:PVA p3_flow:PVA p3_flow_y8:PVA p3_flow_y8_er:PVA p3_flow_u16:PVA"`. `p3_pyramid` is the two pyramid builds with their own sync, `p3_lk` is the LK submit alone with its own sync (pyramids built once before timing), `p3_submit_floor` is a submit of a 128x128 2-level pyramid plus sync (fixed cost of one submit), and `p3_flow_y8`, `p3_flow_y8_er` and `p3_flow_u16` run the full P3 pipeline on that image format (`stage_probe p3_flow pva 11 Y8`). A part of the pipeline is never ranked against the full pipeline. The rows above are one session on an Orin AGX with JetPack 6.2 in MAXN, 3 repeats. The PVA window 11 row from the first run (3.131) and this session (3.136) are the same stage. The empty submit is a stand-in: a 128x128 2-level pyramid submit plus sync, not a literally empty submit.
 
 ## Chosen placement
 
@@ -256,7 +256,7 @@ With this source the 57 s content seam stays, because the source is shorter than
 loop and not repeated content. To also remove the repeated content, build the long clip
 from a source longer than `DURATION_S` and drop `-stream_loop`.
 
-Clip-loop effect: measured in [Results](#clip-loop) ([#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374)). Arm C in capacity mode reads 83.9 fps on the 75 s clip and 168.7 on the 480 s clip; the 83.9 is an artifact of arm C stopping at end of stream, measured before the streamed-seconds label of [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408), and the fixed row is 169.0 fps in [Clip loop](#clip-loop); arms A, B and D do not change and real-time does not change.
+Clip-loop effect: measured in [Results](#clip-loop) ([#374](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/374)). Arm C in capacity mode reads 83.9 fps on the 75 s clip and 168.7 on the 480 s clip; the 83.9 is an artifact of arm C stopping at end of stream, measured before the streamed-seconds label of [#408](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/pull/408), and the fixed row is 169.0 fps in [Clip loop](#clip-loop); arms A, B and D do not change and real-time does not change.
 
 ### Arm interface
 
@@ -385,8 +385,8 @@ nvurisrcbin (nvv4l2decoder, file-loop) -> identity -> nvstreammux (batch 1) -> t
 - P3: arm A's Lucas-Kanade (15x15 window, 4 levels, 1000 grid points) on the CPU. `nvvideoconvert` does the grey conversion that arm A does in OpenCV.
   The grey frame reaches system memory through a VIC copy (`copy-hw=2`). `P3_CONVERT` picks `copy_vic` (the default), `compute_gpu` (`compute-hw=1`, conversion on the GPU)
   or `stock` (no property: nvvideoconvert's own GPU copy, `copy-hw=1`). `stock` can die with an illegal memory access: the GPU copy engine faults on a read of address 0,
-  more often after other GPU work ([#385](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/385)). One session on an Orin AGX, JetPack 6.2, 3 repeats per mode:
-  `stock` failed 1 of 3 capacity repeats; `copy_vic` and `compute_gpu` completed 3 of 3 in both modes and cost about 7.7% of capacity fps against stock's 2 completed repeats (90.9 to 83.9 and 84.0); those figures come from 75 s clip capacity runs and carry the end-of-stream artifact described under Loop cost, measured before the streamed-seconds label of [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408).
+  more often after other GPU work ([#385](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/385)). One session on an Orin AGX, JetPack 6.2, 3 repeats per mode:
+  `stock` failed 1 of 3 capacity repeats; `copy_vic` and `compute_gpu` completed 3 of 3 in both modes and cost about 7.7% of capacity fps against stock's 2 completed repeats (90.9 to 83.9 and 84.0); those figures come from 75 s clip capacity runs and carry the end-of-stream artifact described under Loop cost, measured before the streamed-seconds label of [#408](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/pull/408).
   `compute_gpu` had the faster P3 (capacity p50 6.2 ms against 16.5 ms) but the less steady P1 and P3 (capacity P1 p99 41.8 ms against 17.4 ms).
 
 The parser is [arms/c/yolov8_parser.cpp](arms/c/yolov8_parser.cpp), loaded through nvinfer's `custom-lib-path` and `parse-bbox-func-name`.
@@ -425,12 +425,12 @@ Arm C numbers: see [Results](#results). A one-repeat smoke run on an Orin AGX bu
 That run dropped no frames, so whether every `overrun` is one dropped frame is still untried.
 `nvurisrcbin` logs "Got data flow before segment event" on its decoder's sink pad during the run; it did not stop the pipeline.
 
-Loop cost ([#399](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/399)): the arm prints one `timeline second=N frames=K` line per second of the window, the frames through the tee.
+Loop cost ([#399](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/399)): the arm prints one `timeline second=N frames=K` line per second of the window, the frames through the tee.
 `LOOP_METHOD` picks how the clip loops: `file_loop` (the default) is `file-loop=true` on `nvurisrcbin`; `seek` sets `file-loop=false` and, when end of stream reaches the bus,
 does a flushing seek to 0. The log names the method (`loop_method name=`) and counts the seeks (`loop_seeks count=`). `loop restart_ms=` is the time from a seek to the next frame at the tee
 and is printed only when a frame follows the seek inside the window.
 
-End of stream ([#404](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/404)): when a capacity window ends with no frame for `STREAM_STALL_S` seconds (default 3), or end of stream reached the bus and no frame followed, the arm prints `window_truncated streamed_s=S reason=stall` or `reason=eos`.
+End of stream ([#404](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/404)): when a capacity window ends with no frame for `STREAM_STALL_S` seconds (default 3), or end of stream reached the bus and no frame followed, the arm prints `window_truncated streamed_s=S reason=stall` or `reason=eos`.
 `arm_table.py` then divides frames by `S` instead of the window and labels the row `stream stalled after N s` or `ended at end of stream after N s`, never `stable`.
 `LOOP_METHOD=probe` drops the end-of-stream event on the sink pad of the `source` identity and does the flushing seek from a separate thread.
 The log also carries up to 20 `bus t_s=T event=E src=NAME` lines from the window (EOS, warnings, errors, state changes away from playing), `T` seconds after the window opened.
@@ -450,7 +450,7 @@ Test it with `pytest ai-cpp-l24/test_arm_c.py`. It needs `g++` for the decode te
 ## Arm D: converged C++20
 
 `arms/d/run` is one C++20 process with CUDA, TensorRT 10 and VPI 3, built with `nvcc` and `g++` by `arm_d_board.sh`.
-It runs the same two engines as arms B and C and is laid out as decisions 9 to 13 of [#338](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/338) say:
+It runs the same two engines as arms B and C and is laid out as decisions 9 to 13 of [#338](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/338) say:
 
 ```
 NVDEC --1 counted copy--> pool[16 mapped pinned slots, refcount] --slot index queues-->
@@ -522,7 +522,7 @@ With `gpu`, `arm_d_board.sh` runs `RESNET_GPU_ENGINE` (the `resnet50_gpu` engine
 Any other value exits 2. Every run logs `placement P1=<engine> P2=<engine> P3=<engine>`, and `arm_table.py` labels a non-default placement in the Arm column.
 `D_PLACEMENT_P3=gpu` (default) or `pva` runs P3's optical flow on the VPI CUDA or PVA backend. PVA cannot wrap CUDA pointers, so each frame's luma is copied into a U8 image, counted in Bytes/frame.
 PVA uses an 11x11 window (the GPU default is 15) and the log line then reads `placement P1=<engine> P2=<engine> P3=pva p3_window=11`. Any other value exits 2.
-Ticket [#407](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/407). Arm D only, 75 s clip, one session per board, 3 repeats, load below 1.0 before every run, capacity and real-time modes.
+Ticket [#407](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/407). Arm D only, 75 s clip, one session per board, 3 repeats, load below 1.0 before every run, capacity and real-time modes.
 Three placements per board: the default (`P2=dla P3=gpu`, label `d`), `D_PLACEMENT_P2=gpu`, and `D_PLACEMENT_P3=pva` (log line `p3_window=11`). Orin AGX, JetPack 6.2 and Orin NX 16GB Super, JetPack 6.2.
 
 #### Orin AGX capacity
@@ -603,8 +603,8 @@ Not measured: P2 on the GPU together with P3 on the PVA, a load heavier than thr
 
 ## Results
 
-Full protocol from [#338](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/338) on one Orin AGX, JetPack 6.2, MAXN as found: every arm in both modes,
-3 repeats of 10 s warm-up and 60 s measured, median with range. One session, from the tree at the head of [#384](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/384), for [#345](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/345). All 24 repeats completed.
+Full protocol from [#338](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/338) on one Orin AGX, JetPack 6.2, MAXN as found: every arm in both modes,
+3 repeats of 10 s warm-up and 60 s measured, median with range. One session, from the tree at the head of [#384](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/pull/384), for [#345](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/345). All 24 repeats completed.
 
 ```bash
 CLIP=clip.mp4 YOLO_ONNX=yolov8s.onnx RESNET_ONNX=resnet50-v1-12.onnx YOLO_WEIGHTS=yolov8s.pt RESNET_WEIGHTS=resnet50-11ad3fa6.pth \
@@ -676,14 +676,14 @@ Why D's capacity fps is below B's: not measured. D's 3110400 bytes/frame is its 
 
 ### B to C
 
-DeepStream at equal engines. On the 75 s clip C's capacity row as measured here, 83.8 fps and 1.28 CPU cores against 180.9 and 6.74 on B, was an artifact (the fixed row is 169.0 fps labelled `stream stalled after 30 s`, see [Clip loop](#clip-loop)): after [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408) such a row is computed over the streamed seconds and labelled, and the Orin NX second full session reads 187.6 fps labelled `stream stalled after 26 s` on the 75 s clip, see [Orin NX 16GB Super results](#orin-nx-16gb-super-results). C stopped delivering frames at end of stream about 29 s into the window and the fps divides by the full 60 s. On the 480 s clip C streams all 60 s and is 168.7 fps on 2.60 cores, see [Clip loop](#clip-loop). A, B and D did not change with the clip.
+DeepStream at equal engines. On the 75 s clip C's capacity row as measured here, 83.8 fps and 1.28 CPU cores against 180.9 and 6.74 on B, was an artifact (the fixed row is 169.0 fps labelled `stream stalled after 30 s`, see [Clip loop](#clip-loop)): after [#408](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/pull/408) such a row is computed over the streamed seconds and labelled, and the Orin NX second full session reads 187.6 fps labelled `stream stalled after 26 s` on the 75 s clip, see [Orin NX 16GB Super results](#orin-nx-16gb-super-results). C stopped delivering frames at end of stream about 29 s into the window and the fps divides by the full 60 s. On the 480 s clip C streams all 60 s and is 168.7 fps on 2.60 cores, see [Clip loop](#clip-loop). A, B and D did not change with the clip.
 Its P1 and P3 capacity latencies are unstable across repeats (P1 p99 23.0 to 40.7 ms), and P2 p50 is 52.9 ms against 20.9 on B.
 C carries the VIC copy in P3 described under [Arm C](#arm-c-deepstream-71), measured earlier at about 7.7% of capacity fps. On the 480 s clip C is 168.7 fps against 180.9 on B; the 75 s clip row is not a measure of C's capacity.
 In real-time all of B, C and D hold 90.0 fps with no drops. C's P1 and P2 p50 are unstable, and its P3 p50 is 20.1 ms against 5.1 on B.
 
 ### Clip loop
 
-[#374](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/374): the 75 s clip above against a 480 s clip made with `-stream_loop 8`, one Orin AGX, JetPack 6.2, MAXN,
+[#374](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/374): the 75 s clip above against a 480 s clip made with `-stream_loop 8`, one Orin AGX, JetPack 6.2, MAXN,
 3 repeats, median. Arms a and b ran in one board job and arms c and d in a second, each job rebuilding, so compare the two clips inside an arm, not across arms.
 Cells are 75 s clip then 480 s clip; `-` is not recorded here.
 
@@ -707,7 +707,7 @@ Cells are 75 s clip then 480 s clip; `-` is not recorded here.
 
 #### Arm C after the end-of-stream fix, 75 s clip
 
-[#404](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/404): arm C only, one Orin AGX, JetPack 6.2, one session, 3 repeats, on the code of [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408), once per loop method. The tables are arm C after the end-of-stream fix, 75 s clip, with `file_loop` (the default).
+[#404](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/404): arm C only, one Orin AGX, JetPack 6.2, one session, 3 repeats, on the code of [#408](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/pull/408), once per loop method. The tables are arm C after the end-of-stream fix, 75 s clip, with `file_loop` (the default).
 The capacity log carries `window_truncated streamed_s=29.763 reason=stall`, `stall_state state=PLAYING` and `loop_seeks count=0`.
 
 | Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
@@ -735,12 +735,12 @@ Capacity, `probe`, all row:
 On the Orin AGX the 75 s clip also stops delivering frames after about 30 s. The row is now labelled `stream stalled after 30 s`, and its 169.0 fps agrees with the 168.7 measured on the 480 s clip. Real-time stays 90.0 fps.
 The `probe` method logged `loop_seeks count=1`, `loop restart_ms=17.036` and `loop_resume seek_t_s=29.775 frames_after_1s=3 frames_after_5s=3`: the restart delivers three frames and delivery stops again. The cause of the stall is not measured.
 
-Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why arm C stops delivering frames on the 75 s clip, why the `probe` restart delivers only 3 frames, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/373)).
+Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one clip, boards other than the Orin AGX and the Orin NX 16GB Super, other JetPack versions, repeats beyond 3, repeated content (the 57 s seam), why arm C stops delivering frames on the 75 s clip, why the `probe` restart delivers only 3 frames, DLA placement on boards other than the Orin AGX, other JetPack or TensorRT versions and repeated builds ([#373](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/373)).
 
 
 ### Orin AGX full session, 118 s clip
 
-[#415](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/415): all four arms on the two-source clip from [Clip](#clip), same Orin AGX, JetPack 6.2, 3 repeats of 10 s warm-up and 60 s measured, one session.
+[#415](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/415): all four arms on the two-source clip from [Clip](#clip), same Orin AGX, JetPack 6.2, 3 repeats of 10 s warm-up and 60 s measured, one session.
 Arm C capacity rows carry `window_truncated streamed_s=52.699 / 52.760 / 52.704 reason=stall`.
 
 #### AGX capacity, 118 s clip
@@ -791,7 +791,7 @@ Arm B averages 60.7 fps per pipeline, so it rewinds and replays the start of the
 
 ## Orin NX 16GB Super results
 
-Ticket [#401](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/401). Orin NX 16GB Super, JetPack 6.2, with the same scripts as the Orin AGX tables above and nothing tuned for the board.
+Ticket [#401](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/401). Orin NX 16GB Super, JetPack 6.2, with the same scripts as the Orin AGX tables above and nothing tuned for the board.
 Protocol: every arm in both modes, 3 repeats of 10 s warm-up and 60 s measured, median with range. The board is run as found: the power mode is not changed and the load is checked below 1.0 before every run.
 Whatever the scripts do not support on this board (arm C, DLA or PVA placement, memory limits) is recorded here as it fails. The capacity, real-time, stage timings, PVA split and contention tables are measured.
 
@@ -847,11 +847,11 @@ Whatever the scripts do not support on this board (arm C, DLA or PVA placement, 
 
 One session, 3 repeats; the run is as found on the board, and DLA core 0 existed. The ResNet50 DLA placement line matched the Orin AGX: `DLA 2 fused subgraphs, GPU 1 layers (Reformat and NoOp not counted); build log: 9 layers switched to GPU`.
 
-In capacity the first session ran at 110.0 (A), 137.0 (B), 187.2 (C, 480 s clip) and 149.8 (D) fps on 6.04, 5.78, 3.20 and 0.44 CPU cores. The second full session, all four arms on the 75 s clip, ran at 110.5 (A), 136.7 (B), 187.6 (C) and 142.7 (D) fps on 6.06, 5.79, 1.40 and 0.43 CPU cores. Arm C on the 75 s clip now agrees with the 480 s clip, 187.6 against 187.2, because the row is computed over the streamed seconds ([#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408)); on the NX the 75 s clip stops after 26 s of streaming. No cause is claimed for the stop. In the first session the capacity ranking is read from the 480 s clip row for arm C: 187.2 fps against A 110.0, B 137.0 and D 149.8. The 480 s clip repeats the 57 s source, and arms D, A and B were measured on the 75 s clip, so that comparison is not like for like on the clip; no cause is claimed. In the second session all four arms are on the same 75 s clip. In real-time B, C and D hold 90.0 fps with 3.55, 1.48 (C, 480 s clip) and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p99 on the 480 s clip, C's real-time cpu and P1, P2 and P3 p50 on the 480 s clip, and on the 75 s clip C's capacity P1 p99 and P3 p50 and p99 and real-time P1 p50. The 80.8 fps arm C capacity row on the 75 s clip in the first session was measured before [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408): arm C stops delivering frames at end of stream and the fps divided by the full window, see [Clip loop](#clip-loop). The second session labels that row `stream stalled after 26 s` and reads 187.6 fps.
+In capacity the first session ran at 110.0 (A), 137.0 (B), 187.2 (C, 480 s clip) and 149.8 (D) fps on 6.04, 5.78, 3.20 and 0.44 CPU cores. The second full session, all four arms on the 75 s clip, ran at 110.5 (A), 136.7 (B), 187.6 (C) and 142.7 (D) fps on 6.06, 5.79, 1.40 and 0.43 CPU cores. Arm C on the 75 s clip now agrees with the 480 s clip, 187.6 against 187.2, because the row is computed over the streamed seconds ([#408](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/pull/408)); on the NX the 75 s clip stops after 26 s of streaming. No cause is claimed for the stop. In the first session the capacity ranking is read from the 480 s clip row for arm C: 187.2 fps against A 110.0, B 137.0 and D 149.8. The 480 s clip repeats the 57 s source, and arms D, A and B were measured on the 75 s clip, so that comparison is not like for like on the clip; no cause is claimed. In the second session all four arms are on the same 75 s clip. In real-time B, C and D hold 90.0 fps with 3.55, 1.48 (C, 480 s clip) and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p99 on the 480 s clip, C's real-time cpu and P1, P2 and P3 p50 on the 480 s clip, and on the 75 s clip C's capacity P1 p99 and P3 p50 and p99 and real-time P1 p50. The 80.8 fps arm C capacity row on the 75 s clip in the first session was measured before [#408](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/pull/408): arm C stops delivering frames at end of stream and the fps divided by the full window, see [Clip loop](#clip-loop). The second session labels that row `stream stalled after 26 s` and reads 187.6 fps.
 
 ### NX second full session, fixed arm C
 
-Same board, JetPack 6.2 and scripts, run after [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408): all four arms on the 75 s clip, 3 repeats of 10 s warm-up and 60 s measured. Arm C capacity rows carry `window_truncated streamed_s=25.924 / 25.859 / 25.800 reason=stall`.
+Same board, JetPack 6.2 and scripts, run after [#408](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/pull/408): all four arms on the 75 s clip, 3 repeats of 10 s warm-up and 60 s measured. Arm C capacity rows carry `window_truncated streamed_s=25.924 / 25.859 / 25.800 reason=stall`.
 
 #### Capacity
 
@@ -895,11 +895,11 @@ Same board, JetPack 6.2 and scripts, run after [#408](https://github.com/PavelGu
 | d | P2 | - | 15.9 (15.9-20.5) | 16.1 (16.0-20.6) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
 | d | P3 | - | 1.4 (1.4-7.0) | 1.6 (1.5-7.2) | 0 (0-0) | - | - | 3 | unstable (p50, p99 spread over 10%) |
 
-Against the first session, no capacity cell of arms A, B and D differs by more than 10% of the median of the two sessions; the largest are D fps, 149.8 against 142.7 (4.9%), and B P2 p99 (3.1%). On arm C the fps differs, 80.8 (75 s clip, first session) against 187.6, because of the [#408](https://github.com/PavelGuzenfeld/ai-cpp-course/pull/408) labelling, and 187.2 (480 s clip) against 187.6 agrees to 0.2%. The other arm C cells over 10% are P3 p50 and p99 on the 75 s clip, 19.8 against 35.8 and 22.5 against 39.1 ms, and against the 480 s clip row CPU cores, 3.20 against 1.40, P1 p99, 32.6 against 18.0, and P3 p50, 19.8 against 35.8 ms.
+Against the first session, no capacity cell of arms A, B and D differs by more than 10% of the median of the two sessions; the largest are D fps, 149.8 against 142.7 (4.9%), and B P2 p99 (3.1%). On arm C the fps differs, 80.8 (75 s clip, first session) against 187.6, because of the [#408](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/pull/408) labelling, and 187.2 (480 s clip) against 187.6 agrees to 0.2%. The other arm C cells over 10% are P3 p50 and p99 on the 75 s clip, 19.8 against 35.8 and 22.5 against 39.1 ms, and against the 480 s clip row CPU cores, 3.20 against 1.40, P1 p99, 32.6 against 18.0, and P3 p50, 19.8 against 35.8 ms.
 
 ### NX full session, 118 s clip
 
-[#415](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/415): same board, JetPack 6.2 and scripts, all four arms on the two-source clip from [Clip](#clip), 3 repeats of 10 s warm-up and 60 s measured, one session.
+[#415](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/415): same board, JetPack 6.2 and scripts, all four arms on the two-source clip from [Clip](#clip), 3 repeats of 10 s warm-up and 60 s measured, one session.
 Arm C capacity rows carry `window_truncated streamed_s=46.474 / 46.447 / 46.464 reason=stall`.
 
 #### NX capacity, 118 s clip

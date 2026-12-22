@@ -39,8 +39,8 @@ inside the Python module and is not proven.
 | CPU | Intel i7-12700H, hybrid. P-cores `0-11` (`/sys/devices/cpu_core/cpus`), E-cores `12-19` (`/sys/devices/cpu_atom/cpus`) |
 | Power | on AC, `intel_pstate` active, governor `powersave`, EPP `balance_performance`, `no_turbo` 0. Read from sysfs, not changed |
 | Kernel | 7.0.0-48-generic, for **both** images |
-| Old image | `ai-cpp-course:u2204`, from [`course/legacy/Dockerfile.ubuntu2204`](../course/legacy/Dockerfile.ubuntu2204): Ubuntu 22.04.5, g++ 13.4.0 (also g++ 11, clang 19), Python 3.10.12, glibc 2.35 |
-| New image | `ai-cpp-course:full-run`, a local Ubuntu 26.04 build of the course image (`ab.sh` defaults to `ai-cpp-course`, the tag the root README builds; pass `NEW_IMAGE=` for another): Ubuntu 26.04.1, g++ 16.0.1 and 15.2.0, clang 23, Python 3.14.4, glibc 2.43 |
+| Old image | `edge-ai-performance-aware-course:u2204`, from [`course/legacy/Dockerfile.ubuntu2204`](../course/legacy/Dockerfile.ubuntu2204): Ubuntu 22.04.5, g++ 13.4.0 (also g++ 11, clang 19), Python 3.10.12, glibc 2.35 |
+| New image | `edge-ai-performance-aware-course:full-run`, a local Ubuntu 26.04 build of the course image (`ab.sh` defaults to `edge-ai-performance-aware-course`, the tag the root README builds; pass `NEW_IMAGE=` for another): Ubuntu 26.04.1, g++ 16.0.1 and 15.2.0, clang 23, Python 3.14.4, glibc 2.43 |
 | Pinning | `docker run --cpuset-cpus=6` and the harness's `--cpu 6` (P-core); `16` for the E-core rows |
 | Load | 1-minute load average 0.69-0.94 at every gate, no other container running |
 | Repeats | 7 per row, after 1 discarded warm-up run |
@@ -54,8 +54,8 @@ from. "Old image" here means a rebuilt 22.04 image, not the original one.
 From the repository root, on the host (Docker is the only thing it needs):
 
 ```bash
-docker build -f course/legacy/Dockerfile.ubuntu2204 -t ai-cpp-course:u2204 .
-docker build -t ai-cpp-course -f Dockerfile .
+docker build -f course/legacy/Dockerfile.ubuntu2204 -t edge-ai-performance-aware-course:u2204 .
+docker build -t edge-ai-performance-aware-course -f Dockerfile .
 bash ai-cpp-l23/ab.sh build      # every artifact, both images, into build/l23
 bash ai-cpp-l23/ab.sh measure    # about 3 minutes on a quiet machine
 bash ai-cpp-l23/ab.sh report

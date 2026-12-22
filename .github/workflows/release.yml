@@ -31,5 +31,5 @@ jobs:
 
       - name: Build Docker image
         run: |
-          docker build -t ai-cpp-course:${{ steps.version.outputs.version }} .
-          docker tag ai-cpp-course:${{ steps.version.outputs.version }} ai-cpp-course:latest
+          docker build -t edge-ai-performance-aware-course:${{ steps.version.outputs.version }} .
+          docker tag edge-ai-performance-aware-course:${{ steps.version.outputs.version }} edge-ai-performance-aware-course:latest

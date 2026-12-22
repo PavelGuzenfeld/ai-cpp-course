@@ -806,8 +806,8 @@ Jetson builds use a different base image and must run on ARM. There is no cross-
 
 ```bash
 # Using the Jetson Dockerfile
-docker build -f course/jetson/Dockerfile.jetson -t ai-cpp-course:jetson .
-docker run -it --runtime nvidia -v $(pwd):/workspace ai-cpp-course:jetson
+docker build -f course/jetson/Dockerfile.jetson -t edge-ai-performance-aware-course:jetson .
+docker run -it --runtime nvidia -v $(pwd):/workspace edge-ai-performance-aware-course:jetson
 
 # Inside the container
 cd /workspace

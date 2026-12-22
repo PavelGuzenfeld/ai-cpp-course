@@ -123,7 +123,7 @@ on a GIL build.
 # TSan needs to disable ASLR; add these flags to `docker run` or it exits
 # with "FATAL: ThreadSanitizer: encountered an incompatible memory layout"
 docker run --rm --security-opt seccomp=unconfined --cap-add SYS_PTRACE \
-    -v $(pwd):/workspace ai-cpp-course:local bash
+    -v $(pwd):/workspace edge-ai-performance-aware-course:local bash
 
 cd /workspace
 mkdir -p build-l15 && cd build-l15
