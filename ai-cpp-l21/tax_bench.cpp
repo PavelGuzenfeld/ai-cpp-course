@@ -1,14 +1,20 @@
+#ifndef TAX_BENCH_STANDALONE
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <fstream>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -17,11 +23,14 @@
 
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#ifndef TAX_BENCH_STANDALONE
 namespace nb = nanobind;
+#endif
 
 namespace
 {
@@ -283,8 +292,113 @@ namespace
         ::close(fd);
         return {warm, touch, touched, resident};
     }
+
+    constexpr long long unavailable = -1;
+
+    std::string read_text(char const *path)
+    {
+        std::ifstream in(path);
+        std::ostringstream out;
+        out << in.rdbuf();
+        return out.str();
+    }
+
+    long long kb_field(std::string const &text, std::string const &key)
+    {
+        auto const at = text.find(key + ":");
+        if (at == std::string::npos) return unavailable;
+        return std::strtoll(text.c_str() + at + key.size() + 1, nullptr, 10);
+    }
+
+    long long process_anon_huge_kb()
+    {
+        return kb_field(read_text("/proc/self/smaps_rollup"), "AnonHugePages");
+    }
+
+    std::string thp_enabled_mode()
+    {
+        std::string const text = read_text("/sys/kernel/mm/transparent_hugepage/enabled");
+        auto const open = text.find('[');
+        auto const close = text.find(']');
+        if (open == std::string::npos || close == std::string::npos || close < open)
+            return "n/a";
+        return text.substr(open + 1, close - open - 1);
+    }
+
+    std::string field(long long value)
+    {
+        return value == unavailable ? "n/a" : std::to_string(value);
+    }
+
+    struct PassFaults
+    {
+        long long minor;
+        long long major;
+        double ns;
+    };
+
+    PassFaults timed_write_pass(unsigned char *p, std::size_t bytes)
+    {
+        rusage before{};
+        rusage after{};
+        ::getrusage(RUSAGE_SELF, &before);
+        auto const t0 = Clock::now();
+        write_each_page(p, bytes);
+        double const ns = elapsed_ns(t0);
+        ::getrusage(RUSAGE_SELF, &after);
+        return {after.ru_minflt - before.ru_minflt, after.ru_majflt - before.ru_majflt, ns};
+    }
+
+    std::string fault_probe_line(std::size_t bytes, std::string const &mode, std::size_t repeat)
+    {
+        if (mode != "cold" && mode != "populate")
+            throw std::invalid_argument("mode must be cold or populate");
+
+        long long const huge_before_kb = process_anon_huge_kb();
+        void *m = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS | (mode == "populate" ? MAP_POPULATE : 0),
+                         -1, 0);
+        if (m == MAP_FAILED) throw std::runtime_error("mmap failed");
+        auto *p = static_cast<unsigned char *>(m);
+        PassFaults const first = timed_write_pass(p, bytes);
+        PassFaults const second = timed_write_pass(p, bytes);
+        long long const huge_after_kb = process_anon_huge_kb();
+        ::munmap(p, bytes);
+
+        return "PREFAULT_FAULT bytes=" + std::to_string(bytes) + " mode=" + mode +
+               " repeat=" + std::to_string(repeat) +
+               " page_bytes=" + std::to_string(page_size()) +
+               " first_minflt=" + field(first.minor) + " first_majflt=" + field(first.major) +
+               " first_ns=" + std::to_string(std::llround(first.ns)) +
+               " second_minflt=" + field(second.minor) + " second_majflt=" + field(second.major) +
+               " second_ns=" + std::to_string(std::llround(second.ns)) +
+               " anon_huge_before_kb=" + field(huge_before_kb) +
+               " anon_huge_after_kb=" + field(huge_after_kb);
+    }
+
+    std::string thp_system_line()
+    {
+        return "THP_SYSTEM enabled=" + thp_enabled_mode() +
+               " anon_huge_kb=" + field(kb_field(read_text("/proc/meminfo"), "AnonHugePages"));
+    }
 }
 
+#ifdef TAX_BENCH_STANDALONE
+int main(int argc, char **argv)
+{
+    std::size_t const repeats = argc > 1 ? std::strtoull(argv[1], nullptr, 10) : 5;
+    std::vector<std::size_t> sizes;
+    for (int i = 2; i < argc; ++i) sizes.push_back(std::strtoull(argv[i], nullptr, 10));
+    if (sizes.empty()) sizes = {64u << 10, 1u << 20, 64u << 20};
+
+    for (std::size_t const bytes : sizes)
+        for (char const *mode : {"cold", "populate"})
+            for (std::size_t repeat = 0; repeat < repeats; ++repeat)
+                std::puts(fault_probe_line(bytes, mode, repeat).c_str());
+    std::puts(thp_system_line().c_str());
+    return 0;
+}
+#else
 NB_MODULE(tax_bench, m)
 {
     m.doc() = "Per-crossing costs for the machine model (step 1.8)";
@@ -300,7 +414,11 @@ NB_MODULE(tax_bench, m)
     m.def("anon_first_touch", &anon_first_touch, nb::arg("bytes"), nb::arg("mode"));
     m.def("file_first_touch", &file_first_touch,
           nb::arg("path"), nb::arg("bytes"), nb::arg("mode"), nb::arg("lead_ms") = 0.0);
+    m.def("fault_probe_line", &fault_probe_line,
+          nb::arg("bytes"), nb::arg("mode"), nb::arg("repeat"));
+    m.def("thp_system_line", &thp_system_line);
     m.def("noop", &noop);
     m.def("noop_batch", &noop_batch, nb::arg("n"));
     m.def("work_per_call", &work_per_call, nb::arg("inner"));
 }
+#endif

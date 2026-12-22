@@ -19,7 +19,13 @@ tax_bench = pytest.importorskip(
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from measure_tax import ffi_crossing_ns, prefault_rows, python_loop_floor_ns  # noqa: E402
+from fault_table import fault_cells, parse_runs, parse_thp  # noqa: E402
+from measure_tax import (  # noqa: E402
+    FAULT_SIZES,
+    ffi_crossing_ns,
+    prefault_rows,
+    python_loop_floor_ns,
+)
 
 
 class TestEveryTaxIsPositiveAndFinite:
@@ -175,3 +181,44 @@ class TestPrintedTablePrecision:
                 rows[match["label"]] = match["decimals"]
         assert len(rows["mutex lock+unlock, uncontended"]) == 2
         assert len(rows["syscall floor (getpid)"]) == 2
+
+
+class TestFaultProbeLines:
+    def test_probe_line_parses_to_one_run_of_the_requested_size_and_mode(self):
+        (run,) = parse_runs(tax_bench.fault_probe_line(SMALL, "cold", 0))
+        assert (run.bytes, run.mode, run.page_bytes) == (SMALL, "cold", PAGE)
+
+    @pytest.mark.parametrize("mode", ["cold", "populate"])
+    def test_probe_line_makes_a_table_row_for_each_mode(self, mode):
+        rows = fault_cells(tax_bench.fault_probe_line(SMALL, mode, 0))
+        assert [row["mode"] for row in rows] == [mode]
+
+    def test_probe_rejects_a_mode_it_does_not_measure(self):
+        with pytest.raises(ValueError):
+            tax_bench.fault_probe_line(SMALL, "willneed", 0)
+
+    def test_thp_line_reports_a_known_mode_or_na(self):
+        thp = parse_thp(tax_bench.thp_system_line())
+        assert thp["enabled"] in {"always", "madvise", "never", "n/a"}
+
+
+class TestFaultReportInTheDriver:
+    def test_sizes_cover_64_kib_1_mib_and_64_mib(self):
+        assert set(FAULT_SIZES) == {64 * 1024, 1 << 20, 64 << 20}
+
+    def test_prefault_rows_default_to_the_same_sizes(self):
+        import inspect
+
+        assert inspect.signature(prefault_rows).parameters["sizes"].default == FAULT_SIZES
+
+    def test_main_prints_tagged_lines_then_the_table(self, monkeypatch, capsys):
+        import measure_tax
+
+        monkeypatch.setattr(measure_tax, "prefault_rows", lambda: [])
+        monkeypatch.setattr(measure_tax, "FAULT_SIZES", (SMALL,))
+        monkeypatch.setattr(measure_tax, "FAULT_REPEATS", 2)
+        measure_tax.main()
+        out = capsys.readouterr().out
+        assert out.count("PREFAULT_FAULT bytes=65536") == 4
+        assert "THP_SYSTEM enabled=" in out
+        assert "AnonHugePages kB" in out
