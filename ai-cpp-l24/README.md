@@ -599,7 +599,7 @@ Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one
 
 Ticket [#401](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/401). Orin NX 16GB Super, JetPack 6.2, with the same scripts as the Orin AGX tables above and nothing tuned for the board.
 Protocol: every arm in both modes, 3 repeats of 10 s warm-up and 60 s measured, median with range. The board is run as found: the power mode is not changed and the load is checked below 1.0 before every run.
-Whatever the scripts do not support on this board (arm C, DLA or PVA placement, memory limits) is recorded here as it fails. The capacity and real-time tables are measured; the others below are pending.
+Whatever the scripts do not support on this board (arm C, DLA or PVA placement, memory limits) is recorded here as it fails. The capacity, real-time, stage timings, PVA split and contention tables are measured.
 
 ### NX capacity
 
@@ -647,50 +647,72 @@ One session, 3 repeats; the run is as found on the board, and DLA core 0 existed
 
 In capacity the arms run at 110.0 (A), 137.0 (B), 80.8 (C) and 149.8 (D) fps on 6.04, 5.78, 1.41 and 0.44 CPU cores. In real-time B, C and D hold 90.0 fps with 3.55, 1.54 and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p50 and p99, and C's real-time P1 p50. The 75 s clip loops inside the measurement window and on the Orin AGX that file loop was found to inflate arm C's capacity cost (see [Clip loop](#clip-loop)), so the NX arm C capacity figure is probably affected and is not measured on the NX.
 
-The stage timings, PVA split and contention tables below have not been run yet.
-
 ### NX stage timings
 
 | Stage | Engine | Median ms | Range ms | Repeats | Status |
 |---|---|---|---|---|---|
-| resize + convert | CPU | pending | - | - | pending |
-| resize + convert | GPU | pending | - | - | pending |
-| resize + convert | VIC | pending | - | - | pending |
-| P1 YOLOv8s | GPU | pending | - | - | pending |
-| P2 ResNet50 | GPU | pending | - | - | pending |
-| P2 ResNet50 | DLA | pending | - | - | pending |
-| P3 optical flow | CPU | pending | - | - | pending |
-| P3 optical flow | GPU | pending | - | - | pending |
-| P3 optical flow | PVA | pending | - | - | pending |
-| P3 dense optical flow | OFA | pending | - | - | pending |
+| resize + convert | CPU | 3.700 | 3.699-3.701 | 3 | stable |
+| resize + convert | GPU | 0.171 | 0.169-0.171 | 3 | stable |
+| resize + convert | VIC | 1.488 | 1.447-1.488 | 3 | stable |
+| P1 YOLOv8s | GPU | 5.399 | 5.393-5.401 | 3 | stable |
+| P2 ResNet50 | GPU | 1.619 | 1.609-1.627 | 3 | stable |
+| P2 ResNet50 | DLA | 14.040 | 14.032-14.051 | 3 | stable |
+| P3 optical flow, LK window 15 | CPU | 10.906 | 10.901-10.945 | 3 | stable |
+| P3 optical flow, LK window 15 | GPU | 1.343 | 1.022-1.347 | 3 | unstable (spread 24% of median) |
+| P3 optical flow, LK window 11 | CPU | 7.184 | 7.167-7.186 | 3 | stable |
+| P3 optical flow, LK window 11 | GPU | 1.270 | 0.971-1.271 | 3 | unstable (spread 24% of median) |
+| P3 optical flow, LK window 7 | PVA | 3.636 | 3.631-3.636 | 3 | stable |
+| P3 optical flow, LK window 9 | PVA | 3.995 | 3.995-4.004 | 3 | stable |
+| P3 optical flow, LK window 11 | PVA | 4.254 | 4.245-4.261 | 3 | stable |
+| P3 two pyramid builds, no LK | CPU | 1.646 | 1.635-1.647 | 3 | stable |
+| P3 LK submit only, window 11 | CPU | 5.486 | 5.476-5.487 | 3 | stable |
+| P3 two pyramid builds, no LK | GPU | 0.533 | 0.533-0.534 | 3 | stable |
+| P3 LK submit only, window 11 | GPU | 0.578 | 0.571-0.589 | 3 | stable |
+| P3 two pyramid builds, no LK | PVA | 1.421 | 1.412-1.424 | 3 | stable |
+| P3 LK submit only, window 11 | PVA | 3.100 | 3.100-3.110 | 3 | stable |
+| Empty submit plus sync | PVA | 0.258 | 0.256-0.273 | 3 | stable |
+| P3 optical flow on Y8 images, window 11 | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| P3 optical flow on Y8_ER images, window 11 | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| P3 optical flow on U16 images, window 11 | PVA | 4.963 | 4.957-4.969 | 3 | stable |
+| P3 dense optical flow, different algorithm | OFA | 2.810 | 2.808-2.811 | 3 | stable |
 
 ### NX PVA split
 
 | Stage | Engine | Median ms | Range ms | Repeats | Status |
 |---|---|---|---|---|---|
-| p3_pyramid | PVA | pending | - | - | pending |
-| p3_lk (window 11) | PVA | pending | - | - | pending |
-| p3_submit_floor | PVA | pending | - | - | pending |
-| p3_flow | PVA | pending | - | - | pending |
-| p3_flow_y8 | PVA | pending | - | - | pending |
-| p3_flow_y8_er | PVA | pending | - | - | pending |
-| p3_flow_u16 | PVA | pending | - | - | pending |
+| p3_flow (window 11) | CPU | 7.164 | 7.157-7.175 | 3 | stable |
+| p3_flow (window 11) | GPU | 1.267 | 1.030-1.267 | 3 | unstable (spread 19% of median) |
+| p3_flow (window 11) | PVA | 4.256 | 4.254-4.259 | 3 | stable |
+| p3_pyramid | CPU | 1.627 | 1.623-1.632 | 3 | stable |
+| p3_lk (window 11) | CPU | 5.490 | 5.481-5.495 | 3 | stable |
+| p3_pyramid | GPU | 0.533 | 0.416-0.534 | 3 | unstable (spread 22% of median) |
+| p3_lk (window 11) | GPU | 0.574 | 0.568-0.575 | 3 | stable |
+| p3_pyramid | PVA | 1.421 | 1.418-1.422 | 3 | stable |
+| p3_lk (window 11) | PVA | 3.103 | 3.099-3.106 | 3 | stable |
+| p3_submit_floor | PVA | 0.254 | 0.250-0.267 | 3 | stable |
+| p3_flow_y8 | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| p3_flow_y8_er | PVA | not run | - | 0 | Pyramid format must have U8 or U16 format |
+| p3_flow_u16 | PVA | 4.956 | 4.945-4.962 | 3 | stable |
 
 ### NX contention
 
 | Victim | P3 co-runner | Median ms | Range ms | vs none | Repeats | CPU % | GPU % | P3 frame ms | P3 CPU ms/frame | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
-| yolov8 | none | pending | - | - | - | pending | pending | - | - | pending |
-| yolov8 | PVA | pending | - | pending | - | pending | pending | pending | pending | pending |
-| yolov8 | OFA (dense, different algorithm) | pending | - | pending | - | pending | pending | pending | pending | pending |
-| yolov8 | GPU | pending | - | pending | - | pending | pending | pending | pending | pending |
-| yolov8 | CPU | pending | - | pending | - | pending | pending | pending | pending | pending |
-| resnet50 | none | pending | - | - | - | pending | pending | - | - | pending |
-| resnet50 | PVA | pending | - | pending | - | pending | pending | pending | pending | pending |
-| resnet50 | OFA (dense, different algorithm) | pending | - | pending | - | pending | pending | pending | pending | pending |
-| resnet50 | GPU | pending | - | pending | - | pending | pending | pending | pending | pending |
-| resnet50 | CPU | pending | - | pending | - | pending | pending | pending | pending | pending |
+| yolov8 | none | 12.717 | 12.708-12.719 | - | 3 | 22.9 | 95.5 | - | - | stable |
+| yolov8 | PVA | 12.789 | 12.785-12.801 | +0.6% | 3 | 28.0 | 95.8 | 4.521 | 1.857 | stable |
+| yolov8 | OFA (dense, different algorithm) | 12.782 | 12.775-12.800 | +0.5% | 3 | 24.2 | 95.4 | 2.824 | 0.233 | stable |
+| yolov8 | GPU | 13.782 | 13.729-13.806 | +8.4% | 3 | 24.0 | 97.8 | 3.220 | 0.706 | stable |
+| yolov8 | CPU | 12.732 | 12.727-12.765 | +0.1% | 3 | 67.7 | 94.8 | 9.410 | 50.179 | stable |
+| resnet50 | none | 4.062 | 4.056-4.063 | - | 3 | 22.9 | 95.5 | - | - | stable |
+| resnet50 | PVA | 4.076 | 4.071-4.088 | +0.3% | 3 | 28.0 | 95.8 | 4.521 | 1.857 | stable |
+| resnet50 | OFA (dense, different algorithm) | 4.090 | 4.082-4.109 | +0.7% | 3 | 24.2 | 95.4 | 2.824 | 0.233 | stable |
+| resnet50 | GPU | 4.308 | 4.300-4.308 | +6.0% | 3 | 24.0 | 97.8 | 3.220 | 0.706 | stable |
+| resnet50 | CPU | 4.075 | 4.074-4.076 | +0.3% | 3 | 67.7 | 94.8 | 9.410 | 50.179 | stable |
 
 Same columns and co-runner cells as [P3 next to P1 and P2](#p3-next-to-p1-and-p2).
 
-Not verified: NX stage timings, PVA split and contention, a second session.
+One session, 3 repeats. The contention numbers are from the 10 s cells. No cause is claimed for why PVA LK is slower than GPU LK.
+
+On the NX the GPU is the fastest engine for every stage timed on more than one engine: resize + convert 0.171 ms against 3.700 (CPU) and 1.488 (VIC), ResNet50 1.619 ms against 14.040 on the DLA, and P3 at window 11 1.270 ms. For P3 at window 11, PVA takes 4.254 ms, between the GPU at 1.270 and the CPU at 7.184. P3 on Y8 and Y8_ER images is refused with `Pyramid format must have U8 or U16 format`, and U16 runs at 4.963 ms. In contention P3 on PVA or OFA moves P1 and P2 by +0.6%/+0.3% and +0.5%/+0.7%, P3 on the GPU by +8.4% and +6.0%, and P3 on the CPU by +0.1% and +0.3%. The p3_flow GPU rows are labelled unstable, with a spread of 24% of the median at both windows.
+
+Not verified: a second session.
