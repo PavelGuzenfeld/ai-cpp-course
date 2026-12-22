@@ -135,8 +135,9 @@ with extra steps.
 
 And a skip nobody turns into a run is the same thing more slowly. CI now
 `modprobe`s `vivid`, the kernel's virtual video test driver — it ships in
-`linux-modules-extra-$(uname -r)`, costs about 46 s to install on a GitHub
-runner, and gives a `/dev/video0` that answers `QUERYCAP`, `REQBUFS`, `QBUF`
+`linux-modules-$(uname -r)` on the runner's 7.0 kernel and in `linux-modules-extra` on
+older ones, which CI installs only if the first `modprobe` fails. It
+gives a `/dev/video0` that answers `QUERYCAP`, `REQBUFS`, `QBUF`
 and `DQBUF` for real. The container gets it with `--device`. So the real path
 is exercised on every push instead of on whatever day someone next plugs a
 camera in. If the `modprobe` fails the job still runs and warns; `pytest -rs`
