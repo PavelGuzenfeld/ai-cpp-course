@@ -2,7 +2,7 @@
 
 **Performance-aware Edge AI for AI/CV Developers**
 
-[![Version](https://img.shields.io/badge/version-0.4.0-blue.svg)](VERSION)
+[![Version](https://img.shields.io/badge/version-0.4.1-blue.svg)](VERSION)
 
 A hands-on course for AI and computer vision developers whose pipelines have to
 run in real time on edge hardware. Work out how fast the hardware could go,
