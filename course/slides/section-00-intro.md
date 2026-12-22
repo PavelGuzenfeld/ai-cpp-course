@@ -30,8 +30,8 @@
 
 ### Slides
 - Slide 1: Docker-based development -- Everything runs inside Docker. No environment pollution. Reproducible across machines.
-- Slide 2: Building the development image -- `docker build -t ai-cpp-course -f Dockerfile .` and `docker run -it -v $(pwd):/workspace ai-cpp-course`.
-- Slide 3: GPU image for Lesson 7 -- `docker build -t ai-cpp-course:gpu -f Dockerfile.gpu .` and `docker run -it --gpus all ...`. Requires NVIDIA Container Toolkit.
+- Slide 2: Building the development image -- `docker build -t edge-ai-performance-aware-course -f Dockerfile .` and `docker run -it -v $(pwd):/workspace edge-ai-performance-aware-course`.
+- Slide 3: GPU image for Lesson 7 -- `docker build -t edge-ai-performance-aware-course:gpu -f Dockerfile.gpu .` and `docker run -it --gpus all ...`. Requires NVIDIA Container Toolkit.
 - Slide 4: Inside the container -- `colcon build`, `source install/setup.bash`, run tests with `pytest`.
 - Slide 5: Jetson setup differences -- On Jetson, you may run natively instead of Docker. JetPack SDK provides CUDA, cuDNN, TensorRT out of the box. The Dockerfile.gpu base image differs (l4t-base vs ubuntu).
 

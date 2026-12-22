@@ -2,16 +2,16 @@
 # Extends the base image with CUDA toolkit and PyTorch.
 #
 # Build:
-#   docker build -t ai-cpp-course -f Dockerfile .
-#   docker build -t ai-cpp-course:gpu -f Dockerfile.gpu .
+#   docker build -t edge-ai-performance-aware-course -f Dockerfile .
+#   docker build -t edge-ai-performance-aware-course:gpu -f Dockerfile.gpu .
 #
 # Run:
-#   docker run -it --gpus all -v $(pwd):/workspace ai-cpp-course:gpu
+#   docker run -it --gpus all -v $(pwd):/workspace edge-ai-performance-aware-course:gpu
 
 FROM nvidia/cuda:13.2.1-devel-ubuntu24.04 AS cuda-base
 
-# Copy everything from the base ai-cpp-course image
-FROM ai-cpp-course:latest AS base
+# Copy everything from the base edge-ai-performance-aware-course image
+FROM edge-ai-performance-aware-course:latest AS base
 
 # Bring in CUDA toolkit from nvidia image
 COPY --from=cuda-base /usr/local/cuda /usr/local/cuda

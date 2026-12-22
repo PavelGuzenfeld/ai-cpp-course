@@ -189,8 +189,8 @@ ai-cpp-l25/deploy_check.py host-compiler --nvcc 12.6 --gcc 14
 
 ```bash
 # Docker
-docker build -t ai-cpp-course -f Dockerfile .
-docker run -it -v $(pwd):/workspace ai-cpp-course
+docker build -t edge-ai-performance-aware-course -f Dockerfile .
+docker run -it -v $(pwd):/workspace edge-ai-performance-aware-course
 
 # Build all
 colcon build && source install/setup.bash

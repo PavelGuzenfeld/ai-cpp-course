@@ -392,7 +392,7 @@ environment (just Python + your wheel).
 
 ```dockerfile
 # Stage 1: Build
-FROM ai-cpp-course AS builder
+FROM edge-ai-performance-aware-course AS builder
 COPY . /build
 RUN cd /build && pip wheel . -w /wheels
 
@@ -420,7 +420,7 @@ Your CI pipeline should:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: ai-cpp-course:latest
+    container: edge-ai-performance-aware-course:latest
     steps:
       - uses: actions/checkout@v4
       - run: pip install .[test]

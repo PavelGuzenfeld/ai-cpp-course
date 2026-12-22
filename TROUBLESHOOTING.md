@@ -23,7 +23,7 @@ CMake Error: Could not find a package configuration file provided by "nanobind"
 **Fix**: You're building outside the Docker container. All C++ builds must run
 inside the Docker container:
 ```bash
-docker run -it -v $(pwd):/workspace ai-cpp-course
+docker run -it -v $(pwd):/workspace edge-ai-performance-aware-course
 ```
 
 ### colcon build fails with "No such file or directory"
@@ -34,7 +34,7 @@ fatal error: nanobind/nanobind.h: No such file or directory
 
 **Fix**: The Docker image wasn't built or is outdated:
 ```bash
-docker build -t ai-cpp-course -f Dockerfile .
+docker build -t edge-ai-performance-aware-course -f Dockerfile .
 ```
 
 ### "permission denied" on tests/run_all_tests.sh
@@ -217,7 +217,7 @@ The hardware performance counters might not be available inside Docker.
 Run on the host or use `--privileged`:
 
 ```bash
-docker run --privileged -it -v $(pwd):/workspace ai-cpp-course
+docker run --privileged -it -v $(pwd):/workspace edge-ai-performance-aware-course
 perf stat python3 my_benchmark.py
 ```
 

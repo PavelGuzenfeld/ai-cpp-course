@@ -17,7 +17,7 @@ if [ ! -f "$PROJECT_ROOT/ai-cpp-l3/shm/CMakeLists.txt" ]; then
 fi
 
 echo "========================================="
-echo "  ai-cpp-course Test Runner"
+echo "  edge-ai-performance-aware-course Test Runner"
 echo "  All tests run inside Docker container"
 echo "========================================="
 echo ""

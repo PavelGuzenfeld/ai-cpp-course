@@ -188,7 +188,7 @@ and checksum-boundary cases no one wrote by hand. Reinterpreting raw fuzzer byte
 enumerating "what if length is 0xFFFF" by hand) is what lets it find NaN,
 overflow and off-by-one cases organically.
 
-Measured in the `ai-cpp-course:full-run` image (clang 23.1.8), empty corpus,
+Measured in the `edge-ai-performance-aware-course:full-run` image (clang 23.1.8), empty corpus,
 5 seconds, run from `ai-cpp-l18/`:
 
 ```bash

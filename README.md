@@ -1,4 +1,4 @@
-# ai-cpp-course
+# edge-ai-performance-aware-course
 
 **Production C++ for CV/AI Python Developers**
 
@@ -66,22 +66,22 @@ Everything runs inside Docker -- no environment pollution.
 ```bash
 # Clone. L3's seven components are submodules -- without --recurse-submodules
 # those directories come out empty and L3 builds nothing.
-git clone --recurse-submodules https://github.com/PavelGuzenfeld/ai-cpp-course
-cd ai-cpp-course
+git clone --recurse-submodules https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course
+cd edge-ai-performance-aware-course
 
 # Build the development image
-docker build -t ai-cpp-course -f Dockerfile .
+docker build -t edge-ai-performance-aware-course -f Dockerfile .
 
 # Run the container
-docker run -it -v $(pwd):/workspace ai-cpp-course
+docker run -it -v $(pwd):/workspace edge-ai-performance-aware-course
 
 # For GPU lessons (L7): build and run the GPU image
-docker build -t ai-cpp-course:gpu -f Dockerfile.gpu .
-docker run -it --gpus all -v $(pwd):/workspace ai-cpp-course:gpu
+docker build -t edge-ai-performance-aware-course:gpu -f Dockerfile.gpu .
+docker run -it --gpus all -v $(pwd):/workspace edge-ai-performance-aware-course:gpu
 
 # For Jetson (L7J): build on Jetson hardware
-docker build -t ai-cpp-course:jetson -f course/jetson/Dockerfile.jetson .
-docker run -it --runtime nvidia -v $(pwd):/workspace ai-cpp-course:jetson
+docker build -t edge-ai-performance-aware-course:jetson -f course/jetson/Dockerfile.jetson .
+docker run -it --runtime nvidia -v $(pwd):/workspace edge-ai-performance-aware-course:jetson
 
 # Inside the container: build all lessons
 cd /workspace

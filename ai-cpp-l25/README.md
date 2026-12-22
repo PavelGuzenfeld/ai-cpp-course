@@ -14,7 +14,7 @@ not the platform stack. This lesson pins the stack.
 ## Source data
 
 The numbers below are the source data of ticket
-[#300](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/300), taken from
+[#300](https://github.com/PavelGuzenfeld/edge-ai-performance-aware-course/issues/300), taken from
 a talk on an Orin NX 16GB class board, JetPack 6.2 unless noted. They were
 not re-measured for this lesson. The JetPack 5.1 column is coarse on purpose
 and the JetPack 7 column was checked for the talk only.

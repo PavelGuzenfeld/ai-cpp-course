@@ -154,7 +154,7 @@ their kernels are called from other translation units. Pass it at compile
 g++ -O2 -flto -std=c++23 polynomial_flags.cpp -o poly_lto
 ```
 
-Measured in `ai-cpp-course:latest` (GCC 16), 7 runs of `polynomial_flags.cpp`
+Measured in `edge-ai-performance-aware-course:latest` (GCC 16), 7 runs of `polynomial_flags.cpp`
 pinned to a P-core (cpu 6): 0.43-0.46 ns/iter with `-flto`, 0.47-0.50 without.
 That file is one translation unit, so there is nothing to inline across and the
 cause of the gap is not isolated; the cross-file gain is unmeasured here.
@@ -178,7 +178,7 @@ g++ -O2 -fprofile-use -std=c++23 polynomial_flags.cpp -o poly
   wrong input optimises for the wrong path.
 - Rebuild the profile after every source change.
 
-Measured in `ai-cpp-course:latest` (GCC 16), 5 runs: 0.43-0.44 ns/iter with
+Measured in `edge-ai-performance-aware-course:latest` (GCC 16), 5 runs: 0.43-0.44 ns/iter with
 the profile, 0.43-0.44 without. This kernel is a branch-free loop, so PGO has
 nothing to learn; the gain on branchy code is unmeasured here.
 

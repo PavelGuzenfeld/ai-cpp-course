@@ -114,7 +114,7 @@ jobs:
         with:
           context: .
           load: true
-          tags: ai-cpp-course:ci
+          tags: edge-ai-performance-aware-course:ci
           cache-from: type=local,src=/tmp/.buildx-cache
           cache-to: type=local,dest=/tmp/.buildx-cache-new,mode=max
 
@@ -125,7 +125,7 @@ jobs:
 
       - name: Run Python-only tests inside Docker
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && pip3 install pytest -q && \
               PYTHONPATH=ai-cpp-l5 pytest ai-cpp-l5/ -v && \
               PYTHONPATH=ai-cpp-l10 pytest ai-cpp-l10/ -v"
@@ -144,7 +144,7 @@ jobs:
         run: |
           mkdir -p /tmp/ccache
           docker run --rm -v $(pwd):/workspace -v /tmp/ccache:/ccache \
-            -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=500M ai-cpp-course:ci \
+            -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=500M edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && echo \"nproc=\$(nproc)\" && ccache -z && \
               colcon build --cmake-args \
                 -DCMAKE_C_COMPILER_LAUNCHER=ccache \
@@ -179,7 +179,7 @@ jobs:
         run: |
           VIDEO_DEVICE=""
           if [ -e /dev/video0 ]; then VIDEO_DEVICE="--device /dev/video0"; fi
-          docker run --rm $VIDEO_DEVICE -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm $VIDEO_DEVICE -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && pip3 install pytest -q && \
               source install/setup.bash && \
               failed=''; \
@@ -199,7 +199,7 @@ jobs:
       # CMake toggle took its else branch and the lesson ran nowhere (#99).
       - name: Run L12 clang-tidy lane
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && \
               rm -rf build/ai-cpp-l12 install/ai-cpp-l12 && \
               colcon build --packages-select ai-cpp-l12 --cmake-args -DENABLE_CLANG_TIDY=ON && \
@@ -224,7 +224,7 @@ jobs:
 
       - name: Run L2 stride ASan overrun demo (expected to abort)
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && \
               rm -rf build/cpp_image_processor install/cpp_image_processor && \
               colcon build --packages-select cpp_image_processor --cmake-args -DENABLE_SANITIZERS=ON && \
@@ -237,13 +237,13 @@ jobs:
 
       - name: Rebuild L2 without sanitizers for evidence validation
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && rm -rf build/cpp_image_processor install/cpp_image_processor && \
               colcon build --packages-select cpp_image_processor"
 
       - name: Run L18 ASan+UBSan lane
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && pip3 install pytest -q && \
               rm -rf build/nanobind-l18 install/nanobind-l18 && \
               colcon build --packages-select nanobind-l18 --cmake-args -DENABLE_SANITIZERS=ON && \
@@ -253,7 +253,7 @@ jobs:
 
       - name: Run L18 TSan lane
         run: |
-          docker run --rm --security-opt seccomp=unconfined -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm --security-opt seccomp=unconfined -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && pip3 install pytest -q && \
               rm -rf build/nanobind-l18 install/nanobind-l18 && \
               colcon build --packages-select nanobind-l18 --cmake-args -DENABLE_TSAN=ON && \
@@ -263,13 +263,13 @@ jobs:
 
       - name: Rebuild L18 without sanitizers for evidence validation
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && rm -rf build/nanobind-l18 install/nanobind-l18 && \
               colcon build --packages-select nanobind-l18"
 
       - name: Run L19 static-link test (expected to fail)
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && pip3 install pytest -q && \
               rm -rf build/nanobind-l19 install/nanobind-l19 && \
               colcon build --packages-select nanobind-l19 && \
@@ -279,7 +279,7 @@ jobs:
 
       - name: Run L19 shared-link test (expected to pass)
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && pip3 install pytest -q && \
               rm -rf build/nanobind-l19 install/nanobind-l19 && \
               colcon build --packages-select nanobind-l19 --cmake-args -DLINKING_REGISTRY_SHARED=ON && \
@@ -287,13 +287,13 @@ jobs:
 
       - name: Rebuild L19 default (static) for evidence validation
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && rm -rf build/nanobind-l19 install/nanobind-l19 && \
               colcon build --packages-select nanobind-l19"
 
       - name: Build and test capstone
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace/capstone && pip3 install . -q && \
               pip3 install pytest -q && \
               pytest baseline/test_baseline.py -q && \
@@ -301,7 +301,7 @@ jobs:
 
       - name: Run evidence validation
         run: |
-          docker run --rm -v $(pwd):/workspace ai-cpp-course:ci \
+          docker run --rm -v $(pwd):/workspace edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && pip3 install pytest numpy -q && \
               python3 tests/validate_evidence.py"
 
@@ -318,7 +318,7 @@ jobs:
           mkdir -p /tmp/uv
           docker run --rm -v $(pwd):/workspace -v /tmp/ccache:/ccache -v /tmp/uv:/uv \
             -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=500M \
-            -e UV_CACHE_DIR=/uv/cache -e UV_PYTHON_INSTALL_DIR=/uv/python ai-cpp-course:ci \
+            -e UV_CACHE_DIR=/uv/cache -e UV_PYTHON_INSTALL_DIR=/uv/python edge-ai-performance-aware-course:ci \
             bash -c "cd /workspace && pip3 install uv -q && \
               uv python install 3.14t && \
               uv venv --python 3.14t /opt/ft && \
@@ -343,7 +343,7 @@ jobs:
           docker cp $id:/work /tmp/tsan-py
           docker rm $id
           docker run --rm -i --security-opt seccomp=unconfined \
-            -v $(pwd):/w:ro -v /tmp/tsan-py:/work ai-cpp-course:ci setarch -R bash -s <<'SCRIPT'
+            -v $(pwd):/w:ro -v /tmp/tsan-py:/work edge-ai-performance-aware-course:ci setarch -R bash -s <<'SCRIPT'
           set -e
           PY=/work/.pyenv/versions/3.14.11t/bin/python
           export PATH=$(dirname $PY):$PATH CC=clang CXX=clang++
