@@ -24,6 +24,10 @@ case ${D_PLACEMENT_P2:-dla} in
         ;;
     *) echo "D_PLACEMENT_P2 must be dla or gpu, got $D_PLACEMENT_P2" >&2; exit 2 ;;
 esac
+case ${D_PLACEMENT_P3:-gpu} in
+    gpu | pva) ;;
+    *) echo "D_PLACEMENT_P3 must be gpu or pva, got $D_PLACEMENT_P3" >&2; exit 2 ;;
+esac
 
 load=$(cut -d' ' -f1 "$LOADAVG")
 if ! awk -v l="$load" 'BEGIN { exit !(l < 1.0) }'; then

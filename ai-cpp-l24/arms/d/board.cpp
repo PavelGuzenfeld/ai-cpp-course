@@ -18,6 +18,7 @@
 #include <vpi/algo/OpticalFlowPyrLK.h>
 
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 
@@ -292,22 +293,27 @@ private:
     GstBus* bus_ = nullptr;
 };
 
-/// VPI pyramidal LK on the CUDA backend, as stage_probe.cpp times it. Each slot's luma plane is wrapped in place;
-/// the previous frame's pyramid is kept so the previous slot can be released.
+/// VPI pyramidal LK as stage_probe.cpp times it. On CUDA each slot's luma plane is wrapped in place; PVA cannot wrap
+/// CUDA pointers, so each frame's luma is copied into one U8 image, a copy counted after ingest. The previous pyramid is kept.
 class Flow {
 public:
-    Flow()
+    Flow(Engine engine, arm_d::CopyCounter& copies)
+        : backend_(engine == Engine::pva ? VPI_BACKEND_PVA : VPI_BACKEND_CUDA), copies_(copies)
     {
-        check(vpiStreamCreate(VPI_BACKEND_CUDA, &stream_), "vpi stream");
+        check(vpiStreamCreate(backend_, &stream_), "vpi stream");
         for (auto* pyramid : {&previous_, &current_}) {
-            check(vpiPyramidCreate(frame_width, frame_height, VPI_IMAGE_FORMAT_U8, pyramid_levels, 0.5f, VPI_BACKEND_CUDA, pyramid), "pyramid");
+            check(vpiPyramidCreate(frame_width, frame_height, VPI_IMAGE_FORMAT_U8, pyramid_levels, 0.5f, backend_, pyramid), "pyramid");
         }
         constexpr int points = grid_rows * grid_columns;
         check(vpiArrayCreate(points, VPI_ARRAY_TYPE_KEYPOINT_F32, 0, &grid_), "grid");
         check(vpiArrayCreate(points, VPI_ARRAY_TYPE_KEYPOINT_F32, 0, &tracked_), "tracked");
         check(vpiArrayCreate(points, VPI_ARRAY_TYPE_U8, 0, &status_), "status");
-        check(vpiCreateOpticalFlowPyrLK(VPI_BACKEND_CUDA, frame_width, frame_height, VPI_IMAGE_FORMAT_U8, pyramid_levels, 0.5f, &payload_), "lk");
-        check(vpiInitOpticalFlowPyrLKParams(VPI_BACKEND_CUDA, &params_), "lk params");
+        check(vpiCreateOpticalFlowPyrLK(backend_, frame_width, frame_height, VPI_IMAGE_FORMAT_U8, pyramid_levels, 0.5f, &payload_), "lk");
+        check(vpiInitOpticalFlowPyrLKParams(backend_, &params_), "lk params");
+        if (backend_ == VPI_BACKEND_PVA) {
+            params_.windowDimension = arm_d::pva_flow_window;
+            check(vpiImageCreate(frame_width, frame_height, VPI_IMAGE_FORMAT_U8, VPI_BACKEND_PVA | VPI_BACKEND_CPU, &staging_), "staging");
+        }
         fill_grid();
     }
 
@@ -327,11 +333,12 @@ public:
         }
     }
 
-    void operator()(SlotIndex slot)
+    void operator()(SlotIndex slot, std::byte const* luma)
     {
-        check(vpiSubmitGaussianPyramidGenerator(stream_, VPI_BACKEND_CUDA, images_[slot], current_, VPI_BORDER_CLAMP), "pyramid");
+        auto const source = backend_ == VPI_BACKEND_PVA ? stage(luma) : images_[slot];
+        check(vpiSubmitGaussianPyramidGenerator(stream_, backend_, source, current_, VPI_BORDER_CLAMP), "pyramid");
         if (primed_) {
-            check(vpiSubmitOpticalFlowPyrLK(stream_, VPI_BACKEND_CUDA, payload_, previous_, current_, grid_, tracked_, status_, &params_), "lk");
+            check(vpiSubmitOpticalFlowPyrLK(stream_, backend_, payload_, previous_, current_, grid_, tracked_, status_, &params_), "lk");
         }
         check(vpiStreamSync(stream_), "flow sync");
         std::swap(previous_, current_);
@@ -339,6 +346,19 @@ public:
     }
 
 private:
+    VPIImage stage(std::byte const* luma)
+    {
+        VPIImageData data;
+        check(vpiImageLockData(staging_, VPI_LOCK_WRITE, VPI_IMAGE_BUFFER_HOST_PITCH_LINEAR, &data), "lock staging");
+        auto& plane = data.buffer.pitch.planes[0];
+        for (int row = 0; row < frame_height; ++row) {
+            std::memcpy(static_cast<unsigned char*>(plane.data) + row * plane.pitchBytes, luma + row * frame_width, frame_width);
+        }
+        check(vpiImageUnlock(staging_), "unlock staging");
+        copies_.after_ingest(frame_width * frame_height);
+        return staging_;
+    }
+
     void fill_grid()
     {
         VPIArrayData data;
@@ -356,7 +376,10 @@ private:
         check(vpiArrayUnlock(grid_), "unlock grid");
     }
 
+    VPIBackend backend_;
+    arm_d::CopyCounter& copies_;
     VPIStream stream_ = nullptr;
+    VPIImage staging_ = nullptr;
     VPIPyramid previous_ = nullptr, current_ = nullptr;
     VPIArray grid_ = nullptr, tracked_ = nullptr, status_ = nullptr;
     VPIPayload payload_ = nullptr;
@@ -375,11 +398,12 @@ struct Slots {
 
 class Board {
 public:
-    explicit Board(std::string const& clip, arm_d::Placement placement)
+    Board(std::string const& clip, arm_d::Placement placement, arm_d::CopyCounter& copies)
         : placement_(placement),
           yolo_(logger_, environment("YOLO_ENGINE"), std::nullopt, {1, 3, yolo_input, yolo_input}, {1, 4 + yolo_classes, yolo_anchors}),
           resnet_(logger_, environment("RESNET_ENGINE"), placement.p2 == Engine::dla ? std::optional<int>(resnet_dla_core) : std::nullopt, {1, 3, resnet_input, resnet_input}, {1, resnet_classes}),
-          decoder_(clip)
+          decoder_(clip),
+          flow_(placement.p3, copies)
     {
         check(cudaStreamCreate(&gpu_stream_), "gpu stream");
         check(cudaStreamCreate(&dla_stream_), "dla stream");
@@ -398,7 +422,9 @@ public:
             slots_.yolo_heads.push_back(allocate_mapped<float>((4 + yolo_classes) * yolo_anchors));
             slots_.resnet_logits.push_back(allocate_mapped<float>(resnet_classes));
         }
-        flow_.wrap(luma);
+        if (placement_.p3 == Engine::gpu) {
+            flow_.wrap(luma);
+        }
         return spans;
     }
 
@@ -443,7 +469,7 @@ public:
 
     void flow(SlotIndex slot)
     {
-        flow_(slot);
+        flow_(slot, slots_.frames[slot].host);
     }
 
 private:
@@ -464,11 +490,11 @@ private:
     std::vector<float> scores_ = std::vector<float>(resnet_classes);
 };
 
-arm_d::Arm make_arm(std::string const& clip)
+arm_d::Arm make_arm(std::string const& clip, arm_d::CopyCounter& copies)
 {
     check(cudaSetDevice(0), "cudaSetDevice");
     auto const placement = arm_d::placement_from_environment();
-    auto board = std::make_shared<Board>(clip, placement);
+    auto board = std::make_shared<Board>(clip, placement, copies);
     auto const on = [&board](Engine engine, void (Board::*step)(SlotIndex)) {
         return arm_d::Stage{engine, [board, step](SlotIndex slot, std::span<const std::byte>) { ((*board).*step)(slot); }};
     };
@@ -476,7 +502,7 @@ arm_d::Arm make_arm(std::string const& clip)
         {
             {"P1", {on(Engine::gpu, &Board::detect), on(Engine::cpu, &Board::suppress)}},
             {"P2", arm_d::p2_stages(placement, on(Engine::gpu, &Board::prepare_classify), on(Engine::dla, &Board::classify), on(Engine::cpu, &Board::scores))},
-            {"P3", {on(Engine::gpu, &Board::flow)}},
+            {"P3", {on(placement.p3, &Board::flow)}},
         },
         [board](std::size_t slots) { return board->allocate(slots); },
         [board](std::span<std::byte> slot) { return board->ingest(slot); },
@@ -488,5 +514,5 @@ arm_d::Arm make_arm(std::string const& clip)
 
 int main(int argc, char** argv)
 {
-    return arm_d::main(argc, argv, [](std::string const& clip, arm_d::CopyCounter&) { return make_arm(clip); });
+    return arm_d::main(argc, argv, [](std::string const& clip, arm_d::CopyCounter& copies) { return make_arm(clip, copies); });
 }
