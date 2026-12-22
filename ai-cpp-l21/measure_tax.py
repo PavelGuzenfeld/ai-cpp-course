@@ -6,6 +6,8 @@ import tempfile
 import time
 from dataclasses import dataclass
 
+from fault_table import render_fault_table, size_label as _size_label
+
 try:
     import tax_bench as tb
 except ImportError:
@@ -66,10 +68,6 @@ class PrefaultRow:
         return self.touched_bytes // PAGE_BYTES
 
 
-def _size_label(nbytes):
-    return f"{nbytes >> 20} MiB" if nbytes >= 1 << 20 else f"{nbytes >> 10} KiB"
-
-
 def _row(label, samples):
     warm = [s[0] for s in samples]
     touch = [s[1] for s in samples]
@@ -88,7 +86,24 @@ HINT_MODES = ("willneed", "readahead")
 LEAD_TIMES_MS = (0, 1, 5, 20, 50, 100, 250)
 
 
-def prefault_rows(sizes=(64 * 1024, 64 * 1024 * 1024), repeats=3, directory=None,
+FAULT_SIZES = (64 * 1024, 1024 * 1024, 64 * 1024 * 1024)
+FAULT_REPEATS = 5
+FAULT_MODES = ("cold", "populate")
+
+
+def fault_report_text(sizes=None, repeats=None):
+    sizes = FAULT_SIZES if sizes is None else sizes
+    repeats = FAULT_REPEATS if repeats is None else repeats
+    lines = [
+        tb.fault_probe_line(nbytes, mode, repeat)
+        for nbytes in sizes
+        for mode in FAULT_MODES
+        for repeat in range(repeats)
+    ]
+    return "\n".join(lines + [tb.thp_system_line()])
+
+
+def prefault_rows(sizes=FAULT_SIZES, repeats=3, directory=None,
                   lead_times_ms=LEAD_TIMES_MS, file_modes=FILE_MODES):
     """First touch of a fresh region per size, one row per warm-up mode.
 
@@ -154,6 +169,11 @@ def main():
           f"{(per_call - per_batched) / per_call * 100:.1f}% of the per-item cost")
     print()
     print_prefault_table(prefault_rows())
+    print()
+    report = fault_report_text()
+    print(report)
+    print()
+    print(render_fault_table(report))
 
 
 if __name__ == "__main__":
