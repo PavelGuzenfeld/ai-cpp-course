@@ -11,7 +11,11 @@ MEASURE_S=${MEASURE_S:-60}
 REPEATS=${REPEATS:-3}
 MAX_LOAD=${MAX_LOAD:-1.0}
 QUIET_WAIT_S=${QUIET_WAIT_S:-900}
-CLIP_URL=${CLIP_URL:-https://upload.wikimedia.org/wikipedia/commons/d/d2/DiagonalCrosswalkYongeDundas.webm}
+CLIP_A_URL=${CLIP_A_URL:-https://upload.wikimedia.org/wikipedia/commons/d/d2/DiagonalCrosswalkYongeDundas.webm}
+CLIP_A_SHA256=${CLIP_A_SHA256:-a497af7a6e905ae265fdc2dffd607eaa64a143ebd935137039a4e115bde0e01e}
+CLIP_B_URL=${CLIP_B_URL:-https://upload.wikimedia.org/wikipedia/commons/5/58/Gau-Bischofsheim_-_Eine_Minute_an_der_L_415.webm}
+CLIP_B_SHA256=${CLIP_B_SHA256:-764b084a3f92c97f7bfc174da587132f80a23d7dbc677d84ca2edbd98ba34542}
+CLIP_USER_AGENT=${CLIP_USER_AGENT:-ai-cpp-course-clip-fetch/1.0}
 FFMPEG_IMAGE=${FFMPEG_IMAGE:-jrottenberg/ffmpeg@sha256:4641478865a2387bb1d180dd9263e7226dab887c0789e02fa077fe919ef543df}
 PROC_STAT=${PROC_STAT:-/proc/stat}
 CLK_TCK=${CLK_TCK:-$(getconf CLK_TCK)}
@@ -37,15 +41,25 @@ require_quiet() {
     done
 }
 
+download_pinned() {
+    local url=$1 sha=$2 dest=$3
+    curl -fsSL -A "$CLIP_USER_AGENT" -o "$dest" "$url"
+    echo "$sha  $dest" | sha256sum -c --quiet - >/dev/null 2>&1 || {
+        echo "sha256 mismatch for $url, expected $sha" >&2
+        exit 1
+    }
+}
+
 fetch_clip() {
     [ -s "$CLIP" ] && return 0
-    local download=$WORK/download
+    local download=$WORK/download normalise=scale=1920:1080,setsar=1,fps=30,format=yuv420p
     mkdir -p "$download"
-    curl -fsSL -o "$download/source.webm" "$CLIP_URL"
+    download_pinned "$CLIP_A_URL" "$CLIP_A_SHA256" "$download/first.webm"
+    download_pinned "$CLIP_B_URL" "$CLIP_B_SHA256" "$download/second.webm"
     docker run --rm --user "$(id -u):$(id -g)" -v "$download:/in:ro" -v "$(dirname "$CLIP"):/out" \
-        "$FFMPEG_IMAGE" -hide_banner -loglevel error -stream_loop 1 -i /in/source.webm -t 75 \
-        -vf scale=1920:1080,fps=30,format=yuv420p -an -c:v libx264 -preset veryfast -crf 23 -g 30 \
-        "/out/$(basename "$CLIP")"
+        "$FFMPEG_IMAGE" -hide_banner -loglevel error -i /in/first.webm -i /in/second.webm -t 118 \
+        -filter_complex "[0:v]$normalise[a];[1:v]$normalise[b];[a][b]concat=n=2:v=1:a=0[v]" -map "[v]" \
+        -an -c:v libx264 -preset veryfast -crf 23 -g 30 "/out/$(basename "$CLIP")"
 }
 
 busy_jiffies() {
