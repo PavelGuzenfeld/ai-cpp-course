@@ -1,4 +1,4 @@
-nvurisrcbin uri={uri} file-loop=true ! identity name=source sync={pace}
+nvurisrcbin uri={uri} file-loop={file_loop} ! identity name=source sync={pace}
   ! mux.sink_0 nvstreammux name=mux batch-size=1 width=1920 height=1080
   ! tee name=front
 front. ! queue name=queue_P1 {queue} ! nvinfer name=infer_P1 config-file-path={p1} ! fakesink name=sink_P1 sync=false async=false

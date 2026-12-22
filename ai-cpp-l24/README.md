@@ -418,6 +418,20 @@ Arm C numbers: see [Results](#results). A one-repeat smoke run on an Orin AGX bu
 That run dropped no frames, so whether every `overrun` is one dropped frame is still untried.
 `nvurisrcbin` logs "Got data flow before segment event" on its decoder's sink pad during the run; it did not stop the pipeline.
 
+Loop cost ([#399](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/399)): the arm prints one `timeline second=N frames=K` line per second of the window, the frames through the tee.
+`LOOP_METHOD` picks how the clip loops: `file_loop` (the default) is `file-loop=true` on `nvurisrcbin`; `seek` sets `file-loop=false` and, when end of stream reaches the bus,
+does a flushing seek to 0. The log names the method (`loop_method name=`) and counts the seeks (`loop_seeks count=`). `loop restart_ms=` is the time from a seek to the next frame at the tee
+and is printed only when a frame follows the seek inside the window.
+
+One board session on an Orin AGX, capacity mode, 75 s clip: about 56 frames per second until second 29 of the window, then 0 frames from second 30 to the end of the window, in every repeat,
+with both `LOOP_METHOD` values. `seek` logged `loop_seeks count=1` in capacity and 0 in real-time, and no `restart_ms` line. On the 480 s clip the arm streamed about 56 frames per second for all 60 s.
+The capacity fps divides frames by the full window, so the 75 s clip's lower number comes from a stream that stops, not from a slower loop.
+So on the 75 s clip arm C does not loop with either method: the stream ends at end of stream and the flushing seek does not restart delivery. The cause of that stall is not measured.
+
+```bash
+LOOP_METHOD=seek CLIP=clip.mp4 YOLO_ENGINE=yolov8_gpu.engine RESNET_ENGINE=resnet50_dla.engine LOG_COPY_DIR=logs-seek ai-cpp-l24/arm_c_board.sh
+```
+
 Test it with `pytest ai-cpp-l24/test_arm_c.py`. It needs `g++` for the decode tests.
 
 ## Arm D: converged C++20
