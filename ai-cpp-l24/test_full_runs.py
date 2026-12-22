@@ -63,7 +63,7 @@ class Rig:
             executable(tmp_path / f"arm_{name}_board.sh", board_arm_body(name, self.order, tmp_path))
         executable(
             tmp_path / "stage_bench.sh",
-            f'echo engines >>{self.order}\necho e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\n'
+            f'echo engines >>{self.order}\necho e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\necho e >"$WORK/resnet50_gpu.engine"\n'
             f"echo '{LAYER_INFO}' >\"$WORK/resnet50_dla.layers.json\"\n"
             "echo \"[W] [TRT] Layer 'pool' (REDUCE): Unsupported on DLA. Switching this layer's device type to GPU.\" >\"$WORK/resnet50_dla.build.log\"\n",
         )
@@ -160,7 +160,7 @@ def test_prints_the_dla_placement_of_the_built_engine_after_the_arm_table(rig):
 def test_layer_info_without_placement_entries_is_reported_and_fails_the_run(rig):
     executable(
         rig.tmp_path / "stage_bench.sh",
-        'echo e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\necho \'{"Layers": []}\' >"$WORK/resnet50_dla.layers.json"\ntouch "$WORK/resnet50_dla.build.log"\n',
+        'echo e >"$WORK/yolov8_gpu.engine"\necho e >"$WORK/resnet50_dla.engine"\necho e >"$WORK/resnet50_gpu.engine"\necho \'{"Layers": []}\' >"$WORK/resnet50_dla.layers.json"\ntouch "$WORK/resnet50_dla.build.log"\n',
     )
     result = rig.run()
     assert result.returncode != 0
@@ -278,3 +278,16 @@ def test_readme_results_names_what_was_not_verified():
     line = next(line for line in results_section().splitlines() if line.startswith("Not verified:"))
     for item in ("DeepStream hand-tuning", "INT8", "power mode and clocks", "accuracy", "one clip"):
         assert item in line
+
+
+def test_arm_d_is_given_the_gpu_resnet_engine_next_to_the_dla_one_and_the_placement_choice(rig):
+    seen = rig.tmp_path / "arm_d.env"
+    rig.board_script(
+        "d",
+        f'echo "$RESNET_ENGINE $RESNET_GPU_ENGINE $D_PLACEMENT_P2" >{seen}\n' + board_arm_body("d", rig.order, rig.tmp_path),
+    )
+    result = rig.run(D_PLACEMENT_P2="gpu")
+    assert result.returncode == 0, result.stderr
+    dla_engine, gpu_engine, placement = seen.read_text().split()
+    assert dla_engine.endswith("/engines/resnet50_dla.engine") and gpu_engine.endswith("/engines/resnet50_gpu.engine")
+    assert placement == "gpu"

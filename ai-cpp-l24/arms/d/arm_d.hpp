@@ -6,6 +6,7 @@
 #include <array>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -35,11 +37,50 @@ struct Pipeline {
     std::vector<Stage> stages;
 };
 
+struct PlacementError : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
+
+struct Placement {
+    Engine p2 = Engine::dla;
+
+    std::string line() const
+    {
+        return std::string("placement P1=gpu P2=") + (p2 == Engine::gpu ? "gpu" : "dla") + " P3=gpu";
+    }
+};
+
+inline Placement placement_from_environment()
+{
+    auto const* value = std::getenv("D_PLACEMENT_P2");
+    if (!value || !*value || std::string_view(value) == "dla") {
+        return {};
+    }
+    if (std::string_view(value) != "gpu") {
+        throw PlacementError(std::string("D_PLACEMENT_P2 must be dla or gpu, got ") + value);
+    }
+    return {Engine::gpu};
+}
+
+/// On the GPU, resize and classify are one stage: a pipeline must move to a later engine at each stage.
+inline std::vector<Stage> p2_stages(Placement placement, Stage resize, Stage classify, Stage scores)
+{
+    if (placement.p2 == Engine::dla) {
+        return {std::move(resize), std::move(classify), std::move(scores)};
+    }
+    Stage fused{Engine::gpu, [resize = std::move(resize.run), classify = std::move(classify.run)](SlotIndex slot, std::span<const std::byte> frame) {
+                    resize(slot, frame);
+                    classify(slot, frame);
+                }};
+    return {std::move(fused), std::move(scores)};
+}
+
 /// `ingest` decodes the next source frame into the slot and returns the bytes it copied there: the one counted copy.
 struct Arm {
     std::vector<Pipeline> pipelines;
     std::function<std::vector<std::span<std::byte>>(std::size_t slots)> allocate;
     std::function<std::size_t(std::span<std::byte>)> ingest;
+    Placement placement{};
 };
 
 struct Timing {
@@ -496,10 +537,13 @@ inline int main(int argc, char** argv, ArmFactory const& make, Timing timing = {
     auto const mode = mode_name == "capacity" ? Mode::capacity : Mode::realtime;
     std::filesystem::path const out_dir = argv[5];
     Recorder recorder(mode);
+    std::string placement_line;
     try {
         auto const warmup_s = std::stod(argv[3]);
         auto const measure_s = std::stod(argv[4]);
-        Runner runner(make(argv[2], recorder), mode, timing, recorder);
+        auto arm = make(argv[2], recorder);
+        placement_line = arm.placement.line();
+        Runner runner(std::move(arm), mode, timing, recorder);
         runner.start();
         auto const first = runner.wait(timing.first_frame_timeout_s, [&] { return recorder.every_pipeline_finished(); });
         if (first == Runner::Wait::timed_out) {
@@ -518,10 +562,14 @@ inline int main(int argc, char** argv, ArmFactory const& make, Timing timing = {
         if (auto const error = runner.error()) {
             throw std::runtime_error(*error);
         }
+    } catch (PlacementError const& error) {
+        std::cerr << error.what() << '\n';
+        return 2;
     } catch (std::exception const& error) {
         std::cerr << error.what() << '\n';
         return 1;
     }
+    out << placement_line << '\n';
     recorder.report(out);
     out.flush();
     return 0;

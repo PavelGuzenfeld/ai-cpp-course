@@ -16,6 +16,8 @@ FRAMES_IN = re.compile(r"^frames_in count=(\d+)$")
 BYTES_COPIED = re.compile(r"^bytes_copied total=(\d+)$")
 DROPS = re.compile(r"^drops pipeline=(\S+) count=(\d+)$")
 CPU_CORES = re.compile(r"^cpu_cores=([0-9.]+)$")
+PLACEMENT = re.compile(r"^placement P1=(\S+) P2=(\S+) P3=(\S+)$")
+DEFAULT_PLACEMENT = ("gpu", "dla", "gpu")
 NOT_RUN = re.compile(r"^NOT_RUN reason=(.+)$")
 COLUMNS = ["Arm", "Pipeline", "fps", "p50 ms", "p99 ms", "Drops", "CPU cores", "Bytes/frame", "Repeats", "Status"]
 
@@ -72,6 +74,8 @@ def parse_line(current, line):
         current.cpu_cores = float(match.group(1))
     elif match := NOT_RUN.match(line):
         current.not_run = match.group(1)
+    elif (match := PLACEMENT.match(line)) and match.groups() != DEFAULT_PLACEMENT:
+        current.arm += " (P1={} P2={} P3={})".format(*match.groups())
 
 
 def read_repeats(paths):
