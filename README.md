@@ -12,6 +12,9 @@ to C++ or CUDA, and choose which Jetson engine runs each stage.
 You start from Python, with no C++ experience needed. The Jetson placement
 results were measured on an Orin AGX and an Orin NX, and the scripts are included.
 
+Real-world examples of Python code with measurable performance bottlenecks.
+Batteries included.
+
 ## Lesson Overview
 
 | Lesson | Topic | Key Concepts |
