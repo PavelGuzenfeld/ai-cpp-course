@@ -599,29 +599,55 @@ Not verified: DeepStream hand-tuning, INT8, power mode and clocks, accuracy, one
 
 Ticket [#401](https://github.com/PavelGuzenfeld/ai-cpp-course/issues/401). Orin NX 16GB Super, JetPack 6.2, with the same scripts as the Orin AGX tables above and nothing tuned for the board.
 Protocol: every arm in both modes, 3 repeats of 10 s warm-up and 60 s measured, median with range. The board is run as found: the power mode is not changed and the load is checked below 1.0 before every run.
-Whatever the scripts do not support on this board (arm C, DLA or PVA placement, memory limits) is recorded here as it fails. All tables below are pending; no Orin NX number exists yet.
+Whatever the scripts do not support on this board (arm C, DLA or PVA placement, memory limits) is recorded here as it fails. The capacity and real-time tables are measured; the others below are pending.
 
 ### NX capacity
 
 | Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| a | all | pending | - | - | - | pending | pending | - | pending |
-| b | all | pending | - | - | - | pending | pending | - | pending |
-| c | all | pending | - | - | - | pending | pending | - | pending |
-| d | all | pending | - | - | - | pending | pending | - | pending |
-
-The per-stage rows (P1, P2, P3) of each arm follow the layout of [Capacity](#capacity) once the run completes.
+| a | all | 110.0 (109.7-110.1) | - | - | - | 6.04 (6.04-6.06) | 462435 (461630-463445) | 3 | stable |
+| a | P1 | - | 45.0 (45.0-45.1) | 51.9 (51.2-52.9) | - | - | - | 3 | stable |
+| a | P2 | - | 25.6 (25.6-25.7) | 32.5 (32.1-32.5) | - | - | - | 3 | stable |
+| a | P3 | - | 9.2 (9.1-9.2) | 16.8 (16.7-18.1) | - | - | - | 3 | stable |
+| b | all | 137.0 (136.3-137.0) | - | - | - | 5.78 (5.78-5.79) | 864397 (859878-867986) | 3 | stable |
+| b | P1 | - | 18.7 (18.6-18.7) | 24.2 (23.8-24.5) | - | - | - | 3 | stable |
+| b | P2 | - | 19.3 (19.3-19.3) | 25.4 (25.4-25.4) | - | - | - | 3 | stable |
+| b | P3 | - | 9.1 (8.9-9.1) | 16.4 (15.8-16.7) | - | - | - | 3 | stable |
+| c | all | 80.8 (80.7-80.8) | - | - | - | 1.41 (1.39-1.41) | 4904331 (4903041-4904793) | 3 | stable |
+| c | P1 | - | 15.8 (15.8-16.8) | 17.8 (17.8-39.5) | - | - | - | 3 | unstable (p99 spread over 10%) |
+| c | P2 | - | 47.4 (47.2-47.5) | 48.7 (48.6-50.4) | - | - | - | 3 | stable |
+| c | P3 | - | 19.8 (19.6-35.8) | 22.5 (22.3-39.7) | - | - | - | 3 | unstable (p50, p99 spread over 10%) |
+| d | all | 149.8 (143.4-151.5) | - | - | - | 0.44 (0.43-0.46) | 3110400 (3110400-3110400) | 3 | stable |
+| d | P1 | - | 49.9 (49.9-50.0) | 50.5 (50.5-50.6) | - | - | - | 3 | stable |
+| d | P2 | - | 63.6 (63.6-63.6) | 65.4 (64.6-65.5) | - | - | - | 3 | stable |
+| d | P3 | - | 64.0 (64.0-64.0) | 64.8 (64.7-64.8) | - | - | - | 3 | stable |
 
 ### NX real-time
 
 | Arm | Pipeline | fps | p50 ms | p99 ms | Drops | CPU cores | Bytes/frame | Repeats | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| a | all | pending | - | - | - | pending | pending | - | pending |
-| b | all | pending | - | - | - | pending | pending | - | pending |
-| c | all | pending | - | - | - | pending | pending | - | pending |
-| d | all | pending | - | - | - | pending | pending | - | pending |
+| a | all | 79.8 (79.8-79.9) | - | - | - | 4.56 (4.43-4.56) | 967324 (966640-970739) | 3 | stable |
+| a | P1 | - | 43.2 (43.2-43.3) | 47.7 (47.1-47.9) | 610 (605-610) | - | - | 3 | stable |
+| a | P2 | - | 24.8 (24.7-25.1) | 27.5 (27.3-27.5) | 0 (0-0) | - | - | 3 | stable |
+| a | P3 | - | 9.4 (9.4-9.5) | 21.8 (21.4-22.4) | 0 (0-0) | - | - | 3 | stable |
+| b | all | 90.0 (90.0-90.0) | - | - | - | 3.55 (3.51-3.71) | 1383967 (1383967-1383967) | 3 | stable |
+| b | P1 | - | 18.0 (17.9-18.0) | 24.3 (24.1-24.3) | 0 (0-0) | - | - | 3 | stable |
+| b | P2 | - | 18.9 (18.9-18.9) | 27.4 (27.4-27.5) | 0 (0-0) | - | - | 3 | stable |
+| b | P3 | - | 9.2 (9.2-9.2) | 18.4 (18.2-18.5) | 0 (0-0) | - | - | 3 | stable |
+| c | all | 90.0 (90.0-90.0) | - | - | - | 1.54 (1.48-1.56) | 4900000 (4900000-4900000) | 3 | stable |
+| c | P1 | - | 14.3 (14.2-18.7) | 23.6 (23.5-23.7) | 0 (0-0) | - | - | 3 | unstable (p50 spread over 10%) |
+| c | P2 | - | 25.2 (25.2-25.2) | 29.7 (29.7-29.7) | 0 (0-0) | - | - | 3 | stable |
+| c | P3 | - | 22.1 (21.9-22.2) | 24.7 (24.7-24.8) | 0 (0-0) | - | - | 3 | stable |
+| d | all | 90.0 (90.0-90.0) | - | - | - | 0.24 (0.23-0.26) | 3110400 (3110400-3110400) | 3 | unstable (cpu spread over 10%) |
+| d | P1 | - | 10.2 (10.1-10.2) | 10.4 (10.4-10.4) | 0 (0-0) | - | - | 3 | stable |
+| d | P2 | - | 15.9 (15.9-15.9) | 16.0 (16.0-16.0) | 0 (0-0) | - | - | 3 | stable |
+| d | P3 | - | 1.4 (1.4-1.4) | 1.5 (1.5-1.6) | 0 (0-0) | - | - | 3 | stable |
 
-The per-stage rows follow the layout of [Real-time](#real-time).
+One session, 3 repeats; the run is as found on the board, and DLA core 0 existed. The ResNet50 DLA placement line matched the Orin AGX: `DLA 2 fused subgraphs, GPU 1 layers (Reformat and NoOp not counted); build log: 9 layers switched to GPU`.
+
+In capacity the arms run at 110.0 (A), 137.0 (B), 80.8 (C) and 149.8 (D) fps on 6.04, 5.78, 1.41 and 0.44 CPU cores. In real-time B, C and D hold 90.0 fps with 3.55, 1.54 and 0.24 cores, A drops to 79.8 fps on 4.56 cores, and only A drops frames, 610 on P1. D has the lowest p50 on all three pipelines in real-time (10.2, 15.9 and 1.4 ms); D's capacity latencies are queue-bound. The cells labelled unstable are D's real-time cpu, C's capacity P1 p99 and P3 p50 and p99, and C's real-time P1 p50. The 75 s clip loops inside the measurement window and on the Orin AGX that file loop was found to inflate arm C's capacity cost (see [Clip loop](#clip-loop)), so the NX arm C capacity figure is probably affected and is not measured on the NX.
+
+The stage timings, PVA split and contention tables below have not been run yet.
 
 ### NX stage timings
 
@@ -667,4 +693,4 @@ The per-stage rows follow the layout of [Real-time](#real-time).
 
 Same columns and co-runner cells as [P3 next to P1 and P2](#p3-next-to-p1-and-p2).
 
-Not verified: everything in this section until the tables above are filled in.
+Not verified: NX stage timings, PVA split and contention, a second session.
