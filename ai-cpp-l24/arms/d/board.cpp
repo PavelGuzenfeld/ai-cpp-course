@@ -375,9 +375,10 @@ struct Slots {
 
 class Board {
 public:
-    explicit Board(std::string const& clip)
-        : yolo_(logger_, environment("YOLO_ENGINE"), std::nullopt, {1, 3, yolo_input, yolo_input}, {1, 4 + yolo_classes, yolo_anchors}),
-          resnet_(logger_, environment("RESNET_ENGINE"), resnet_dla_core, {1, 3, resnet_input, resnet_input}, {1, resnet_classes}),
+    explicit Board(std::string const& clip, arm_d::Placement placement)
+        : placement_(placement),
+          yolo_(logger_, environment("YOLO_ENGINE"), std::nullopt, {1, 3, yolo_input, yolo_input}, {1, 4 + yolo_classes, yolo_anchors}),
+          resnet_(logger_, environment("RESNET_ENGINE"), placement.p2 == Engine::dla ? std::optional<int>(resnet_dla_core) : std::nullopt, {1, 3, resnet_input, resnet_input}, {1, resnet_classes}),
           decoder_(clip)
     {
         check(cudaStreamCreate(&gpu_stream_), "gpu stream");
@@ -432,7 +433,7 @@ public:
 
     void classify(SlotIndex slot)
     {
-        resnet_.run(slots_.resnet_inputs[slot], slots_.resnet_logits[slot].device, dla_stream_);
+        resnet_.run(slots_.resnet_inputs[slot], slots_.resnet_logits[slot].device, placement_.p2 == Engine::dla ? dla_stream_ : gpu_stream_);
     }
 
     void scores(SlotIndex slot)
@@ -452,6 +453,7 @@ private:
         check(arm_d::nv12_to_planar_rgb(nv12, frame_width, frame_height, out, size, size, normalisation, gpu_stream_), "resize");
     }
 
+    arm_d::Placement placement_;
     Logger logger_;
     TensorRtEngine yolo_;
     TensorRtEngine resnet_;
@@ -465,18 +467,20 @@ private:
 arm_d::Arm make_arm(std::string const& clip)
 {
     check(cudaSetDevice(0), "cudaSetDevice");
-    auto board = std::make_shared<Board>(clip);
+    auto const placement = arm_d::placement_from_environment();
+    auto board = std::make_shared<Board>(clip, placement);
     auto const on = [&board](Engine engine, void (Board::*step)(SlotIndex)) {
         return arm_d::Stage{engine, [board, step](SlotIndex slot, std::span<const std::byte>) { ((*board).*step)(slot); }};
     };
     return {
         {
             {"P1", {on(Engine::gpu, &Board::detect), on(Engine::cpu, &Board::suppress)}},
-            {"P2", {on(Engine::gpu, &Board::prepare_classify), on(Engine::dla, &Board::classify), on(Engine::cpu, &Board::scores)}},
+            {"P2", arm_d::p2_stages(placement, on(Engine::gpu, &Board::prepare_classify), on(Engine::dla, &Board::classify), on(Engine::cpu, &Board::scores))},
             {"P3", {on(Engine::gpu, &Board::flow)}},
         },
         [board](std::size_t slots) { return board->allocate(slots); },
         [board](std::span<std::byte> slot) { return board->ingest(slot); },
+        placement,
     };
 }
 

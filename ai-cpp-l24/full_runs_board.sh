@@ -74,8 +74,8 @@ build_engines() {
         tail -n 40 "$SCRATCH/engines/build.out" >&2
         return 1
     }
-    export YOLO_ENGINE=$SCRATCH/engines/yolov8_gpu.engine RESNET_ENGINE=$SCRATCH/engines/resnet50_dla.engine
-    test -s "$YOLO_ENGINE" && test -s "$RESNET_ENGINE"
+    export YOLO_ENGINE=$SCRATCH/engines/yolov8_gpu.engine RESNET_ENGINE=$SCRATCH/engines/resnet50_dla.engine RESNET_GPU_ENGINE=$SCRATCH/engines/resnet50_gpu.engine
+    test -s "$YOLO_ENGINE" && test -s "$RESNET_ENGINE" && test -s "$RESNET_GPU_ENGINE"
 }
 
 install_python_arms() {

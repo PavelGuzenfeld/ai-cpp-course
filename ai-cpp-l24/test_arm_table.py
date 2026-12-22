@@ -238,3 +238,17 @@ def test_work_directory_that_does_not_exist_yet_is_created_and_receives_the_log(
     body = 'touch -d @1000 "$5/window_start"\ntouch -d @1001 "$5/window_end"\n' + ARM_OUTPUT
     work = drive(tmp_path, body, create_work=False)
     assert (work / "arm.log").read_text().count("@@ arm=fake mode=realtime repeat=") == 1
+
+
+def placement_log(p2, **kwargs):
+    return repeat_log(arm="d", **kwargs) + f"placement P1=gpu P2={p2} P3=gpu\n"
+
+
+def test_default_placement_keeps_the_plain_arm_label(tmp_path):
+    rows = rows_for(tmp_path, placement_log("dla"))
+    assert {arm for _, arm, _ in rows} == {"d"}
+
+
+def test_a_non_default_placement_labels_its_arm_so_both_show_in_one_table(tmp_path):
+    rows = rows_for(tmp_path, placement_log("dla"), placement_log("gpu"))
+    assert {arm for _, arm, _ in rows} == {"d", "d (P1=gpu P2=gpu P3=gpu)"}
